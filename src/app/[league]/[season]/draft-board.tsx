@@ -114,7 +114,10 @@ export function DraftBoard({ data }: { data: BoardData }) {
       )}
 
       {tab === "board" && board && (
-        <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
+        <>
+          <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
+          <UndraftedStrip data={data} onOpen={setOpenPlayer} />
+        </>
       )}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
       {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
@@ -553,5 +556,59 @@ function Players({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf;
       {section("Undrafted", undrafted, false)}
       {section("Drafted", drafted, true)}
     </div>
+  );
+}
+
+/**
+ * Under the board on wide screens (laptops, TVs): who's still available, a
+ * column per position. Phones use the Players tab instead.
+ */
+function UndraftedStrip({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+  const list = data.available.map((id) => data.players[id]).filter(Boolean);
+  const groups = data.positions.length
+    ? [
+        ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: list.filter((x) => x.positionId === p.id) })),
+        { key: "none", name: "No position", color: "", list: list.filter((x) => !x.positionId) },
+      ].filter((g) => g.list.length || g.key !== "none")
+    : [{ key: "all", name: "", color: "", list }];
+
+  return (
+    <section className="hidden space-y-3 border-t border-neutral-200 pt-4 lg:block dark:border-neutral-800">
+      <h2 className="text-lg font-bold">
+        Undrafted <span className="font-normal text-neutral-500">({list.length})</span>
+      </h2>
+      {list.length === 0 ? (
+        <p className="text-sm text-neutral-500">Everyone&apos;s been drafted.</p>
+      ) : (
+        <div className="flex gap-6">
+          {groups.map((g) => (
+            // Each position gets room in proportion to how many players it has left
+            <div key={g.key} className="min-w-40 space-y-1.5" style={{ flex: `${Math.max(g.list.length, 4)} 1 0` }}>
+              {g.name && (
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
+                  {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
+                </h3>
+              )}
+              <ul className="columns-[10rem] gap-x-2 text-sm">
+                {g.list.map((p) => (
+                  <li key={p.id} className="break-inside-avoid">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(p.id)}
+                      className="mb-1 block w-full truncate rounded px-2 py-1 text-left hover:brightness-110"
+                      style={g.color ? { backgroundColor: `${g.color}1f`, borderLeft: `3px solid ${g.color}` } : undefined}
+                    >
+                      {p.name}
+                    </button>
+                  </li>
+                ))}
+                {g.list.length === 0 && <li className="text-neutral-500">All drafted</li>}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
