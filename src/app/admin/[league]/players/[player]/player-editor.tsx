@@ -158,7 +158,7 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
             {busy ? "Uploading…" : url ? "Change" : "Add photo"}
             <input
               type="file"
-              accept="image/*"
+              accept="image/*,.heic,.heif"
               className="sr-only"
               disabled={busy}
               onChange={(e) => {

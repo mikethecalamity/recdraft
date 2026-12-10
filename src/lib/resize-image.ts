@@ -5,7 +5,7 @@
  * at most `size` px, saved as JPEG. Phone photos go from several MB to ~50 KB.
  */
 export async function resizeImage(file: File, size = 512): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const side = Math.min(bitmap.width, bitmap.height);
   const out = Math.min(size, side);
   const canvas = document.createElement("canvas");
@@ -18,4 +18,20 @@ export async function resizeImage(file: File, size = 512): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't process that image"))), "image/jpeg", 0.85),
   );
+}
+
+const HEIC = /\.(heic|heif)$/i;
+
+/**
+ * Opens the image. iPhone HEIC photos only open natively in Safari, so elsewhere
+ * they're converted in the browser (the converter is only downloaded when needed).
+ */
+async function decode(file: File): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(file);
+  } catch (e) {
+    const { heicTo, isHeic } = await import("heic-to/next");
+    if (!HEIC.test(file.name) && !/hei[cf]/i.test(file.type) && !(await isHeic(file))) throw e;
+    return heicTo({ blob: file, type: "bitmap" });
+  }
 }

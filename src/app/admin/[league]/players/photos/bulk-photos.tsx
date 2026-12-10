@@ -100,7 +100,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
             playerId: "",
             guessed: false,
             state: "error",
-            error: "Couldn't read this image (try a JPEG or PNG).",
+            error: "Couldn't read this image. Try a JPEG or PNG.",
           },
         ]);
       }
@@ -163,7 +163,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
           <input
             type="file"
             multiple
-            accept="image/*,.zip,application/zip"
+            accept="image/*,.heic,.heif,.zip,application/zip"
             className="sr-only"
             disabled={!!reading || saving}
             onChange={(e) => {
@@ -285,7 +285,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                 onClick={() => setItems((it) => it.map((x) => (x.guessed ? { ...x, guessed: false } : x)))}
                 className="rounded-lg border border-amber-400 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950"
               >
-                Confirm all {unconfirmed.length} guesses
+                {unconfirmed.length === 1 ? "Confirm guess" : `Confirm all ${unconfirmed.length} guesses`}
               </button>
             )}
             <span className={`text-sm ${blockedReason ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`}>
