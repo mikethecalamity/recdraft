@@ -45,6 +45,14 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
           </a>
         )}
         {season.archived_at && <span>Archived</span>}
+        <a
+          href={`/${league.slug}/${season.slug}`}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+        >
+          View draft board ↗
+        </a>
       </div>
 
       <Card title="Draft">

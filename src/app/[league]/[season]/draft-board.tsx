@@ -1,0 +1,550 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { BoardCell } from "@/lib/board";
+import type { BoardData, BoardPlayer } from "@/lib/board-data";
+import { initials, photoUrl } from "@/lib/photos";
+import { createClient } from "@/lib/supabase/client";
+import { displayUrl } from "@/lib/url";
+
+type Tab = "board" | "teams" | "available";
+
+/** Public draft board: live grid, team rosters, available players and player cards. */
+export function DraftBoard({ data }: { data: BoardData }) {
+  const { board, players, positions, teams, season, league, preview } = data;
+  const [tab, setTab] = useState<Tab>(board ? "board" : "available");
+  const [openPlayer, setOpenPlayer] = useState<string | null>(null);
+  const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
+  const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+  const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
+
+  useLiveRefresh(season.id);
+
+  const last = board?.recent[0];
+  const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
+
+  return (
+    <main className="mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-neutral-500">
+            {league.homepageUrl ? (
+              <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
+                {league.name} ↗
+              </a>
+            ) : (
+              league.name
+            )}
+          </p>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {season.name}
+            {season.status === "drafting" && <span className="animate-pulse rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">LIVE</span>}
+          </h1>
+          <p className="text-sm text-neutral-500">
+            {season.dates}
+            {season.linkUrl && (
+              <>
+                {season.dates && " · "}
+                <a href={season.linkUrl} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline dark:text-emerald-400">
+                  {displayUrl(season.linkUrl)} ↗
+                </a>
+              </>
+            )}
+          </p>
+        </div>
+        {preview && (
+          <div className="text-sm text-neutral-500 sm:text-right">
+            <p className="font-medium text-neutral-800 dark:text-neutral-200">The draft hasn&apos;t started yet</p>
+            <p>
+              {teams.length} teams · {Object.keys(players).length} players
+            </p>
+          </div>
+        )}
+        {board && !preview && (
+          <div className="text-sm sm:text-right">
+            {onClockTeam ? (
+              <p>
+                On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
+                <span className="text-neutral-500">
+                  (round {board.onClock!.round}, pick {board.onClock!.overall})
+                </span>
+              </p>
+            ) : (
+              <p className="font-semibold text-emerald-700 dark:text-emerald-400">Draft complete</p>
+            )}
+            {last && (
+              <p className="text-neutral-500">
+                Last pick: <span className="font-medium text-neutral-800 dark:text-neutral-200">{players[last.playerId!]?.name}</span> to{" "}
+                {teamById.get(last.teamId)?.name}
+              </p>
+            )}
+            <p className="text-neutral-500">
+              {board.made} of {board.total} picks
+            </p>
+          </div>
+        )}
+      </header>
+
+      <nav className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit" role="tablist">
+        {(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[])).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 capitalize transition sm:flex-none sm:px-4 ${
+              tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            }`}
+          >
+            {t === "available" ? (preview ? `Players (${Object.keys(players).length})` : `Available (${data.available.length})`) : t}
+          </button>
+        ))}
+      </nav>
+
+      {preview && tab === "board" && (
+        <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+          Preview: the draft order is set when the draft starts, and picks will fill in live here.
+        </p>
+      )}
+      {!board && (
+        <p className="rounded-lg bg-neutral-100 px-4 py-3 text-sm text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+          Teams haven&apos;t been set up yet.
+        </p>
+      )}
+
+      {tab === "board" && board && (
+        <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
+      )}
+      {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
+      {tab === "available" &&
+        (preview ? (
+          <PlayersByPosition data={data} colorOf={colorOf} onOpen={setOpenPlayer} />
+        ) : (
+          <Available data={data} colorOf={colorOf} onOpen={setOpenPlayer} />
+        ))}
+
+      {positions.length > 0 && (
+        <footer className="flex flex-wrap gap-4 pt-2 text-xs text-neutral-500">
+          {positions.map((p) => (
+            <span key={p.id} className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: p.color }} aria-hidden />
+              {p.name}
+            </span>
+          ))}
+          <span>★ Captain</span>
+          <span>🔗 Package deal</span>
+        </footer>
+      )}
+
+      {openPlayer && players[openPlayer] && (
+        <PlayerCard player={players[openPlayer]} data={data} onClose={() => setOpenPlayer(null)} />
+      )}
+    </main>
+  );
+}
+
+/** Refreshes the page data whenever a pick, team or the season changes. */
+function useLiveRefresh(seasonId: string) {
+  const router = useRouter();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const refresh = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => router.refresh(), 250);
+    };
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`board:${seasonId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, refresh)
+      // Supabase can't filter deletes (undo) by season, so listen to all of them
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, refresh)
+      .subscribe();
+    // Catch up after a phone wakes up or a tab comes back, and every 30s as a safety net
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    const poll = setInterval(() => document.visibilityState === "visible" && refresh(), 30_000);
+    return () => {
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
+      supabase.removeChannel(channel);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [seasonId, router]);
+}
+
+type ColorOf = (playerId: string | null) => string | undefined;
+
+function Grid({
+  board,
+  data,
+  colorOf,
+  onOpen,
+  preview,
+}: {
+  board: NonNullable<BoardData["board"]>;
+  data: BoardData;
+  colorOf: ColorOf;
+  onOpen: (id: string) => void;
+  preview: boolean;
+}) {
+  const teamById = new Map(data.teams.map((t) => [t.id, t]));
+  return (
+    <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+      <table className="w-full min-w-max border-separate border-spacing-1 lg:min-w-0 lg:table-fixed">
+        <thead>
+          <tr>
+            <th className="sticky left-0 z-10 w-10 bg-white dark:bg-neutral-950" />
+            {board.teamOrder.map((id) => {
+              const team = teamById.get(id)!;
+              return (
+                <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
+                  <span className="block text-xs font-normal text-neutral-500">{preview ? "\u00a0" : `#${team.slot}`}</span>
+                  <span className="block truncate text-sm font-bold lg:text-base" title={team.name}>
+                    {team.name}
+                  </span>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {board.grid.map((row, r) => (
+            <tr key={r}>
+              <th className="sticky left-0 z-10 bg-white pr-1 text-right text-xs font-medium text-neutral-500 dark:bg-neutral-950">
+                R{r + 1}
+              </th>
+              {row.map((cell) => (
+                <td key={cell.overall} className="p-0 align-top">
+                  <Cell
+                    cell={cell}
+                    player={cell.playerId ? data.players[cell.playerId] : undefined}
+                    color={colorOf(cell.playerId)}
+                    traded={!!cell.playerId && !!data.currentTeam[cell.playerId] && data.currentTeam[cell.playerId] !== cell.teamId}
+                    onOpen={onOpen}
+                    preview={preview}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Cell({
+  cell,
+  player,
+  color,
+  traded,
+  onOpen,
+  preview,
+}: {
+  cell: BoardCell;
+  player?: BoardPlayer;
+  color?: string;
+  traded: boolean;
+  onOpen: (id: string) => void;
+  preview: boolean;
+}) {
+  const onClock = cell.onClock && !preview;
+  if (!player) {
+    return (
+      <div
+        className={`flex h-14 items-center justify-center rounded-md border text-xs lg:h-16 ${
+          onClock
+            ? "animate-pulse border-2 border-emerald-500 bg-emerald-50 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+            : "border-dashed border-neutral-200 text-neutral-300 dark:border-neutral-800 dark:text-neutral-700"
+        }`}
+      >
+        {onClock ? "On the clock" : preview ? "" : `#${cell.overall}`}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(player.id)}
+      className="relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16"
+      style={color ? { backgroundColor: `${color}2e`, borderLeft: `4px solid ${color}` } : undefined}
+    >
+      {cell.marker && (
+        <span className="absolute right-1 top-0.5 text-xs" title={cell.marker === "captain" ? "Captain" : "Package deal"}>
+          {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+        </span>
+      )}
+      <span className="truncate pr-3 text-sm font-semibold leading-tight lg:text-base">{player.name}</span>
+      <span className="text-[11px] text-neutral-500">
+        {cell.marker ? (cell.marker === "captain" ? "Captain" : "Package deal") : `Pick ${cell.overall}`}
+        {traded && " · traded"}
+      </span>
+    </button>
+  );
+}
+
+function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
+  const { board, teams, players } = data;
+  const ordered = board ? board.teamOrder.map((id) => teams.find((t) => t.id === id)!) : [...teams].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {ordered.map((team) => {
+        // Current roster: picks still on this team plus players traded in
+        const cells = board ? board.grid.flatMap((row) => row).filter((c) => c.teamId === team.id) : [];
+        const tradedIn = Object.entries(data.currentTeam)
+          .filter(([pid, tid]) => tid === team.id && !cells.some((c) => c.playerId === pid))
+          .map(([pid]) => pid);
+        return (
+          <section key={team.id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+            <h2 className="flex items-baseline justify-between gap-2">
+              <span className="truncate font-bold">{team.name}</span>
+              {team.slot && <span className="text-xs text-neutral-500">pick #{team.slot}</span>}
+            </h2>
+            <ul className="mt-2 space-y-1 text-sm">
+              {board ? (
+                <>
+                  {cells.map((c) => {
+                    const p = c.playerId ? players[c.playerId] : undefined;
+                    const gone = c.playerId && data.currentTeam[c.playerId] && data.currentTeam[c.playerId] !== team.id;
+                    return (
+                      <li key={c.overall} className={`flex items-center gap-2 ${gone ? "opacity-40 line-through" : ""}`}>
+                        <span className="w-7 shrink-0 text-xs text-neutral-500">R{c.round}</span>
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(c.playerId) ?? "transparent" }} aria-hidden />
+                        {p ? (
+                          <button type="button" onClick={() => onOpen(p.id)} className="truncate hover:underline">
+                            {p.name}
+                          </button>
+                        ) : (
+                          <span className={c.onClock ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-neutral-400"}>
+                            {c.onClock ? "On the clock" : "—"}
+                          </span>
+                        )}
+                        {c.marker && <span className="text-xs">{c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}</span>}
+                      </li>
+                    );
+                  })}
+                  {tradedIn.map((pid) => (
+                    <li key={pid} className="flex items-center gap-2">
+                      <span className="w-7 shrink-0 text-xs text-neutral-500">⇄</span>
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(pid) ?? "transparent" }} aria-hidden />
+                      <button type="button" onClick={() => onOpen(pid)} className="truncate hover:underline">
+                        {players[pid]?.name}
+                      </button>
+                      <span className="text-xs text-neutral-500">traded in</span>
+                    </li>
+                  ))}
+                </>
+              ) : (
+                <li className="flex items-center gap-2">
+                  <span className="text-amber-500">★</span>
+                  <button type="button" onClick={() => onOpen(team.captainId)} className="truncate hover:underline">
+                    {players[team.captainId]?.name ?? "Captain"}
+                  </button>
+                </li>
+              )}
+            </ul>
+          </section>
+        );
+      })}
+      {ordered.length === 0 && <p className="text-sm text-neutral-500">No teams yet.</p>}
+    </div>
+  );
+}
+
+function Available({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
+  const [position, setPosition] = useState<string>("");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const list = data.available
+    .map((id) => data.players[id])
+    .filter((p) => p && (!position || p.positionId === position) && (!q || p.name.toLowerCase().includes(q)));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search"
+          aria-label="Search available players"
+          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
+        />
+        {data.positions.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {[{ id: "", name: "All", color: "" }, ...data.positions].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPosition(p.id)}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
+                  position === p.id ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50" : "border-neutral-300 dark:border-neutral-700"
+                }`}
+              >
+                {p.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />}
+                {p.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {list.map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(p.id)}
+              className="flex w-full items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-left hover:border-emerald-500 dark:border-neutral-800"
+              style={colorOf(p.id) ? { borderLeft: `4px solid ${colorOf(p.id)}` } : undefined}
+            >
+              <Avatar player={p} size="h-9 w-9 text-xs" />
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{p.name}</span>
+                <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {list.length === 0 && <p className="text-sm text-neutral-500">{data.available.length ? "No one matches." : "Everyone's been drafted."}</p>}
+    </div>
+  );
+}
+
+function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
+  const url = photoUrl(player.photoPath);
+  const [first, ...rest] = player.name.split(" ");
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo
+    <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
+  ) : (
+    <span className={`${size} flex shrink-0 items-center justify-center rounded-full bg-neutral-200 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300`}>
+      {initials(first, rest.join(" "))}
+    </span>
+  );
+}
+
+function PlayerCard({ player, data, onClose }: { player: BoardPlayer; data: BoardData; onClose: () => void }) {
+  const position = data.positions.find((p) => p.id === player.positionId);
+  const positionById = new Map(data.positions.map((p) => [p.id, p]));
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={player.name}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[85vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl dark:bg-neutral-900"
+      >
+        <div className="flex items-center gap-4">
+          <Avatar player={player} size="h-20 w-20 text-2xl" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-bold">{player.name}</h2>
+            {position && (
+              <span className="mt-1 inline-flex items-center gap-1.5 text-sm">
+                <span className="h-3 w-3 rounded-full" style={{ backgroundColor: position.color }} aria-hidden />
+                {position.name}
+              </span>
+            )}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="self-start rounded-lg p-2 text-xl leading-none text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            ×
+          </button>
+        </div>
+
+        {player.info.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            {player.info.map((i) => (
+              <div key={i.label} className="contents">
+                <dt className="text-neutral-500">{i.label}</dt>
+                <dd>{i.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-neutral-500">Draft history</h3>
+          {player.history.length ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {player.history.map((h) => {
+                const pos = h.positionId ? positionById.get(h.positionId) : undefined;
+                return (
+                  <div
+                    key={h.season}
+                    className="w-24 shrink-0 rounded-lg border border-neutral-200 px-2 py-1.5 text-center text-xs dark:border-neutral-800"
+                    style={pos ? { backgroundColor: `${pos.color}26`, borderTop: `3px solid ${pos.color}` } : undefined}
+                  >
+                    <div className="truncate font-medium" title={h.season}>
+                      {h.season}
+                    </div>
+                    <div className="text-sm font-semibold">{h.round ? `Round ${h.round}` : "—"}</div>
+                    {h.overall && <div className="text-neutral-500">Pick {h.overall}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-neutral-500">No past drafts yet.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Before the draft: everyone checked in, grouped by position. */
+function PlayersByPosition({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
+  const everyone = Object.values(data.players).sort((a, b) => a.name.localeCompare(b.name));
+  const groups = data.positions.length
+    ? [
+        ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: everyone.filter((x) => x.positionId === p.id) })),
+        { key: "none", name: "No position", color: "", list: everyone.filter((x) => !x.positionId) },
+      ].filter((g) => g.list.length)
+    : [{ key: "all", name: "Players", color: "", list: everyone }];
+  const captains = new Set(data.teams.map((t) => t.captainId));
+  const deals = new Set(
+    (data.board?.grid.flat() ?? []).filter((c) => c.marker === "deal" && c.playerId).map((c) => c.playerId!),
+  );
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {groups.map((g) => (
+        <section key={g.key} className="space-y-2">
+          <h2 className="flex items-center gap-2 font-bold">
+            {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
+            {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
+          </h2>
+          <ul className="space-y-1">
+            {g.list.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(p.id)}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+                  style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
+                >
+                  <Avatar player={p} size="h-8 w-8 text-xs" />
+                  <span className="truncate">{p.name}</span>
+                  {captains.has(p.id) && <span className="text-amber-500" title="Captain">★</span>}
+                  {deals.has(p.id) && <span title="Package deal">🔗</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {everyone.length === 0 && <p className="text-sm text-neutral-500">No players checked in yet.</p>}
+    </div>
+  );
+}

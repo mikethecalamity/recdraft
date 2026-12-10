@@ -22,13 +22,16 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [ ] Past season import (Pick, Team, Player, Position, Captain CSV) with "new person?" matching
 - [ ] Season draft export in the same format
 
+## Up next: run the draft
+
+- [ ] Admin live-draft console: make a pick for any team, undo, change a pick, lock; draft marked complete after the last pick
+
 ## Later
 
-- [ ] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★ captain and 🔗 package-deal corner markers
+- [x] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★ captain and 🔗 package-deal corner markers, pre-draft preview
 - [ ] Captain magic links, captain draft screen (filters, priority list sort), team summary + Text Team
-- [ ] Admin live-draft controls: undo, change pick, pick for a captain, lock
 - [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
-- [ ] League homepage link and season link on public boards
+- [x] League homepage link and season link on public boards
 
 ## Done
 

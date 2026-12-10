@@ -1,0 +1,140 @@
+import "server-only";
+import { notFound } from "next/navigation";
+import { buildBoard, type Board } from "./board";
+import { compareSeasons, loadSeasonData, playerName, seasonDates } from "./seasons";
+import { createClient } from "./supabase/server";
+import type { CustomField, League, Season } from "./types";
+
+export interface BoardPlayer {
+  id: string;
+  name: string;
+  firstName: string;
+  photoPath: string | null;
+  positionId: string | null;
+  /** Custom field values, in field order */
+  info: { label: string; value: string }[];
+  history: { season: string; round: number | null; overall: number | null; positionId: string | null; team: string | null }[];
+}
+
+export interface BoardData {
+  league: { name: string; slug: string; homepageUrl: string | null };
+  season: { id: string; name: string; slug: string; status: Season["status"]; linkUrl: string | null; dates: string };
+  teams: { id: string; name: string; captainId: string; slot: number | null }[];
+  /** The grid. Before the draft starts it's a preview: teams by name, captains and package deals filled in */
+  board: Board | null;
+  /** True before the draft starts: no order or pick numbers yet */
+  preview: boolean;
+  players: Record<string, BoardPlayer>;
+  positions: { id: string; name: string; color: string }[];
+  fields: { id: string; name: string; type: CustomField["type"]; options: string[] }[];
+  /** Roster players not yet drafted (and not captains/package deals) */
+  available: string[];
+  /** Current team of each drafted player (differs from the drafting team after a trade) */
+  currentTeam: Record<string, string>;
+}
+
+/** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
+export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise<BoardData> {
+  const supabase = await createClient();
+  const { data: league } = await supabase.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
+  if (!league) notFound();
+  const { data: season } = await supabase
+    .from("seasons")
+    .select("*")
+    .eq("league_id", league.id)
+    .eq("slug", seasonSlug)
+    .maybeSingle<Season>();
+  if (!season) notFound();
+
+  const data = await loadSeasonData(supabase, season);
+  const [{ data: fields }, { data: seasons }] = await Promise.all([
+    supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
+    supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
+  ]);
+
+  const rosterIds = new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)]);
+  const { data: history } = rosterIds.size
+    ? await supabase
+        .from("draft_history")
+        .select("player_id, season_id, round, overall, position_id, team_name")
+        .in("player_id", [...rosterIds])
+        .returns<
+          {
+            player_id: string;
+            season_id: string;
+            round: number | null;
+            overall: number | null;
+            position_id: string | null;
+            team_name: string | null;
+          }[]
+        >()
+    : { data: [] };
+  const seasonOrder = [...(seasons ?? [])].sort(compareSeasons);
+  const seasonIndex = new Map(seasonOrder.map((s, i) => [s.id, i]));
+  const seasonName = new Map(seasonOrder.map((s) => [s.id, s.name]));
+
+  const positionOf = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
+  const players: Record<string, BoardPlayer> = {};
+  for (const id of rosterIds) {
+    const p = data.players.get(id);
+    if (!p) continue;
+    players[id] = {
+      id,
+      name: playerName(p),
+      firstName: p.first_name,
+      photoPath: p.photo_path,
+      positionId: season.positions_enabled ? (positionOf.get(id) ?? null) : null,
+      info: (fields ?? [])
+        .filter((f) => p.field_values[f.id] !== undefined && p.field_values[f.id] !== "")
+        .map((f) => ({ label: f.name, value: String(p.field_values[f.id]) })),
+      history: (history ?? [])
+        .filter((h) => h.player_id === id)
+        .sort((a, b) => (seasonIndex.get(a.season_id) ?? 0) - (seasonIndex.get(b.season_id) ?? 0))
+        .map((h) => ({
+          season: seasonName.get(h.season_id) ?? "",
+          round: h.round,
+          overall: h.overall,
+          positionId: h.position_id,
+          team: h.team_name,
+        })),
+    };
+  }
+
+  const started = data.teams.length > 0 && data.teams.every((t) => t.draft_slot);
+  const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
+  let board: Board | null = null;
+  if (started) {
+    board = buildBoard(data.setup, picks);
+  } else if (data.teams.length) {
+    // Preview before the draft: teams alphabetically, no picks yet
+    const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.id);
+    board = buildBoard(
+      { ...data.setup, teams: data.setup.teams.map((t) => ({ ...t, draftSlot: byName.indexOf(t.id) + 1 })) },
+      [],
+    );
+  }
+  const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
+
+  return {
+    league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url },
+    season: {
+      id: season.id,
+      name: season.name,
+      slug: season.slug,
+      status: season.status,
+      linkUrl: season.link_url,
+      dates: seasonDates(season),
+    },
+    teams: data.teams.map((t) => ({ id: t.id, name: t.name, captainId: t.captain_player_id, slot: t.draft_slot })),
+    board,
+    preview: !started,
+    players,
+    positions: data.positions.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+    fields: (fields ?? []).map((f) => ({ id: f.id, name: f.name, type: f.type, options: f.options })),
+    available: data.roster
+      .map((r) => r.player_id)
+      .filter((id) => !drafted.has(id))
+      .sort((a, b) => (players[a]?.name ?? "").localeCompare(players[b]?.name ?? "")),
+    currentTeam: Object.fromEntries(data.picks.map((p) => [p.player_id, p.current_team_id])),
+  };
+}
