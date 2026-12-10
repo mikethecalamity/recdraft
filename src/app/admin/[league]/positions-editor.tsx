@@ -10,7 +10,6 @@ import {
   TrashButton,
   type RowStatus,
 } from "@/components/autosave";
-import { ColorPicker } from "@/components/color-picker";
 import type { Position } from "@/lib/types";
 import { deletePosition, savePosition } from "./actions";
 
@@ -127,10 +126,12 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
         {rows.map((row) => (
           <li key={row.key} onBlur={(e) => focusLeft(e) && commit(row.key)}>
             <div className="grid grid-cols-[2.5rem_1fr_4rem_2.25rem] items-center gap-2">
-              <ColorPicker
+              <input
+                type="color"
                 value={row.color}
-                label={`${row.name || "Position"} color`}
-                onChange={(hex) => update(row.key, { color: hex.toLowerCase(), dirty: true })}
+                aria-label={`${row.name || "Position"} color`}
+                onChange={(e) => update(row.key, { color: e.target.value, dirty: true })}
+                className="h-10 w-10 cursor-pointer rounded-lg border border-neutral-300 bg-transparent p-0.5 dark:border-neutral-700"
               />
               <input
                 value={row.name}

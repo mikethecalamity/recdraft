@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ActionForm, SubmitButton } from "@/components/form";
-import { Card, Field, Input, Page } from "@/components/ui";
+import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
-import { createLeague, signOut } from "./actions";
+import { signOut } from "./actions";
+import { CreateLeague } from "./create-league";
 
 export default function AdminHome() {
   return (
@@ -45,17 +45,8 @@ async function Leagues() {
         </ul>
       )}
 
-      <Card title={leagues.length ? "Create another league" : "Create your league"}>
-        <ActionForm action={createLeague}>
-          <Field label="League name">
-            <Input name="name" placeholder="Tuesday Night Volleyball" required />
-          </Field>
-          <Field label="URL" hint="Short and unique, e.g. tnv. Draft boards will live at /tnv/2027-spring">
-            <Input name="slug" placeholder="tnv" pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-          </Field>
-          <SubmitButton>Create league</SubmitButton>
-        </ActionForm>
-      </Card>
+      {leagues.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
+      <CreateLeague />
 
       <form action={signOut} className="flex items-center justify-between text-sm text-neutral-500">
         <span>Signed in as {user.email}</span>
