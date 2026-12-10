@@ -22,7 +22,7 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
   const data = await loadSeasonData(supabase, season);
 
   // Each player's most recent position in other seasons, as the default when checked in
-  const [{ data: otherSeasons }, { data: history }] = await Promise.all([
+  const [{ data: otherSeasons }, { data: history }, { data: contacts }] = await Promise.all([
     supabase.from("seasons").select("*").eq("league_id", league.id).neq("id", season.id).returns<Season[]>(),
     supabase
       .from("season_players")
@@ -30,7 +30,13 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
       .neq("season_id", season.id)
       .not("position_id", "is", null)
       .returns<SeasonPlayerRow[]>(),
+    supabase
+      .from("player_contacts")
+      .select("player_id, phone, email")
+      .in("player_id", [...data.players.keys()])
+      .returns<{ player_id: string; phone: string | null; email: string | null }[]>(),
   ]);
+  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
   const sortedOthers = [...(otherSeasons ?? [])].sort(compareSeasons);
   const order = new Map(sortedOthers.map((s, i) => [s.id, i]));
   // "Last season": the latest one that starts before this one (or the latest at all if this one has no start)
@@ -56,6 +62,7 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
       included: inSeason.has(p.id),
       positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
       // Captains on their own team and package-deal partners must stay checked in
+      needsContact: reachable.has(p.id) ? undefined : `/admin/${league.slug}/players/${p.slug}`,
       lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : partners.has(p.id) ? "Package deal" : undefined,
     }))
     .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name));

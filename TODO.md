@@ -19,8 +19,11 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [x] Season roster: check players in, positions for the season, count rules (exact / at least)
 - [x] Captains, locked rounds, package deals
 - [x] Start Draft (confirm) → order (shuffle or set manually) → locked picks filled in; Cancel draft resets
-- [ ] Past season import (Pick, Team, Player, Position, Captain CSV) with "new person?" matching
-- [ ] Season draft export in the same format
+- [x] Past season import (Pick, Team, Player, Position, Captain, Package deal; file or paste), infers settings, "same person?" matching, editable URL slugs
+- [x] Season draft export in the same format
+- [x] Checking a player in to a new season needs their phone and email (imported past seasons are exempt)
+- [x] Archive/Unarchive asks "Are you sure?"
+- [ ] Link package deals from the player page (past seasons)
 
 ## Up next: run the draft
 

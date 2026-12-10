@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { MonthYear } from "@/components/month-year";
+import { NameSlug } from "@/components/name-slug";
 import { Card, Checkbox, Field, Input, Page, Radio } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData } from "@/lib/seasons";
+import { siteOrigin } from "@/lib/site-url";
 import { saveSeasonSettings } from "../../actions";
 
 export default function SeasonSettingsPage({ params }: PageProps<"/admin/[league]/seasons/[season]/settings">) {
@@ -27,12 +29,7 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
     <Page title="Draft settings" back={{ href: `/admin/${league.slug}/seasons/${season.slug}`, label: season.name }}>
       <ActionForm action={saveSeasonSettings.bind(null, league.slug, season.slug)} className="space-y-6">
         <Card title="Season">
-          <Field label="Name">
-            <Input name="name" defaultValue={season.name} required />
-          </Field>
-          <Field label="URL" hint={`Draft board address: /${league.slug}/${season.slug}`}>
-            <Input name="slug" defaultValue={season.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" required className="font-mono" />
-          </Field>
+          <NameSlug baseUrl={`${await siteOrigin()}/${league.slug}`} defaultName={season.name} defaultSlug={season.slug} />
           <div className="flex flex-wrap gap-6">
             <MonthYear currentYear={currentYear} name="starts" label="Starts" value={season.starts_on} />
             <MonthYear currentYear={currentYear} name="ends" label="Ends" value={season.ends_on} />

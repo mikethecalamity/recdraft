@@ -32,7 +32,7 @@ export function FillRoster({
     start(async () => {
       setNote(null);
       const r = await fillRoster(leagueSlug, seasonSlug, season.id);
-      setNote(r.error ? { error: r.error } : { message: `Filled from ${season.name}: ${r.count} players checked in.` });
+      setNote(r.error ? { error: r.error } : { message: `Filled from ${season.name}: ${r.count} players checked in.${r.skipped ? ` ${r.skipped} skipped (no phone or email on file).` : ""}` });
     });
   }
 

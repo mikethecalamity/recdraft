@@ -205,6 +205,11 @@ export async function setRosterPlayer(
     return error ? { error: "Couldn't update the roster." } : {};
   }
 
+  const { data: contact } = await db.from("player_contacts").select("phone, email").eq("player_id", playerId).maybeSingle();
+  if (!contact?.phone?.trim() || !contact?.email?.trim()) {
+    return { error: "Add their phone and email on the Players page before checking them in." };
+  }
+
   if (positionId) {
     const { data: pos } = await db.from("positions").select("id").eq("id", positionId).eq("league_id", league.id).maybeSingle();
     if (!pos) return { error: "Unknown position." };
@@ -345,7 +350,11 @@ export async function removePackageDeal(leagueSlug: string, seasonSlug: string, 
  * positions they had then). Captains on their own team and package-deal
  * partners stay checked in.
  */
-export async function fillRoster(leagueSlug: string, seasonSlug: string, fromSeasonId: string): Promise<{ error?: string; count?: number }> {
+export async function fillRoster(
+  leagueSlug: string,
+  seasonSlug: string,
+  fromSeasonId: string,
+): Promise<{ error?: string; count?: number; skipped?: number }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
@@ -364,13 +373,24 @@ export async function fillRoster(leagueSlug: string, seasonSlug: string, fromSea
     .returns<{ player_id: string; position_id: string | null }[]>();
   if (!source?.length) return { error: "That season has no players checked in." };
 
+  // Only players with a phone and email can be checked in
+  const { data: contacts } = await db
+    .from("player_contacts")
+    .select("player_id, phone, email")
+    .in("player_id", source.map((r) => r.player_id))
+    .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
+  const skipped = source.filter((r) => !reachable.has(r.player_id)).length;
+  const usable = source.filter((r) => reachable.has(r.player_id));
+  if (!usable.length) return { error: "Nobody from that season has both a phone and email on file." };
+
   const remove = data.roster.filter((r) => !keep.has(r.player_id)).map((r) => r.player_id);
   if (remove.length) {
     const { error } = await db.from("season_players").delete().eq("season_id", season.id).in("player_id", remove);
     if (error) return { error: "Couldn't clear the roster." };
   }
   const keptPositions = new Map(data.roster.filter((r) => keep.has(r.player_id)).map((r) => [r.player_id, r.position_id]));
-  const rows = source.map((r) => ({
+  const rows = usable.map((r) => ({
     season_id: season.id,
     player_id: r.player_id,
     // Captains/partners already set up this season keep their current position if they have one
@@ -379,5 +399,5 @@ export async function fillRoster(leagueSlug: string, seasonSlug: string, fromSea
   const { error } = await db.from("season_players").upsert(rows);
   if (error) return { error: "Couldn't fill the roster." };
   refresh();
-  return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size };
+  return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size, skipped };
 }

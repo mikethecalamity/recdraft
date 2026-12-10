@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { MonthYear } from "@/components/month-year";
+import { NameSlug } from "@/components/name-slug";
 import { Card, Checkbox, Field, Input, Page, Select } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { compareSeasons } from "@/lib/seasons";
+import { siteOrigin } from "@/lib/site-url";
 import type { Season } from "@/lib/types";
 import { createSeason } from "../actions";
 
@@ -27,12 +29,7 @@ async function NewSeason({ params }: { params: PageProps<"/admin/[league]/season
     <Page title="New season" back={{ href: `/admin/${league.slug}`, label: league.name }}>
       <Card>
         <ActionForm action={createSeason.bind(null, league.slug)} className="space-y-5">
-          <Field label="Season name">
-            <Input name="name" placeholder="Spring 2027" required autoFocus />
-          </Field>
-          <Field label="URL" hint={`Optional. The draft board will be at /${league.slug}/<this>. Made from the name if left blank.`}>
-            <Input name="slug" placeholder="2027-spring" pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-          </Field>
+          <NameSlug baseUrl={`${await siteOrigin()}/${league.slug}`} />
           <div className="flex flex-wrap gap-6">
             <MonthYear currentYear={currentYear} name="starts" label="Starts" />
             <MonthYear currentYear={currentYear} name="ends" label="Ends" />

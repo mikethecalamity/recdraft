@@ -46,9 +46,14 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Active seasons</h2>
-          <Link href={`/admin/${league.slug}/seasons/new`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-            + New season
-          </Link>
+          <span className="flex gap-4">
+            <Link href={`/admin/${league.slug}/seasons/import`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Import past season
+            </Link>
+            <Link href={`/admin/${league.slug}/seasons/new`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              + New season
+            </Link>
+          </span>
         </div>
         {active.length ? (
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">

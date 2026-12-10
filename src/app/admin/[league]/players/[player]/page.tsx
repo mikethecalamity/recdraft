@@ -18,7 +18,14 @@ export default function PlayerPage({ params }: PageProps<"/admin/[league]/player
 }
 
 type SeasonCol = { id: string; name: string; starts_on: string | null };
-type HistoryRow = { season_id: string; round: number | null; overall: number | null; position_id: string | null; team_name: string | null };
+type HistoryRow = {
+  season_id: string;
+  round: number | null;
+  overall: number | null;
+  position_id: string | null;
+  team_name: string | null;
+  is_captain: boolean;
+};
 
 async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/players/[player]">["params"] }) {
   const { league: leagueSlug, player: playerSlug } = await params;
@@ -32,7 +39,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
     .maybeSingle<PlayerWithContact>();
   if (!player) notFound();
 
-  const [{ data: fields }, { data: positions }, { data: seasons }, { data: history }, { data: everyone }] = await Promise.all([
+  const [{ data: fields }, { data: positions }, { data: seasons }, { data: history }, { data: everyone }, { data: links }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
     supabase.from("positions").select("*").eq("league_id", league.id).returns<Position[]>(),
     supabase
@@ -44,23 +51,34 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
       .returns<SeasonCol[]>(),
     supabase
       .from("draft_history")
-      .select("season_id, round, overall, position_id, team_name")
+      .select("season_id, round, overall, position_id, team_name, is_captain")
       .eq("player_id", player.id)
       .returns<HistoryRow[]>(),
     supabase
       .from("players")
-      .select("slug, first_name, last_name")
+      .select("id, slug, first_name, last_name")
       .eq("league_id", league.id)
       .neq("id", player.id)
       .order("first_name")
       .order("last_name")
-      .returns<NamedPlayer[]>(),
+      .returns<(NamedPlayer & { id: string })[]>(),
+    supabase
+      .from("season_links")
+      .select("season_id, partner_id")
+      .eq("player_id", player.id)
+      .returns<{ season_id: string; partner_id: string }[]>(),
   ]);
   const others = everyone ?? [];
   const suggestions = findNameMatches(player.first_name, player.last_name, others);
 
   const positionsById = new Map((positions ?? []).map((p) => [p.id, p]));
   const historyBySeason = new Map((history ?? []).map((h) => [h.season_id, h]));
+  const partnerBySeason = new Map(
+    (links ?? []).map((l) => {
+      const p = others.find((o) => o.id === l.partner_id);
+      return [l.season_id, p ? `${p.first_name} ${p.last_name}`.trim() : ""];
+    }),
+  );
 
   return (
     <>
@@ -95,12 +113,24 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
                     </div>
                     {h ? (
                       <div className="px-2 py-2" style={pos ? { backgroundColor: `${pos.color}26`, borderTop: `3px solid ${pos.color}` } : undefined}>
-                        <div className="font-semibold">Round {h.round ?? "?"}</div>
+                        <div className="font-semibold">
+                          Round {h.round ?? "?"}
+                          {h.is_captain && (
+                            <span className="ml-1 text-amber-500" title="Captain">
+                              ★
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-neutral-500">
                           {h.overall ? `Pick ${h.overall}` : ""}
                           {pos ? ` · ${pos.name}` : ""}
                         </div>
                         {h.team_name && <div className="truncate text-xs text-neutral-500">{h.team_name}</div>}
+                        {partnerBySeason.get(s.id) && (
+                          <div className="truncate text-xs text-neutral-500" title={`Package deal with ${partnerBySeason.get(s.id)}`}>
+                            🔗 {partnerBySeason.get(s.id)}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="px-2 py-4 text-neutral-400">—</div>

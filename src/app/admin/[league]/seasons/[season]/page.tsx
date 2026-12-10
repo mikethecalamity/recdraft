@@ -53,6 +53,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
         >
           View draft board ↗
         </a>
+        {data.picks.length > 0 && (
+          <a href={`/admin/${league.slug}/seasons/${season.slug}/export`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            Export draft
+          </a>
+        )}
       </div>
 
       <Card title="Draft">

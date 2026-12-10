@@ -104,6 +104,8 @@ export interface SeasonPlayerRow {
   season_id: string;
   player_id: string;
   position_id: string | null;
+  /** Name as written in an imported season's file, when it differs from the player's name */
+  display_name?: string | null;
 }
 
 export interface PickRow {

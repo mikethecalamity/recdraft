@@ -13,6 +13,8 @@ export interface RosterPlayer {
   included: boolean;
   /** Captain (on own team) or package-deal partner: can't be unchecked here */
   lockedReason?: string;
+  /** Player page, when they're missing a phone or email and can't be checked in */
+  needsContact?: string;
 }
 
 /** Check players in and out of a season; each change saves immediately. */
@@ -147,13 +149,18 @@ export function RosterEditor({
                 <input
                   type="checkbox"
                   checked={r.included}
-                  disabled={locked || (!!r.lockedReason && r.included) || saving.has(r.id)}
+                  disabled={locked || (!!r.lockedReason && r.included) || (!!r.needsContact && !r.included) || saving.has(r.id)}
                   onChange={(e) => change(r.id, { included: e.target.checked })}
                   className="h-5 w-5 shrink-0 accent-emerald-600"
                 />
                 <span className={`truncate ${r.included ? "" : "text-neutral-500"}`}>{r.name}</span>
                 {r.lockedReason && <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason}</span>}
               </label>
+              {r.needsContact && !r.included && (
+                <a href={r.needsContact} className="shrink-0 text-xs text-amber-700 hover:underline dark:text-amber-400">
+                  Needs phone &amp; email
+                </a>
+              )}
               {positionsEnabled && (
                 <select
                   value={r.positionId ?? ""}

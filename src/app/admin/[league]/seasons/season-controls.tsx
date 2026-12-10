@@ -98,7 +98,13 @@ export function ArchiveButton({ leagueSlug, seasonSlug, archived }: { leagueSlug
         type="button"
         disabled={pending}
         className={quiet}
-        onClick={() => run(() => setSeasonArchived(leagueSlug, seasonSlug, !archived))}
+        onClick={() =>
+          confirm(
+            archived
+              ? "Unarchive this season? It moves back to Active seasons."
+              : "Archive this season? It moves to Past seasons. Its draft board stays public, and you can unarchive it any time.",
+          ) && run(() => setSeasonArchived(leagueSlug, seasonSlug, !archived))
+        }
       >
         {archived ? "Unarchive" : "Archive"}
       </button>

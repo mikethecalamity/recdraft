@@ -295,6 +295,11 @@ function Cell({
           {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
         </span>
       )}
+      {!cell.marker && player.partner && (
+        <span className="absolute right-1 top-0.5 text-xs" title={`Package deal with ${player.partner}`}>
+          🔗
+        </span>
+      )}
       <span className="truncate pr-3 text-sm font-semibold leading-tight lg:text-base">{player.name}</span>
       <span className="text-[11px] text-neutral-500">
         {cell.marker ? (cell.marker === "captain" ? "Captain" : "Package deal") : `Pick ${cell.overall}`}
@@ -341,6 +346,11 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           </span>
                         )}
                         {c.marker && <span className="text-xs">{c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}</span>}
+                        {!c.marker && p?.partner && (
+                          <span className="text-xs" title={`Package deal with ${p.partner}`}>
+                            🔗
+                          </span>
+                        )}
                       </li>
                     );
                   })}
@@ -449,7 +459,19 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
                     <div className="truncate font-medium" title={h.season}>
                       {h.season}
                     </div>
-                    <div className="text-sm font-semibold">{h.round ? `Round ${h.round}` : "—"}</div>
+                    <div className="text-sm font-semibold">
+                      {h.round ? `Round ${h.round}` : "—"}
+                      {h.captain && (
+                        <span className="ml-1 text-amber-500" title="Captain">
+                          ★
+                        </span>
+                      )}
+                      {h.partner && (
+                        <span className="ml-1" title={`Package deal with ${h.partner}`}>
+                          🔗
+                        </span>
+                      )}
+                    </div>
                     {h.overall && <div className="text-neutral-500">Pick {h.overall}</div>}
                   </div>
                 );
@@ -529,7 +551,9 @@ function Players({ data, colorOf, onOpen, pick }: { data: BoardData; colorOf: Co
                         <span className="flex items-center gap-1.5">
                           <span className="truncate">{p.name}</span>
                           {markers.get(p.id) === "captain" && <span className="text-amber-500" title="Captain">★</span>}
-                          {markers.get(p.id) === "deal" && <span title="Package deal">🔗</span>}
+                          {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
+                            <span title={p.partner ? `Package deal with ${p.partner}` : "Package deal"}>🔗</span>
+                          )}
                         </span>
                         {showTeam && teamOf.get(p.id) && (
                           <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>

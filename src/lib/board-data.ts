@@ -15,7 +15,17 @@ export interface BoardPlayer {
   positionId: string | null;
   /** Custom field values, in field order */
   info: { label: string; value: string }[];
-  history: { season: string; round: number | null; overall: number | null; positionId: string | null; team: string | null }[];
+  /** Package-deal partner this season, for imported seasons (any pair was allowed then) */
+  partner: string | null;
+  history: {
+    season: string;
+    round: number | null;
+    overall: number | null;
+    positionId: string | null;
+    team: string | null;
+    captain: boolean;
+    partner: string | null;
+  }[];
 }
 
 export interface BoardData {
@@ -59,10 +69,18 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   ]);
 
   const rosterIds = new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)]);
+  const ids = [...rosterIds];
+  const { data: links } = ids.length
+    ? await supabase
+        .from("season_links")
+        .select("season_id, player_id, partner_id")
+        .in("player_id", ids)
+        .returns<{ season_id: string; player_id: string; partner_id: string }[]>()
+    : { data: [] };
   const { data: history } = rosterIds.size
     ? await supabase
         .from("draft_history")
-        .select("player_id, season_id, round, overall, position_id, team_name")
+        .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
         .in("player_id", [...rosterIds])
         .returns<
           {
@@ -72,6 +90,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
             overall: number | null;
             position_id: string | null;
             team_name: string | null;
+            is_captain: boolean;
           }[]
         >()
     : { data: [] };
@@ -80,19 +99,24 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const seasonName = new Map(seasonOrder.map((s) => [s.id, s.name]));
 
   const positionOf = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
+  // Imported seasons show names as written in the file
+  const shownName = new Map(data.roster.filter((r) => r.display_name).map((r) => [r.player_id, r.display_name!]));
+  const nameOf = (id: string) => shownName.get(id) ?? playerName(data.players.get(id));
+  const partnerIn = new Map((links ?? []).map((l) => [`${l.season_id}:${l.player_id}`, l.partner_id]));
   const players: Record<string, BoardPlayer> = {};
   for (const id of rosterIds) {
     const p = data.players.get(id);
     if (!p) continue;
     players[id] = {
       id,
-      name: playerName(p),
+      name: nameOf(id),
       firstName: p.first_name,
       photoPath: p.photo_path,
       positionId: season.positions_enabled ? (positionOf.get(id) ?? null) : null,
       info: (fields ?? [])
         .filter((f) => p.field_values[f.id] !== undefined && p.field_values[f.id] !== "")
         .map((f) => ({ label: f.name, value: String(p.field_values[f.id]) })),
+      partner: partnerIn.has(`${season.id}:${id}`) ? nameOf(partnerIn.get(`${season.id}:${id}`)!) : null,
       history: (history ?? [])
         .filter((h) => h.player_id === id)
         .sort((a, b) => (seasonIndex.get(a.season_id) ?? 0) - (seasonIndex.get(b.season_id) ?? 0))
@@ -102,6 +126,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
           overall: h.overall,
           positionId: h.position_id,
           team: h.team_name,
+          captain: h.is_captain,
+          partner: partnerIn.has(`${h.season_id}:${id}`) ? playerName(data.players.get(partnerIn.get(`${h.season_id}:${id}`)!)) : null,
         })),
     };
   }
