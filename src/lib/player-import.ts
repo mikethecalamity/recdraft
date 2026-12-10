@@ -184,3 +184,57 @@ export function playersCsv(players: ExportPlayer[], fields: CustomField[]): stri
     ]),
   ]);
 }
+
+export interface CurrentPlayer {
+  slug: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  field_values: FieldValues;
+}
+
+export interface FieldChange {
+  label: string;
+  before: string;
+  after: string;
+}
+
+export interface PlayerChanges {
+  slug: string;
+  name: string;
+  changes: FieldChange[];
+}
+
+const show = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+
+/**
+ * For rows that update existing players: only the values that would actually
+ * change, as before → after. Rows with nothing different are left out.
+ */
+export function importChanges(players: ImportedPlayer[], current: CurrentPlayer[], fields: CustomField[]): PlayerChanges[] {
+  const bySlug = new Map(current.map((p) => [p.slug, p]));
+  const result: PlayerChanges[] = [];
+
+  for (const p of players) {
+    if (p.isNew) continue;
+    const before = bySlug.get(p.slug);
+    if (!before) continue;
+    const changes: FieldChange[] = [];
+    const check = (label: string, was: unknown, now: unknown, same = (a: string, b: string) => a === b) => {
+      if (now === undefined) return; // blank cell: unchanged
+      if (!same(show(was).trim(), show(now).trim())) changes.push({ label, before: show(was), after: show(now) });
+    };
+
+    check("First name", before.first_name, p.first_name);
+    check("Last name", before.last_name, p.last_name);
+    check("Email", before.email, p.email, (a, b) => a.toLowerCase() === b.toLowerCase());
+    check("Phone", before.phone, p.phone, (a, b) => a.replace(/\D/g, "") === b.replace(/\D/g, ""));
+    for (const f of fields) check(f.name, before.field_values[f.id], p.field_values[f.id]);
+
+    if (changes.length) {
+      result.push({ slug: p.slug, name: `${before.first_name} ${before.last_name}`.trim(), changes });
+    }
+  }
+  return result;
+}

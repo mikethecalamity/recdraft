@@ -24,16 +24,21 @@ export function ImportPlayers({ slug }: { slug: string }) {
     setError(null);
   }
 
-  async function choose(file: File | undefined) {
-    if (!file) return;
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+
+  async function load(text: string, name: string) {
     reset();
     setDone(null);
     setBusy(true);
-    const text = await file.text();
-    setFileName(file.name);
+    setFileName(name);
     setCsv(text);
     setPreview(await previewImport(slug, text));
     setBusy(false);
+  }
+
+  async function choose(file: File | undefined) {
+    if (file) await load(await file.text(), file.name);
   }
 
   async function confirm() {
@@ -43,21 +48,30 @@ export function ImportPlayers({ slug }: { slug: string }) {
     setBusy(false);
     if (result.error) return setError(result.error);
     reset();
+    setPasted("");
+    setPasting(false);
     setDone(`Imported: ${result.added} added, ${result.updated} updated.`);
     router.refresh();
   }
 
-  const nothing = preview && !preview.added.length && !preview.updated.length;
+  /** Answer a "same person?" question; the preview is recalculated with it. */
+  async function answer(line: number, slugOrNew: string) {
+    if (!csv) return;
+    const next = { ...sameAs, [line]: slugOrNew };
+    setSameAs(next);
+    const updated = await previewImport(slug, csv, next);
+    // Keep already-answered questions on screen so answers can be changed
+    setPreview((prev) => (prev ? { ...updated, duplicates: prev.duplicates } : updated));
+  }
+
+  const nothing = preview && !preview.added.length && !preview.changed.length;
   const unanswered = preview?.duplicates.filter((d) => !(d.line in sameAs)).length ?? 0;
-  // Rows answered "same person" move from new to updated
-  const merged = Object.values(sameAs).filter(Boolean).length;
-  const total = preview ? preview.added.length + preview.updated.length : 0;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
-          {busy && !preview ? "Reading…" : "Import CSV"}
+          {busy && !preview ? "Reading…" : "Choose file"}
           <input
             type="file"
             accept=".csv,text/csv"
@@ -68,6 +82,14 @@ export function ImportPlayers({ slug }: { slug: string }) {
             }}
           />
         </label>
+        <button
+          type="button"
+          onClick={() => setPasting((p) => !p)}
+          aria-expanded={pasting}
+          className="rounded-lg border border-neutral-300 px-4 py-2 font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        >
+          Paste
+        </button>
         <a href={`/admin/${slug}/players/csv?file=example`} className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950">
           Download example CSV
         </a>
@@ -75,9 +97,33 @@ export function ImportPlayers({ slug }: { slug: string }) {
           Export players
         </a>
       </div>
+      {pasting && (
+        <div className="space-y-2">
+          <textarea
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            rows={8}
+            autoFocus
+            spellCheck={false}
+            aria-label="Paste CSV or spreadsheet cells"
+            placeholder={"first name,last name,email\nAlex,Rivera,alex@example.com\n\nOr copy cells (with the header row) straight from Excel or Google Sheets."}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-900"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={!pasted.trim() || busy}
+              onClick={() => load(pasted, "Pasted text")}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {busy && !preview ? "Reading…" : "Preview import"}
+            </button>
+          </div>
+        </div>
+      )}
       <p className="text-xs text-neutral-500">
         Rows with a slug update that player; rows without one are added as new players. Blank cells leave existing info
-        unchanged.
+        unchanged, and you&apos;ll see every change before anything is saved.
       </p>
       {done && <p className="text-sm text-emerald-700 dark:text-emerald-400">{done}</p>}
 
@@ -117,7 +163,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                             type="radio"
                             name={`line-${d.line}`}
                             checked={sameAs[d.line] === m.slug}
-                            onChange={() => setSameAs((a) => ({ ...a, [d.line]: m.slug }))}
+                            onChange={() => answer(d.line, m.slug)}
                             className="accent-emerald-600"
                           />
                           Same person as {m.name} <span className="text-neutral-500">({m.reason}), update them</span>
@@ -128,7 +174,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                           type="radio"
                           name={`line-${d.line}`}
                           checked={sameAs[d.line] === ""}
-                          onChange={() => setSameAs((a) => ({ ...a, [d.line]: "" }))}
+                          onChange={() => answer(d.line, "")}
                           className="accent-emerald-600"
                         />
                         New player
@@ -137,12 +183,41 @@ export function ImportPlayers({ slug }: { slug: string }) {
                   ))}
                 </div>
               )}
-              <p>
-                New players: <span className="font-semibold">{preview.added.length - merged}</span> · Updated:{" "}
-                <span className="font-semibold">{preview.updated.length + merged}</span>
-              </p>
-              <Summary label="New players (from the file)" names={preview.added} />
-              <Summary label="Updated players" names={preview.updated} />
+              <Summary label="New players" names={preview.added} />
+              {preview.changed.length > 0 && (
+                <div className="space-y-2">
+                  <p>
+                    Changes to existing players: <span className="font-semibold">{preview.changed.length}</span>
+                  </p>
+                  <ul className="space-y-2">
+                    {preview.changed.map((p) => (
+                      <li key={p.slug} className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800">
+                        <p className="font-medium">{p.name}</p>
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                          {p.changes.map((c) => (
+                            <div key={c.label} className="contents">
+                              <dt className="text-neutral-500">{c.label}</dt>
+                              <dd className="min-w-0 break-words">
+                                {c.before ? (
+                                  <span className="text-red-600 line-through dark:text-red-400">{c.before}</span>
+                                ) : (
+                                  <span className="text-neutral-400">(blank)</span>
+                                )}{" "}
+                                → <span className="text-emerald-700 dark:text-emerald-400">{c.after}</span>
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {preview.unchanged > 0 && (
+                <p className="text-neutral-500">
+                  {preview.unchanged} existing player{preview.unchanged === 1 ? "" : "s"} in the file with nothing different.
+                </p>
+              )}
               {nothing && <p className="text-neutral-500">Nothing to import.</p>}
             </>
           )}
@@ -159,7 +234,17 @@ export function ImportPlayers({ slug }: { slug: string }) {
                 title={unanswered ? "Answer the questions above first" : undefined}
                 className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {busy ? "Importing…" : unanswered ? `${unanswered} to answer` : `Import ${total} players`}
+                {busy
+                  ? "Importing…"
+                  : unanswered
+                    ? `${unanswered} to answer`
+                    : [
+                        preview.added.length && `add ${preview.added.length}`,
+                        preview.changed.length && `update ${preview.changed.length}`,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")
+                        .replace(/^./, (c) => c.toUpperCase())}
               </button>
             )}
           </div>

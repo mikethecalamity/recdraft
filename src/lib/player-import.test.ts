@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv, toCsv } from "./csv";
-import { exampleCsv, playersCsv, readPlayersCsv } from "./player-import";
+import { exampleCsv, importChanges, playersCsv, readPlayersCsv, type CurrentPlayer } from "./player-import";
 import type { CustomField } from "./types";
 
 /** Existing players from slugs (names derived from the slug) */
@@ -23,6 +23,13 @@ describe("csv", () => {
       ["name", "notes"],
       ["Smith, Jo", 'said "hi"\nthen left'],
       ["Sam", "ok"],
+    ]);
+  });
+
+  it("reads tab-separated text pasted from a spreadsheet", () => {
+    expect(parseCsv("first name\tlast name\tnotes\nJo\tPark\tsays hi, a lot\n")).toEqual([
+      ["first name", "last name", "notes"],
+      ["Jo", "Park", "says hi, a lot"],
     ]);
   });
 
@@ -127,5 +134,35 @@ describe("possible duplicates", () => {
       3: "caitlin-jones",
     });
     expect(errors).toEqual(["Line 3: another row is already updating caitlin-jones."]);
+  });
+});
+
+describe("importChanges", () => {
+  const current: CurrentPlayer[] = [
+    { slug: "jen-lee", first_name: "Jen", last_name: "Lee", email: "jen@old.com", phone: "(555) 010-0102", field_values: { "f-height": 66 } },
+    { slug: "bo-diaz", first_name: "Bo", last_name: "Diaz", email: "bo@x.com", phone: null, field_values: {} },
+  ];
+
+  it("lists only values that differ, as before → after", () => {
+    const csv = "slug,first name,email,phone,height\njen-lee,Jen,jen@new.com,555-010-0199,66\nbo-diaz,,BO@x.com,555-0101,";
+    const { players } = readPlayersCsv(csv, fields, current);
+    expect(importChanges(players, current, fields)).toEqual([
+      {
+        slug: "jen-lee",
+        name: "Jen Lee",
+        changes: [
+          { label: "Email", before: "jen@old.com", after: "jen@new.com" },
+          { label: "Phone", before: "(555) 010-0102", after: "555-010-0199" },
+        ],
+      },
+      // Bo: email differs only by case (same), phone is new (blank before)
+      { slug: "bo-diaz", name: "Bo Diaz", changes: [{ label: "Phone", before: "", after: "555-0101" }] },
+    ]);
+  });
+
+  it("skips players with nothing different, and formatting-only phone changes", () => {
+    const csv = "slug,phone,height\njen-lee,555.010.0102,66";
+    const { players } = readPlayersCsv(csv, fields, current);
+    expect(importChanges(players, current, fields)).toEqual([]);
   });
 });

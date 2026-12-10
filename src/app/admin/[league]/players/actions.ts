@@ -5,7 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { findNameMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
-import { readPlayersCsv, type FieldValues } from "@/lib/player-import";
+import { importChanges, readPlayersCsv, type CurrentPlayer, type FieldValues, type PlayerChanges } from "@/lib/player-import";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CustomField, FormState, Player } from "@/lib/types";
 
@@ -135,7 +135,10 @@ export type ImportPreview = {
   errors: string[];
   warnings: string[];
   added: string[];
-  updated: string[];
+  /** Existing players the file changes: only the differing values, before → after */
+  changed: PlayerChanges[];
+  /** Existing players in the file with nothing different */
+  unchanged: number;
   /** New rows whose names look like existing players; the admin answers each. */
   duplicates: { line: number; name: string; matches: NameMatch[] }[];
 };
@@ -144,15 +147,32 @@ function displayName(p: { first_name?: string; last_name?: string; slug: string 
   return [p.first_name, p.last_name].filter(Boolean).join(" ") || p.slug;
 }
 
-/** Reads the CSV and reports what importing it would do, without changing anything. */
-export async function previewImport(slug: string, csv: string): Promise<ImportPreview> {
+/**
+ * Reads the CSV and reports what importing it would do, without changing
+ * anything: new players, and before → after for every value that changes.
+ */
+export async function previewImport(slug: string, csv: string, sameAs: Record<number, string> = {}): Promise<ImportPreview> {
   const admin = await requireLeagueAdmin(slug);
-  const { players, errors, warnings } = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin));
+  const fields = await leagueFields(admin);
+  const { data } = await admin.supabase
+    .from("players")
+    .select("slug, first_name, last_name, field_values, player_contacts(email, phone)")
+    .eq("league_id", admin.league.id)
+    .returns<(Omit<CurrentPlayer, "email" | "phone"> & { player_contacts: { email: string | null; phone: string | null } | null })[]>();
+  const current: CurrentPlayer[] = (data ?? []).map((p) => ({
+    ...p,
+    email: p.player_contacts?.email ?? null,
+    phone: p.player_contacts?.phone ?? null,
+  }));
+
+  const { players, errors, warnings } = readPlayersCsv(csv, fields, current, sameAs);
+  const changed = importChanges(players, current, fields);
   return {
     errors,
     warnings,
     added: players.filter((p) => p.isNew).map(displayName),
-    updated: players.filter((p) => !p.isNew).map(displayName),
+    changed,
+    unchanged: players.filter((p) => !p.isNew).length - changed.length,
     duplicates: players
       .filter((p) => p.possibleMatches.length)
       .map((p) => ({ line: p.line, name: displayName(p), matches: p.possibleMatches })),

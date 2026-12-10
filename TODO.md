@@ -34,7 +34,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
 - [x] Admin accounts, leagues, league settings, positions, player fields
-- [x] Players: bulk table, CSV import/export, photos, player pages
+- [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos, player pages
 - [x] Duplicate detection ("is this a new person?") and merging players
 - [x] League homepage link
 - [x] Multiple admins with owners, invites, login links

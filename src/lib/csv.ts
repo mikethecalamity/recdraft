@@ -1,5 +1,11 @@
-/** Minimal RFC 4180 CSV: quoted fields, escaped quotes, commas/newlines in quotes, CRLF. */
+/**
+ * Minimal RFC 4180 CSV: quoted fields, escaped quotes, commas/newlines in quotes,
+ * CRLF. Also reads tab-separated text (what you get pasting cells from Excel or
+ * Google Sheets): if the header line has tabs and no commas, tabs separate fields.
+ */
 export function parseCsv(text: string): string[][] {
+  const firstLine = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
+  const sep = firstLine.includes("\t") && !firstLine.includes(",") ? "\t" : ",";
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -19,7 +25,7 @@ export function parseCsv(text: string): string[][] {
       }
     } else if (c === '"' && field === "") {
       quoted = true;
-    } else if (c === ",") {
+    } else if (c === sep) {
       row.push(field);
       field = "";
     } else if (c === "\n" || c === "\r") {
