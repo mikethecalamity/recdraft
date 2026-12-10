@@ -37,8 +37,9 @@ async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons
       <p className="-mt-2 text-sm text-neutral-500">
         One team per captain.{" "}
         {season.captain_on_team
-          ? "Each captain plays on their team in the round you choose; the board fills them in automatically."
-          : "Captains coach and don't take a roster spot (change this in Draft settings)."}{" "}
+          ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
+          : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
+        Package-deal partners come from the Roster.
         Changes save as you go.
       </p>
       <CaptainsEditor
@@ -49,6 +50,8 @@ async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons
         setupOpen={season.status === "setup"}
         initial={teams}
         players={players}
+        rosterIds={data.roster.map((r) => r.player_id)}
+        rosterHref={`/admin/${league.slug}/seasons/${season.slug}/roster`}
       />
     </Page>
   );

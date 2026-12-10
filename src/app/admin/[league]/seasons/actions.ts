@@ -220,25 +220,14 @@ async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
   return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, status: s.status, captainOnTeam: s.captain_on_team };
 }
 
-/** Puts a player on the season roster (if not already), at their most recent position. */
-async function ensureOnRoster(seasonId: string, playerId: string): Promise<void> {
-  const db = createAdminClient();
-  const { data: existing } = await db
+async function onRoster(seasonId: string, playerId: string): Promise<boolean> {
+  const { data } = await createAdminClient()
     .from("season_players")
     .select("player_id")
     .eq("season_id", seasonId)
     .eq("player_id", playerId)
     .maybeSingle();
-  if (existing) return;
-  const { data: past } = await db
-    .from("season_players")
-    .select("position_id, seasons(starts_on, created_at)")
-    .eq("player_id", playerId)
-    .not("position_id", "is", null)
-    .returns<{ position_id: string; seasons: { starts_on: string | null; created_at: string } | null }[]>();
-  const key = (r: NonNullable<typeof past>[number]) => r.seasons?.starts_on ?? r.seasons?.created_at ?? "";
-  const latest = (past ?? []).sort((a, b) => (key(a) < key(b) ? 1 : -1))[0];
-  await db.from("season_players").insert({ season_id: seasonId, player_id: playerId, position_id: latest?.position_id ?? null });
+  return !!data;
 }
 
 async function playerInLeague(leagueId: string, playerId: string) {
@@ -269,6 +258,10 @@ export async function saveTeam(
   const player = await playerInLeague(ctx.leagueId, input.captainPlayerId);
   if (!player) return { error: "Pick a player." };
   if (!roundOk(input.captainRound, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
+  // Captains who play are season players: they come from the roster. Coaches can be anyone.
+  if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
+    return { error: "Check them into the Roster first (captains play on their team this season)." };
+  }
   const name = input.name?.trim() || `Team ${player.first_name}`;
 
   if (input.teamId) {
@@ -285,7 +278,6 @@ export async function saveTeam(
     if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't add the captain." };
     input.teamId = data.id;
   }
-  if (!renameOnly && ctx.captainOnTeam) await ensureOnRoster(ctx.seasonId, player.id);
   return { teamId: input.teamId, name };
 }
 
@@ -306,6 +298,7 @@ export async function savePackageDeal(
   if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
   if (!(await playerInLeague(ctx.leagueId, input.playerId))) return { error: "Pick a player." };
   if (!roundOk(input.round, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
+  if (!(await onRoster(ctx.seasonId, input.playerId))) return { error: "Check them into the Roster first." };
 
   const db = createAdminClient();
   const { data: teams } = await db.from("teams").select("id, captain_player_id").eq("season_id", ctx.seasonId);
@@ -323,7 +316,6 @@ export async function savePackageDeal(
   }
   const { error } = await db.from("package_deals").upsert({ team_id: input.teamId, player_id: input.playerId, round: input.round });
   if (error) return { error: "Couldn't save the package deal." };
-  await ensureOnRoster(ctx.seasonId, input.playerId);
   return {};
 }
 

@@ -24,6 +24,8 @@ export function CaptainsEditor({
   setupOpen,
   initial,
   players,
+  rosterIds,
+  rosterHref,
 }: {
   leagueSlug: string;
   seasonSlug: string;
@@ -33,6 +35,9 @@ export function CaptainsEditor({
   setupOpen: boolean;
   initial: TeamDraft[];
   players: Option[];
+  /** Players checked into this season */
+  rosterIds: string[];
+  rosterHref: string;
 }) {
   const [teams, setTeams] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -108,10 +113,25 @@ export function CaptainsEditor({
   const roundsUsed = (t: TeamDraft, exceptDeal?: string) =>
     new Set([...(captainOnTeam && t.captainRound ? [t.captainRound] : []), ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!)]);
   const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
+  const onRoster = new Set(rosterIds);
+  // Playing captains and package-deal partners come from the roster; coaching captains can be anyone
+  const captainChoices = captainOnTeam ? players.filter((p) => onRoster.has(p.id)) : players;
+  const dealChoices = players.filter((p) => onRoster.has(p.id));
+  const options = (list: Option[], current: string) =>
+    list.filter((p) => p.id === current || !taken(current).has(p.id));
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? "";
 
   return (
     <div className="space-y-4">
+      {setupOpen && dealChoices.length === 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40">
+          No one is checked into this season yet.{" "}
+          <a href={rosterHref} className="font-medium underline">
+            Set up the Roster
+          </a>{" "}
+          first: {captainOnTeam ? "captains and " : ""}package-deal partners are picked from it.
+        </p>
+      )}
       {!setupOpen && (
         <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started: only team names can change. Cancel the draft to change captains.</p>
       )}
@@ -133,8 +153,8 @@ export function CaptainsEditor({
                   className={`${inputClass} w-full`}
                 >
                   <option value="">Choose a captain…</option>
-                  {players
-                    .filter((p) => !taken(team.captainPlayerId).has(p.id))
+                  {options(captainChoices, team.captainPlayerId)
+                    .concat(team.captainPlayerId && !captainChoices.some((p) => p.id === team.captainPlayerId) ? players.filter((p) => p.id === team.captainPlayerId) : [])
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -199,8 +219,8 @@ export function CaptainsEditor({
                       className={`${inputClass} min-w-0 flex-1`}
                     >
                       <option value="">Choose a player…</option>
-                      {players
-                        .filter((p) => !taken(d.playerId).has(p.id))
+                      {options(dealChoices, d.playerId)
+                        .concat(d.playerId && !dealChoices.some((p) => p.id === d.playerId) ? players.filter((p) => p.id === d.playerId) : [])
                         .map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
