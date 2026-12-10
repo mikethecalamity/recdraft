@@ -3,6 +3,13 @@ import { parseCsv, toCsv } from "./csv";
 import { exampleCsv, playersCsv, readPlayersCsv } from "./player-import";
 import type { CustomField } from "./types";
 
+/** Existing players from slugs (names derived from the slug) */
+const existing = (...slugs: string[]) =>
+  slugs.map((slug) => {
+    const [first, ...rest] = slug.split("-");
+    return { slug, first_name: first, last_name: rest.join(" ") };
+  });
+
 const fields: CustomField[] = [
   { id: "f-skill", league_id: "l", name: "Skill level", type: "choice", options: ["Beginner", "Advanced"], sort_order: 1 },
   { id: "f-height", league_id: "l", name: "Height", type: "number", options: [], sort_order: 2 },
@@ -33,7 +40,7 @@ describe("readPlayersCsv", () => {
       ",Mike,Smith,,,,,",
       "jen-lee,,,,555-0002,Beginner,,setter",
     ].join("\n");
-    const { players, errors, warnings } = readPlayersCsv(csv, fields, ["mike-smith", "jen-lee"]);
+    const { players, errors, warnings } = readPlayersCsv(csv, fields, existing("mike-smith", "jen-lee"));
     expect(errors).toEqual([]);
     expect(warnings).toEqual([]);
     expect(players.map((p) => [p.slug, p.isNew])).toEqual([
@@ -88,8 +95,37 @@ describe("example and export files import cleanly", () => {
       [{ slug: "jo", first_name: "Jo", last_name: "Park", email: "jo@x.com", phone: null, field_values: { "f-height": 70, "f-notes": "a, b" } }],
       fields,
     );
-    const { players, errors } = readPlayersCsv(csv, fields, ["jo"]);
+    const { players, errors } = readPlayersCsv(csv, fields, existing("jo"));
     expect(errors).toEqual([]);
     expect(players[0]).toMatchObject({ slug: "jo", isNew: false, first_name: "Jo", field_values: { "f-height": 70, "f-notes": "a, b" } });
+  });
+});
+
+describe("possible duplicates", () => {
+  const roster = [{ slug: "caitlin-jones", first_name: "Caitlin", last_name: "Jones" }];
+
+  it("flags new rows that look like existing players", () => {
+    const { players } = readPlayersCsv("first name,last name\nCait,Jones\nBo,Diaz", fields, roster);
+    expect(players[0].possibleMatches.map((m) => m.slug)).toEqual(["caitlin-jones"]);
+    expect(players[1].possibleMatches).toEqual([]);
+  });
+
+  it("'same person' turns the row into an update of that player", () => {
+    const { players, errors } = readPlayersCsv("first name,last name,height\nCait,Jones,68", fields, roster, { 2: "caitlin-jones" });
+    expect(errors).toEqual([]);
+    expect(players[0]).toMatchObject({ slug: "caitlin-jones", isNew: false, field_values: { "f-height": 68 }, possibleMatches: [] });
+  });
+
+  it("'new person' keeps it new and stops asking", () => {
+    const { players } = readPlayersCsv("first name,last name\nCait,Jones", fields, roster, { 2: "" });
+    expect(players[0]).toMatchObject({ slug: "cait-jones", isNew: true, possibleMatches: [] });
+  });
+
+  it("two rows can't both be the same existing player", () => {
+    const { errors } = readPlayersCsv("first name,last name\nCait,Jones\nCaity,Jones", fields, roster, {
+      2: "caitlin-jones",
+      3: "caitlin-jones",
+    });
+    expect(errors).toEqual(["Line 3: another row is already updating caitlin-jones."]);
   });
 });

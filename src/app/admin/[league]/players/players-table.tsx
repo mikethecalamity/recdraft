@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AddButton, focusLeft, inputClass, SaveBar, StatusText, TrashButton, type RowStatus } from "@/components/autosave";
+import type { NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
 import { deletePlayer, savePlayerRow } from "./actions";
@@ -19,6 +20,9 @@ type Row = {
   fields: Record<string, string>;
   dirty: boolean;
   status: RowStatus;
+  /** Similar existing players, waiting for "new person?" answer */
+  matches?: NameMatch[];
+  confirmedNew?: boolean;
 };
 
 function toRow(p: PlayerWithContact): Row {
@@ -69,7 +73,7 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
 
   async function commit(key: string) {
     const row = rowsRef.current.find((r) => r.key === key);
-    if (!row || !row.dirty || row.status.state === "saving") return;
+    if (!row || !row.dirty || row.status.state === "saving" || row.matches) return;
 
     if (!row.first_name.trim()) {
       const blank = !row.last_name && !row.email && !row.phone && Object.values(row.fields).every((v) => !v);
@@ -86,7 +90,12 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
       email: row.email,
       phone: row.phone,
       field_values: row.fields,
+      confirmedNew: row.confirmedNew,
     });
+    if (result.possibleMatches) {
+      update(key, { dirty: true, matches: result.possibleMatches, status: { state: "idle" } });
+      return;
+    }
     if (result.error) {
       update(key, { dirty: true, status: { state: "error", error: result.error } });
       return;
@@ -95,6 +104,12 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
     setTimeout(() => {
       if (rowsRef.current.find((r) => r.key === key)?.status.state === "saved") update(key, { status: { state: "idle" } });
     }, 1500);
+  }
+
+  /** Answer to "is this a new person?" */
+  function answerNew(key: string) {
+    update(key, { matches: undefined, confirmedNew: true });
+    commit(key);
   }
 
   async function saveAll() {
@@ -188,6 +203,36 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
                 ))}
                 <TrashButton label={`Delete ${row.first_name || "player"}`} onClick={() => destroy(row)} />
               </div>
+              {row.matches && (
+                <div className="ml-12 mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40">
+                  <span>
+                    You already have{" "}
+                    {row.matches.map((m, i) => (
+                      <span key={m.slug}>
+                        {i > 0 && " and "}
+                        <Link href={`/admin/${slug}/players/${m.slug}`} className="font-semibold underline">
+                          {m.name}
+                        </Link>
+                      </span>
+                    ))}
+                    . Is {row.first_name} {row.last_name} a new person?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => answerNew(row.key)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700"
+                  >
+                    Yes, add them
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(row.key)}
+                    className="rounded-lg px-3 py-1 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  >
+                    No, discard this row
+                  </button>
+                </div>
+              )}
               {row.status.state !== "idle" && (
                 <div className="pl-12 pt-1">
                   <StatusText status={row.status} />

@@ -13,10 +13,13 @@ export function ImportPlayers({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Possible duplicates: line → existing slug ("same person") or "" ("new player"). */
+  const [sameAs, setSameAs] = useState<Record<number, string>>({});
 
   function reset() {
     setCsv(null);
     setPreview(null);
+    setSameAs({});
     setFileName("");
     setError(null);
   }
@@ -36,7 +39,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
   async function confirm() {
     if (!csv) return;
     setBusy(true);
-    const result = await importPlayers(slug, csv);
+    const result = await importPlayers(slug, csv, sameAs);
     setBusy(false);
     if (result.error) return setError(result.error);
     reset();
@@ -45,6 +48,10 @@ export function ImportPlayers({ slug }: { slug: string }) {
   }
 
   const nothing = preview && !preview.added.length && !preview.updated.length;
+  const unanswered = preview?.duplicates.filter((d) => !(d.line in sameAs)).length ?? 0;
+  // Rows answered "same person" move from new to updated
+  const merged = Object.values(sameAs).filter(Boolean).length;
+  const total = preview ? preview.added.length + preview.updated.length : 0;
 
   return (
     <div className="space-y-3">
@@ -95,7 +102,46 @@ export function ImportPlayers({ slug }: { slug: string }) {
           ))}
           {!preview.errors.length && (
             <>
-              <Summary label="New players" names={preview.added} />
+              {preview.duplicates.length > 0 && (
+                <div className="space-y-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-950/40">
+                  <p className="font-medium">Are these new people?</p>
+                  {preview.duplicates.map((d) => (
+                    <fieldset key={d.line} className="space-y-1">
+                      <legend className="text-neutral-700 dark:text-neutral-300">
+                        Line {d.line}: <span className="font-semibold">{d.name}</span>. You already have{" "}
+                        {d.matches.map((m) => m.name).join(" and ")}.
+                      </legend>
+                      {d.matches.map((m) => (
+                        <label key={m.slug} className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`line-${d.line}`}
+                            checked={sameAs[d.line] === m.slug}
+                            onChange={() => setSameAs((a) => ({ ...a, [d.line]: m.slug }))}
+                            className="accent-emerald-600"
+                          />
+                          Same person as {m.name} <span className="text-neutral-500">({m.reason}), update them</span>
+                        </label>
+                      ))}
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name={`line-${d.line}`}
+                          checked={sameAs[d.line] === ""}
+                          onChange={() => setSameAs((a) => ({ ...a, [d.line]: "" }))}
+                          className="accent-emerald-600"
+                        />
+                        New player
+                      </label>
+                    </fieldset>
+                  ))}
+                </div>
+              )}
+              <p>
+                New players: <span className="font-semibold">{preview.added.length - merged}</span> · Updated:{" "}
+                <span className="font-semibold">{preview.updated.length + merged}</span>
+              </p>
+              <Summary label="New players (from the file)" names={preview.added} />
               <Summary label="Updated players" names={preview.updated} />
               {nothing && <p className="text-neutral-500">Nothing to import.</p>}
             </>
@@ -109,10 +155,11 @@ export function ImportPlayers({ slug }: { slug: string }) {
               <button
                 type="button"
                 onClick={confirm}
-                disabled={busy}
+                disabled={busy || unanswered > 0}
+                title={unanswered ? "Answer the questions above first" : undefined}
                 className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {busy ? "Importing…" : `Import ${preview.added.length + preview.updated.length} players`}
+                {busy ? "Importing…" : unanswered ? `${unanswered} to answer` : `Import ${total} players`}
               </button>
             )}
           </div>

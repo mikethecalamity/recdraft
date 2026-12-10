@@ -1,5 +1,6 @@
 import { parseCsv, toCsv } from "./csv";
 import { slugify, uniqueSlug } from "./draft/util";
+import { findNameMatches, type NameMatch, type NamedPlayer } from "./name-match";
 import type { CustomField } from "./types";
 
 export type FieldValues = Record<string, string | number>;
@@ -14,6 +15,8 @@ export interface ImportedPlayer {
   /** Only the fields with a value in the file (blank cells leave existing values alone). */
   field_values: FieldValues;
   line: number;
+  /** For new rows: existing players with a similar name (ask before creating). */
+  possibleMatches: NameMatch[];
 }
 
 export interface ImportResult {
@@ -46,8 +49,17 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/[_-]+/g, " ").replac
  * Reads a players CSV. Rows match existing players by slug; rows without a slug
  * are new players and get a slug made from their name. Blank cells never
  * overwrite existing data, so a file with only some columns is a partial update.
+ *
+ * `sameAs` maps a line number to an existing slug when the admin has said a
+ * row with a similar name is the same person (from the import preview).
  */
-export function readPlayersCsv(text: string, fields: CustomField[], existingSlugs: string[]): ImportResult {
+export function readPlayersCsv(
+  text: string,
+  fields: CustomField[],
+  existingPlayers: NamedPlayer[],
+  sameAs: Record<number, string> = {},
+): ImportResult {
+  const existingSlugs = existingPlayers.map((p) => p.slug);
   const rows = parseCsv(text);
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -75,7 +87,7 @@ export function readPlayersCsv(text: string, fields: CustomField[], existingSlug
 
   rows.slice(1).forEach((cells, i) => {
     const line = i + 2;
-    const player: ImportedPlayer = { slug: "", isNew: false, field_values: {}, line };
+    const player: ImportedPlayer = { slug: "", isNew: false, field_values: {}, line, possibleMatches: [] };
 
     columns.forEach((col, c) => {
       const value = (cells[c] ?? "").trim();
@@ -108,16 +120,25 @@ export function readPlayersCsv(text: string, fields: CustomField[], existingSlug
       if (player.isNew && !player.first_name) {
         errors.push(`Line ${line}: no player has the slug "${player.slug}", and there's no first name to add them as new.`);
       }
+    } else if (player.first_name && sameAs[line] && existing.has(sameAs[line])) {
+      // Admin confirmed this row is an existing player with a different spelling
+      player.slug = sameAs[line];
+      player.isNew = false;
     } else if (player.first_name) {
       player.slug = uniqueSlug(slugify(player.first_name, player.last_name ?? ""), taken);
       player.isNew = true;
+      if (!(line in sameAs)) player.possibleMatches = findNameMatches(player.first_name, player.last_name ?? "", existingPlayers);
     } else {
       errors.push(`Line ${line}: needs a first name or a slug.`);
       return;
     }
 
     if (seen.has(player.slug)) {
-      errors.push(`Line ${line}: "${player.slug}" appears more than once in the file.`);
+      errors.push(
+        sameAs[line]
+          ? `Line ${line}: another row is already updating ${player.slug}.`
+          : `Line ${line}: "${player.slug}" appears more than once in the file.`,
+      );
       return;
     }
     seen.add(player.slug);

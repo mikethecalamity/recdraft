@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { findNameMatches, type NamedPlayer } from "@/lib/name-match";
 import type { CustomField, PlayerWithContact, Position } from "@/lib/types";
+import { MergePlayer } from "./merge-player";
 import { PlayerEditor } from "./player-editor";
 
 export default function PlayerPage({ params }: PageProps<"/admin/[league]/players/[player]">) {
@@ -30,7 +32,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
     .maybeSingle<PlayerWithContact>();
   if (!player) notFound();
 
-  const [{ data: fields }, { data: positions }, { data: seasons }, { data: history }] = await Promise.all([
+  const [{ data: fields }, { data: positions }, { data: seasons }, { data: history }, { data: everyone }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
     supabase.from("positions").select("*").eq("league_id", league.id).returns<Position[]>(),
     supabase
@@ -45,7 +47,17 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
       .select("season_id, round, overall, position_id, team_name")
       .eq("player_id", player.id)
       .returns<HistoryRow[]>(),
+    supabase
+      .from("players")
+      .select("slug, first_name, last_name")
+      .eq("league_id", league.id)
+      .neq("id", player.id)
+      .order("first_name")
+      .order("last_name")
+      .returns<NamedPlayer[]>(),
   ]);
+  const others = everyone ?? [];
+  const suggestions = findNameMatches(player.first_name, player.last_name, others);
 
   const positionsById = new Map((positions ?? []).map((p) => [p.id, p]));
   const historyBySeason = new Map((history ?? []).map((h) => [h.season_id, h]));
@@ -102,6 +114,18 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
           <p className="text-sm text-neutral-500">No seasons yet. Their round and pick will show here after each draft.</p>
         )}
       </Card>
+
+      {others.length > 0 && (
+        <Card title="Merge a duplicate">
+          <MergePlayer
+            slug={league.slug}
+            playerId={player.id}
+            playerName={`${player.first_name} ${player.last_name}`.trim()}
+            suggestions={suggestions}
+            others={others.map((o) => ({ slug: o.slug, name: `${o.first_name} ${o.last_name}`.trim() }))}
+          />
+        </Card>
+      )}
     </>
   );
 }

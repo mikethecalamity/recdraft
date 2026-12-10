@@ -119,6 +119,32 @@ previous season (or the league defaults if it's the first one).
   position; dash for seasons they sat out
 - Admin can import players and past draft history by CSV (matched by slug) and edit both in the UI
 
+## Past season import
+
+Create a historical season from a CSV of its draft results, so player history
+goes back before RecDraft. Example columns:
+
+```
+Pick,Team,Player,Position,Captain
+1,Fuzzy Dice (Meanix),Caitlin Drewes,Setter,
+5,Cobra Ty (Tyler),Tyler Holl,Setter,Captain
+```
+
+- Teams come from the Team column; rounds are worked out from pick numbers and
+  team count
+- Players are matched to existing players by name with the same "is this a new
+  person?" questions as the players import; unmatched names become new players
+- Position becomes that season's position (colors in the history grid)
+- Fills draft_history (round, pick, position, team) for every player
+
+## Duplicates and merging
+
+- Adding a player (table row or CSV import) whose name looks like an existing
+  player (nickname, shortened name, typo) asks "is this a new person?" first
+- A player's page suggests likely duplicates and can merge one into it: seasons,
+  picks, captain spots and history move over, blank info is filled in, and the
+  duplicate is deleted. Blocked if both were in the same season
+
 ## After the draft
 
 - Captains can rename their team until the draft is locked

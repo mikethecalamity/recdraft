@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET } from "@/lib/photos";
+import { findNameMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
 import { readPlayersCsv, type FieldValues } from "@/lib/player-import";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CustomField, FormState, Player } from "@/lib/types";
@@ -15,9 +16,13 @@ async function leagueFields({ league, supabase }: Admin): Promise<CustomField[]>
   return data ?? [];
 }
 
-async function leagueSlugs({ league, supabase }: Admin): Promise<string[]> {
-  const { data } = await supabase.from("players").select("slug").eq("league_id", league.id).returns<{ slug: string }[]>();
-  return (data ?? []).map((p) => p.slug);
+async function leaguePlayers({ league, supabase }: Admin): Promise<NamedPlayer[]> {
+  const { data } = await supabase
+    .from("players")
+    .select("slug, first_name, last_name")
+    .eq("league_id", league.id)
+    .returns<NamedPlayer[]>();
+  return data ?? [];
 }
 
 /** Keeps only known fields, with values of the right type. Empty values are dropped. */
@@ -54,8 +59,14 @@ export type PlayerRowInput = {
   email: string;
   phone: string;
   field_values: Record<string, string>;
+  /** Set after the admin says "yes, this is a new person" despite a similar name. */
+  confirmedNew?: boolean;
 };
-export type SavePlayerResult = { id: string; slug: string; error?: never } | { error: string; id?: never; slug?: never };
+export type SavePlayerResult =
+  | { id: string; slug: string; error?: never; possibleMatches?: never }
+  | { error: string; id?: never; slug?: never; possibleMatches?: never }
+  /** Not saved: similar names exist. Ask, then resend with confirmedNew. */
+  | { possibleMatches: NameMatch[]; id?: never; slug?: never; error?: never };
 
 /** Creates (no id) or updates one player from the bulk-edit table. */
 export async function savePlayerRow(slug: string, input: PlayerRowInput): Promise<SavePlayerResult> {
@@ -83,7 +94,15 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
     if (error) return { error: "Couldn't save." };
     player = data;
   } else {
-    const newSlug = uniqueSlug(slugify(first, row.last_name), await leagueSlugs(admin));
+    const existing = await leaguePlayers(admin);
+    if (!input.confirmedNew) {
+      const possibleMatches = findNameMatches(first, row.last_name, existing);
+      if (possibleMatches.length) return { possibleMatches };
+    }
+    const newSlug = uniqueSlug(
+      slugify(first, row.last_name),
+      existing.map((p) => p.slug),
+    );
     const { data, error } = await supabase
       .from("players")
       .insert({ ...row, slug: newSlug, league_id: league.id })
@@ -117,6 +136,8 @@ export type ImportPreview = {
   warnings: string[];
   added: string[];
   updated: string[];
+  /** New rows whose names look like existing players; the admin answers each. */
+  duplicates: { line: number; name: string; matches: NameMatch[] }[];
 };
 
 function displayName(p: { first_name?: string; last_name?: string; slug: string }) {
@@ -126,21 +147,32 @@ function displayName(p: { first_name?: string; last_name?: string; slug: string 
 /** Reads the CSV and reports what importing it would do, without changing anything. */
 export async function previewImport(slug: string, csv: string): Promise<ImportPreview> {
   const admin = await requireLeagueAdmin(slug);
-  const { players, errors, warnings } = readPlayersCsv(csv, await leagueFields(admin), await leagueSlugs(admin));
+  const { players, errors, warnings } = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin));
   return {
     errors,
     warnings,
     added: players.filter((p) => p.isNew).map(displayName),
     updated: players.filter((p) => !p.isNew).map(displayName),
+    duplicates: players
+      .filter((p) => p.possibleMatches.length)
+      .map((p) => ({ line: p.line, name: displayName(p), matches: p.possibleMatches })),
   };
 }
 
-/** Applies a CSV import. Re-reads the file on the server so the preview can't be tampered with. */
-export async function importPlayers(slug: string, csv: string): Promise<{ error?: string; added?: number; updated?: number }> {
+/**
+ * Applies a CSV import. Re-reads the file on the server so the preview can't be
+ * tampered with. `sameAs`: line → existing slug ("same person") or "" ("new").
+ */
+export async function importPlayers(
+  slug: string,
+  csv: string,
+  sameAs: Record<number, string> = {},
+): Promise<{ error?: string; added?: number; updated?: number }> {
   const admin = await requireLeagueAdmin(slug);
   const { league, supabase } = admin;
-  const { players, errors } = readPlayersCsv(csv, await leagueFields(admin), await leagueSlugs(admin));
-  if (errors.length) return { error: "Fix the problems in the file first." };
+  const { players, errors } = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin), sameAs);
+  if (errors.length) return { error: errors[0] };
+  if (players.some((p) => p.possibleMatches.length)) return { error: "Answer the possible duplicates first." };
 
   const { data: existing } = await supabase
     .from("players")
@@ -251,4 +283,29 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
   if (contactError) return { error: "Saved, but couldn't save the contact info." };
 
   redirect(`/admin/${league.slug}/players/${newSlug}`);
+}
+
+/**
+ * Merges the duplicate (by slug) into the kept player: all seasons, picks and
+ * history move over, blank info is filled in, and the duplicate is deleted.
+ */
+export async function mergePlayers(slug: string, keepId: string, dupeSlug: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  // Both values go into a PostgREST filter: only allow plain ids and slugs
+  if (!/^[0-9a-f-]{36}$/.test(keepId) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(dupeSlug)) return { error: "Invalid player." };
+  const { data: pair } = await supabase
+    .from("players")
+    .select("id, slug")
+    .eq("league_id", league.id)
+    .or(`id.eq.${keepId},slug.eq.${dupeSlug}`)
+    .returns<Pick<Player, "id" | "slug">[]>();
+  const keep = pair?.find((p) => p.id === keepId);
+  const dupe = pair?.find((p) => p.slug === dupeSlug && p.id !== keepId);
+  if (!keep || !dupe) return { error: "Pick another player from this league." };
+
+  const db = createAdminClient();
+  const { data: orphanPhoto, error } = await db.rpc("merge_players", { p_keep: keep.id, p_dupe: dupe.id });
+  if (error) return { error: error.code === "P0001" ? error.message : "The merge failed; nothing was changed." };
+  if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string]);
+  return {};
 }
