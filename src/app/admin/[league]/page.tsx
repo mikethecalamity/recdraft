@@ -52,14 +52,14 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
         </a>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
+        <Tile href={`/admin/${league.slug}/admins`} title="Admins" icon="🔑">
+          {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}
+        </Tile>
         <Tile href={`/admin/${league.slug}/settings`} title="Settings" icon="⚙️">
           {settingsSummary}
         </Tile>
         <Tile href={`/admin/${league.slug}/players`} title="Players" icon="👥">
           {playerCount ? `${playerCount} players` : "Add your players and their info"}
-        </Tile>
-        <Tile href={`/admin/${league.slug}/admins`} title="Admins" icon="🔑">
-          {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}
         </Tile>
         <Tile title="Seasons" icon="🏐" soon>
           {latest ? `${seasonCount} season${seasonCount === 1 ? "" : "s"} · latest: ${latest.name}` : "Set up a season and run its draft"}
