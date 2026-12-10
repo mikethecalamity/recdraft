@@ -93,11 +93,11 @@ export function DraftBoard({ data }: { data: BoardData }) {
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 capitalize transition sm:flex-none sm:px-4 ${
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 transition sm:flex-none sm:px-4 ${
               tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
             }`}
           >
-            {t === "available" ? (preview ? `Players (${Object.keys(players).length})` : `Available (${data.available.length})`) : t}
+            {{ board: "Board", teams: "Teams", available: `Players (${data.available.length} left)` }[t]}
           </button>
         ))}
       </nav>
@@ -117,12 +117,7 @@ export function DraftBoard({ data }: { data: BoardData }) {
         <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
       )}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
-      {tab === "available" &&
-        (preview ? (
-          <PlayersByPosition data={data} colorOf={colorOf} onOpen={setOpenPlayer} />
-        ) : (
-          <Available data={data} colorOf={colorOf} onOpen={setOpenPlayer} />
-        ))}
+      {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
 
       {positions.length > 0 && (
         <footer className="flex flex-wrap gap-4 pt-2 text-xs text-neutral-500">
@@ -355,66 +350,6 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
   );
 }
 
-function Available({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
-  const [position, setPosition] = useState<string>("");
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const list = data.available
-    .map((id) => data.players[id])
-    .filter((p) => p && (!position || p.positionId === position) && (!q || p.name.toLowerCase().includes(q)));
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search"
-          aria-label="Search available players"
-          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
-        />
-        {data.positions.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {[{ id: "", name: "All", color: "" }, ...data.positions].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPosition(p.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
-                  position === p.id ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50" : "border-neutral-300 dark:border-neutral-700"
-                }`}
-              >
-                {p.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />}
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {list.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              onClick={() => onOpen(p.id)}
-              className="flex w-full items-center gap-3 rounded-lg border border-neutral-200 px-3 py-2 text-left hover:border-emerald-500 dark:border-neutral-800"
-              style={colorOf(p.id) ? { borderLeft: `4px solid ${colorOf(p.id)}` } : undefined}
-            >
-              <Avatar player={p} size="h-9 w-9 text-xs" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{p.name}</span>
-                <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {list.length === 0 && <p className="text-sm text-neutral-500">{data.available.length ? "No one matches." : "Everyone's been drafted."}</p>}
-    </div>
-  );
-}
-
 function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
   const url = photoUrl(player.photoPath);
   const [first, ...rest] = player.name.split(" ");
@@ -503,48 +438,120 @@ function PlayerCard({ player, data, onClose }: { player: BoardPlayer; data: Boar
   );
 }
 
-/** Before the draft: everyone checked in, grouped by position. */
-function PlayersByPosition({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
-  const everyone = Object.values(data.players).sort((a, b) => a.name.localeCompare(b.name));
-  const groups = data.positions.length
-    ? [
-        ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: everyone.filter((x) => x.positionId === p.id) })),
-        { key: "none", name: "No position", color: "", list: everyone.filter((x) => !x.positionId) },
-      ].filter((g) => g.list.length)
-    : [{ key: "all", name: "Players", color: "", list: everyone }];
-  const captains = new Set(data.teams.map((t) => t.captainId));
-  const deals = new Set(
-    (data.board?.grid.flat() ?? []).filter((c) => c.marker === "deal" && c.playerId).map((c) => c.playerId!),
+/**
+ * Every player in the season, split into Undrafted and Drafted, each grouped
+ * by position. Captains and package-deal players count as drafted from the start.
+ */
+function Players({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
+  const [position, setPosition] = useState("");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+
+  // Who's on which team: board cells (incl. captains/package deals), then trades
+  const teamOf = new Map<string, string>();
+  for (const c of data.board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
+  for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
+  const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
+  const markers = new Map((data.board?.grid.flat() ?? []).filter((c) => c.marker && c.playerId).map((c) => [c.playerId!, c.marker]));
+  const undraftedIds = new Set(data.available);
+
+  const everyone = Object.values(data.players)
+    .filter((p) => (!position || p.positionId === position) && (!q || p.name.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const undrafted = everyone.filter((p) => undraftedIds.has(p.id));
+  // Coaching captains aren't on a team's roster, so they're in neither list
+  const drafted = everyone.filter((p) => !undraftedIds.has(p.id) && teamOf.has(p.id));
+
+  const byPosition = (list: BoardPlayer[]) =>
+    data.positions.length
+      ? [
+          ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: list.filter((x) => x.positionId === p.id) })),
+          { key: "none", name: "No position", color: "", list: list.filter((x) => !x.positionId) },
+        ].filter((g) => g.list.length)
+      : [{ key: "all", name: "", color: "", list }];
+
+  const section = (title: string, list: BoardPlayer[], showTeam: boolean) => (
+    <section className="space-y-3">
+      <h2 className="text-lg font-bold">
+        {title} <span className="font-normal text-neutral-500">({list.length})</span>
+      </h2>
+      {list.length === 0 ? (
+        <p className="text-sm text-neutral-500">{q || position ? "No one matches." : showTeam ? "No one yet." : "Everyone's been drafted."}</p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {byPosition(list).map((g) => (
+            <div key={g.key} className="space-y-1.5">
+              {g.name && (
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                  {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
+                  {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
+                </h3>
+              )}
+              <ul className="space-y-1">
+                {g.list.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(p.id)}
+                      className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125"
+                      style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
+                    >
+                      <Avatar player={p} size="h-8 w-8 text-xs" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate">{p.name}</span>
+                          {markers.get(p.id) === "captain" && <span className="text-amber-500" title="Captain">★</span>}
+                          {markers.get(p.id) === "deal" && <span title="Package deal">🔗</span>}
+                        </span>
+                        {showTeam && teamOf.get(p.id) && (
+                          <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
+                        )}
+                        {!showTeam && p.info.length > 0 && (
+                          <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {groups.map((g) => (
-        <section key={g.key} className="space-y-2">
-          <h2 className="flex items-center gap-2 font-bold">
-            {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
-            {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
-          </h2>
-          <ul className="space-y-1">
-            {g.list.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => onOpen(p.id)}
-                  className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
-                  style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
-                >
-                  <Avatar player={p} size="h-8 w-8 text-xs" />
-                  <span className="truncate">{p.name}</span>
-                  {captains.has(p.id) && <span className="text-amber-500" title="Captain">★</span>}
-                  {deals.has(p.id) && <span title="Package deal">🔗</span>}
-                </button>
-              </li>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search players"
+          aria-label="Search players"
+          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
+        />
+        {data.positions.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {[{ id: "", name: "All", color: "" }, ...data.positions].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPosition(p.id)}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
+                  position === p.id ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50" : "border-neutral-300 dark:border-neutral-700"
+                }`}
+              >
+                {p.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />}
+                {p.name}
+              </button>
             ))}
-          </ul>
-        </section>
-      ))}
-      {everyone.length === 0 && <p className="text-sm text-neutral-500">No players checked in yet.</p>}
+          </div>
+        )}
+      </div>
+      {section("Undrafted", undrafted, false)}
+      {section("Drafted", drafted, true)}
     </div>
   );
 }
