@@ -60,7 +60,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
             </div>
           ) : (
             <p className="text-sm text-emerald-700 dark:text-emerald-400">
-              ✓ Ready to draft: {data.teams.length} teams, {season.rounds} rounds, {pool} players.
+              ✓ Ready to draft: {season.team_count} teams, {season.rounds} rounds, {pool} players.
             </p>
           ))}
 
@@ -127,7 +127,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile href={`${base}/settings`} title="Draft settings">
-          {season.rounds} rounds · {season.format === "snake" ? "Snake" : "Linear"}
+          {season.team_count} teams · {season.rounds} rounds · {season.format === "snake" ? "Snake" : "Linear"}
           {season.reverse_final_round && " · final round reversed"}
         </Tile>
         <Tile href={`${base}/roster`} title="Roster">
@@ -135,7 +135,8 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
           {required} players checked in
         </Tile>
         <Tile href={`${base}/captains`} title="Captains">
-          {data.teams.length ? data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ") : "Add captains"}
+          {data.teams.length} of {season.team_count}
+          {data.teams.length > 0 && `: ${data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ")}`}
         </Tile>
       </div>
     </Page>

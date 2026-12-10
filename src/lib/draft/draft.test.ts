@@ -44,6 +44,7 @@ function volleyball(overrides: Partial<SeasonSetup["settings"]> = {}): SeasonSet
   for (let i = 1; i <= 6; i++) positions[`s${i}`] = S; // + c2, p1 = 8 setters
   return {
     settings: {
+      teamCount: 4,
       rounds: 7,
       format: "snake",
       reverseFinalRound: false,
@@ -217,6 +218,19 @@ describe("admin edits", () => {
 describe("season setup", () => {
   it("accepts the valid volleyball season", () => {
     expect(validateSeasonSetup(volleyball())).toEqual([]);
+  });
+
+  it("needs exactly as many captains as teams", () => {
+    const setup = volleyball({ teamCount: 6 });
+    expect(validateSeasonSetup(setup)[0]).toBe("Add 2 more captains (6 teams)");
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/exactly 42 players \(6 teams × 7 rounds\)/);
+    expect(validateSeasonSetup(volleyball({ teamCount: 3 }))[0]).toBe("There are 4 captains but only 3 teams");
+  });
+
+  it("allows only one package deal per team", () => {
+    const setup = volleyball();
+    setup.teams[1].packageDeals.push({ playerId: "s1", round: 3 }, { playerId: "s2", round: 4 });
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/more than one package deal/);
   });
 
   it("enforces exact player counts", () => {

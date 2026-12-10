@@ -46,6 +46,7 @@ async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         rounds={season.rounds}
+        teamCount={season.team_count}
         captainOnTeam={season.captain_on_team}
         setupOpen={season.status === "setup"}
         initial={teams}

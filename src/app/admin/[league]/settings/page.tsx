@@ -54,6 +54,9 @@ function LeagueSettings({ league }: { league: League }) {
         <Field label="League homepage (optional)" hint="Your league's own website. Shown on draft boards.">
           <Input name="homepage_url" inputMode="url" autoCapitalize="none" defaultValue={league.homepage_url ?? ""} placeholder="https://yourleague.com" />
         </Field>
+        <Field label="Teams" hint="How many captains, one team each">
+          <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />
+        </Field>
         <Field label="Rounds" hint="Also the number of players per team">
           <Input name="rounds" type="number" min={1} max={30} defaultValue={league.rounds} className="max-w-28" />
         </Field>
@@ -83,7 +86,7 @@ function LeagueSettings({ league }: { league: League }) {
             name="count_mode"
             value="exact"
             label="Exactly enough to fill every team"
-            hint="Teams × rounds, including captains"
+            hint={`Teams × rounds = ${league.team_count * league.rounds} players, including captains`}
             defaultChecked={league.count_mode === "exact"}
           />
           <Radio

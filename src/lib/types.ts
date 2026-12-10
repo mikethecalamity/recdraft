@@ -8,6 +8,7 @@ export type AdminRole = "owner" | "admin";
 
 /** Settings shared by leagues (defaults) and seasons (overrides). */
 export interface DraftSettingsRow {
+  team_count: number;
   rounds: number;
   format: DraftFormat;
   reverse_final_round: boolean;

@@ -9,8 +9,9 @@ export function draftPool(setup: SeasonSetup): Id[] {
   return setup.playerIds.filter((id) => !captains.has(id));
 }
 
+/** Teams × rounds: how many players the season needs (exact mode) or at least. */
 export function requiredPlayerCount(setup: SeasonSetup): number {
-  return setup.teams.length * setup.settings.rounds;
+  return setup.settings.teamCount * setup.settings.rounds;
 }
 
 /**
@@ -27,18 +28,20 @@ export function validateSeasonSetup(
   const { settings, teams } = setup;
   const inSeason = new Set(setup.playerIds);
 
-  if (teams.length < 2) errors.push("Add at least 2 captains");
+  const missingCaptains = settings.teamCount - teams.length;
+  if (missingCaptains > 0) errors.push(`Add ${missingCaptains} more captain${missingCaptains === 1 ? "" : "s"} (${settings.teamCount} teams)`);
+  if (missingCaptains < 0) errors.push(`There are ${teams.length} captains but only ${settings.teamCount} teams`);
 
   // Player count
   const pool = draftPool(setup);
   const required = requiredPlayerCount(setup);
   if (settings.countMode === "exact" && pool.length !== required) {
     errors.push(
-      `This season needs exactly ${required} players (${teams.length} teams × ${settings.rounds} rounds); ${pool.length} are checked`,
+      `This season needs exactly ${required} players (${settings.teamCount} teams × ${settings.rounds} rounds); ${pool.length} are checked in`,
     );
   }
   if (settings.countMode === "at_least" && pool.length < required) {
-    errors.push(`This season needs at least ${required} players; ${pool.length} are checked`);
+    errors.push(`This season needs at least ${required} players (${settings.teamCount} teams × ${settings.rounds} rounds); ${pool.length} are checked in`);
   }
 
   // Captains and package deals
@@ -63,6 +66,7 @@ export function validateSeasonSetup(
       else rounds.push(deal.round);
     }
 
+    if (team.packageDeals.length > 1) errors.push(`${label}'s team has more than one package deal`);
     if (new Set(rounds).size !== rounds.length) {
       errors.push(`${label}'s team has two locked players in the same round`);
     }
@@ -94,7 +98,7 @@ export function validateSeasonSetup(
     // Enough players at each position for every team to fill it
     const poolCounts = positionCounts(setup, pool);
     for (const [pos, limit] of Object.entries(setup.positionLimits)) {
-      const needed = limit * teams.length;
+      const needed = limit * settings.teamCount;
       const have = poolCounts[pos] ?? 0;
       if (settings.countMode === "exact" ? have !== needed : have < needed) {
         errors.push(`${name(pos)}: ${needed} needed across all teams, ${have} checked in`);

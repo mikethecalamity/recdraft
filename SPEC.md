@@ -37,6 +37,7 @@ Player            (belongs to a league, reused across seasons)
 Seasons inherit these and can override them. A new season copies settings from the
 previous season (or the league defaults if it's the first one).
 
+- **Number of teams** (one per captain), e.g. 8. Caps how many captains a season can have
 - **Number of rounds** (= roster size), e.g. 7
 - **Draft format:** snake or linear (auction: later)
 - **Reverse final round** (checkbox): flips the last round's direction so the team with
@@ -44,7 +45,7 @@ previous season (or the league defaults if it's the first one).
 - **Captain is on their own team** (checkbox): captain plays vs. coaches. If on, the
   captain fills one roster spot in an admin-assigned round
 - **Player count mode** (radio):
-  - *Exact:* checked players must equal teams × rounds (captains and package-deal
+  - *Exact:* checked players must equal teams × rounds (and each position teams × its count) (captains and package-deal
     partners included). Can't submit if over or under
   - *At least:* checked players ≥ teams × rounds; extras can go undrafted. Can't submit if under
 - **Positions enabled** (toggle): admin defines positions, each with a color and an
@@ -79,7 +80,7 @@ previous season (or the league defaults if it's the first one).
   season. Enforces the player count mode
 - **Player's position this season:** defaults to their last one; can change per season
 - **Captains:** each with a locked round (if captain is on own team)
-- **Package deals:** "+" under a captain to link another player (e.g. significant
+- **Package deals:** at most one per captain: links another player (e.g. significant
   other) with their own locked round. Captain and partner can't share a round
 - **Draft order mode** (radio):
   - *Shuffle:* random order on Start; admin can reshuffle until the first pick

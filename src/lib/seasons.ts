@@ -81,6 +81,7 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
 
   const setup: SeasonSetup = {
     settings: {
+      teamCount: season.team_count,
       rounds: season.rounds,
       format: season.format,
       reverseFinalRound: season.reverse_final_round,

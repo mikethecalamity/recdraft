@@ -49,6 +49,9 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
             </p>
           )}
           <fieldset disabled={locked} className="space-y-5 disabled:opacity-60">
+            <Field label="Teams" hint="How many captains, one team each">
+              <Input name="team_count" type="number" min={2} max={64} defaultValue={season.team_count} className="max-w-28" />
+            </Field>
             <Field label="Rounds" hint="Also the number of players per team">
               <Input name="rounds" type="number" min={1} max={30} defaultValue={season.rounds} className="max-w-28" />
             </Field>
@@ -71,7 +74,13 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
             />
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Players this season</legend>
-              <Radio name="count_mode" value="exact" label="Exactly enough to fill every team" defaultChecked={season.count_mode === "exact"} />
+              <Radio
+                name="count_mode"
+                value="exact"
+                label="Exactly enough to fill every team"
+                hint={`Teams × rounds = ${season.team_count * season.rounds} players`}
+                defaultChecked={season.count_mode === "exact"}
+              />
               <Radio name="count_mode" value="at_least" label="At least enough (extras go undrafted)" defaultChecked={season.count_mode === "at_least"} />
             </fieldset>
             <fieldset className="space-y-2">

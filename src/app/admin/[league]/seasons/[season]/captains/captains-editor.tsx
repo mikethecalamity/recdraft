@@ -20,6 +20,7 @@ export function CaptainsEditor({
   leagueSlug,
   seasonSlug,
   rounds,
+  teamCount,
   captainOnTeam,
   setupOpen,
   initial,
@@ -30,6 +31,8 @@ export function CaptainsEditor({
   leagueSlug: string;
   seasonSlug: string;
   rounds: number;
+  /** How many teams the season has: no more captains than this */
+  teamCount: number;
   captainOnTeam: boolean;
   /** Before the draft starts; afterwards only team names can change */
   setupOpen: boolean;
@@ -207,7 +210,7 @@ export function CaptainsEditor({
 
           {team.id && (team.deals.length > 0 || setupOpen) && (
             <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-              <p className="text-xs font-medium text-neutral-500">Package deals (auto-linked to this captain, in a set round)</p>
+              <p className="text-xs font-medium text-neutral-500">Package deal (one player auto-linked to this captain, in a set round)</p>
               {team.deals.map((d) => (
                 <div key={d.key} className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -247,7 +250,7 @@ export function CaptainsEditor({
                   {saved === d.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
                 </div>
               ))}
-              {setupOpen && (
+              {setupOpen && team.deals.length === 0 && (
                 <AddButton
                   onClick={() =>
                     patch(team.key, (t) => ({ deals: [...t.deals, { key: crypto.randomUUID(), playerId: "", round: null }] }))
@@ -264,15 +267,25 @@ export function CaptainsEditor({
         </section>
       ))}
 
-      {setupOpen && (
-        <AddButton
-          onClick={() =>
-            setTeams((ts) => [...ts, { key: crypto.randomUUID(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
-          }
-        >
-          Add captain
-        </AddButton>
-      )}
+      {setupOpen &&
+        (teams.length < teamCount ? (
+          <div className="flex items-center gap-3">
+            <AddButton
+              onClick={() =>
+                setTeams((ts) => [...ts, { key: crypto.randomUUID(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
+              }
+            >
+              Add captain
+            </AddButton>
+            <span className="text-sm text-neutral-500">
+              {teams.length} of {teamCount} teams
+            </span>
+          </div>
+        ) : (
+          <p className="text-sm text-neutral-500">
+            All {teamCount} teams have captains. To add more, raise Teams in Draft settings.
+          </p>
+        ))}
     </div>
   );
 }

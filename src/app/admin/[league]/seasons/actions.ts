@@ -95,7 +95,10 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
   if (!draftRulesLocked) {
     const rounds = Number(formData.get("rounds"));
     if (!Number.isInteger(rounds) || rounds < 1 || rounds > 30) return { error: "Rounds must be between 1 and 30." };
+    const teamCount = Number(formData.get("team_count"));
+    if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 64) return { error: "Teams must be between 2 and 64." };
     Object.assign(update, {
+      team_count: teamCount,
       rounds,
       format: oneOf<DraftFormat>(formData.get("format"), ["snake", "linear"], "snake"),
       reverse_final_round: formData.get("reverse_final_round") === "on",
@@ -212,12 +215,12 @@ export async function setRosterPlayer(
   return error ? { error: "Couldn't update the roster." } : {};
 }
 
-type Ctx = { seasonId: string; leagueId: string; rounds: number; status: string; captainOnTeam: boolean };
+type Ctx = { seasonId: string; leagueId: string; rounds: number; teamCount: number; status: string; captainOnTeam: boolean };
 
 async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const s = await loadSeason(supabase, league.id, seasonSlug);
-  return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, status: s.status, captainOnTeam: s.captain_on_team };
+  return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, teamCount: s.team_count, status: s.status, captainOnTeam: s.captain_on_team };
 }
 
 async function onRoster(seasonId: string, playerId: string): Promise<boolean> {
@@ -270,6 +273,10 @@ export async function saveTeam(
     if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't save." };
   } else {
     if (renameOnly) return { error: "The draft has started. Cancel it to add captains." };
+    const { count } = await db.from("teams").select("id", { count: "exact", head: true }).eq("season_id", ctx.seasonId);
+    if ((count ?? 0) >= ctx.teamCount) {
+      return { error: `This season has ${ctx.teamCount} teams, and they all have captains. Change Teams in Draft settings to add more.` };
+    }
     const { data, error } = await db
       .from("teams")
       .insert({ season_id: ctx.seasonId, name, captain_player_id: player.id, captain_round: input.captainRound })
@@ -310,6 +317,10 @@ export async function savePackageDeal(
     .eq("player_id", input.playerId)
     .in("team_id", teams.map((t) => t.id));
   if (other?.some((d) => d.team_id !== input.teamId)) return { error: "They're already in another team's package deal." };
+  const { data: existingDeal } = await db.from("package_deals").select("player_id").eq("team_id", input.teamId).maybeSingle();
+  if (existingDeal && existingDeal.player_id !== input.previousPlayerId && existingDeal.player_id !== input.playerId) {
+    return { error: "Each captain can have only one package deal." };
+  }
 
   if (input.previousPlayerId && input.previousPlayerId !== input.playerId) {
     await db.from("package_deals").delete().eq("team_id", input.teamId).eq("player_id", input.previousPlayerId);

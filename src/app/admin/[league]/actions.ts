@@ -15,6 +15,8 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   const rounds = Number(formData.get("rounds"));
   if (!name) return { error: "The league needs a name." };
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 30) return { error: "Rounds must be between 1 and 30." };
+  const teamCount = Number(formData.get("team_count"));
+  if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 64) return { error: "Teams must be between 2 and 64." };
   const homepage = cleanUrl(formData.get("homepage_url"));
   if ("error" in homepage) return { error: homepage.error };
 
@@ -23,6 +25,7 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
     .update({
       name,
       homepage_url: homepage.url,
+      team_count: teamCount,
       rounds,
       format: oneOf<DraftFormat>(formData.get("format"), ["snake", "linear"], "snake"),
       reverse_final_round: formData.get("reverse_final_round") === "on",

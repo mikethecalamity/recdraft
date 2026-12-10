@@ -80,7 +80,7 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
         positions={data.positions}
         positionsEnabled={season.positions_enabled}
         limits={data.limits}
-        teamCount={data.teams.length}
+        teamCount={season.team_count}
         required={requiredPlayerCount(data.setup)}
         exact={season.count_mode === "exact"}
         coachIds={season.captain_on_team ? [] : [...captains]}

@@ -4,6 +4,8 @@
 export type Id = string;
 
 export interface DraftSettings {
+  /** How many teams (captains) the season has */
+  teamCount: number;
   rounds: number;
   format: "snake" | "linear";
   /** Flip the final round's direction (fixes "best 1st pick also gets best last pick"). */

@@ -27,6 +27,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
   ]);
 
   const settingsSummary = [
+    `${league.team_count} teams`,
     `${league.rounds} rounds`,
     league.format === "snake" ? "Snake" : "Linear",
     league.reverse_final_round && "final round reversed",
