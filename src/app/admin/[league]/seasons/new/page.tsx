@@ -18,6 +18,7 @@ export default function NewSeasonPage({ params }: PageProps<"/admin/[league]/sea
 async function NewSeason({ params }: { params: PageProps<"/admin/[league]/seasons/new">["params"] }) {
   const { league: slug } = await params;
   const { league, supabase } = await requireLeagueAdmin(slug);
+  const currentYear = new Date().getFullYear(); // after the request-time data above
   const { data } = await supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>();
   const seasons = (data ?? []).filter((s) => !s.is_historical).sort(compareSeasons);
   const latest = seasons.at(-1);
@@ -33,8 +34,8 @@ async function NewSeason({ params }: { params: PageProps<"/admin/[league]/season
             <Input name="slug" placeholder="2027-spring" pattern="[a-z0-9]+(-[a-z0-9]+)*" />
           </Field>
           <div className="flex flex-wrap gap-6">
-            <MonthYear name="starts" label="Starts" />
-            <MonthYear name="ends" label="Ends" />
+            <MonthYear currentYear={currentYear} name="starts" label="Starts" />
+            <MonthYear currentYear={currentYear} name="ends" label="Ends" />
           </div>
           <Field label="Season link (optional)" hint="Schedule, standings or sign-up page. Shown on the draft board.">
             <Input name="link_url" inputMode="url" autoCapitalize="none" placeholder="https://yourleague.com/spring" />

@@ -17,6 +17,7 @@ export default function SeasonSettingsPage({ params }: PageProps<"/admin/[league
 async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/seasons/[season]/settings">["params"] }) {
   const { league: leagueSlug, season: seasonSlug } = await params;
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const currentYear = new Date().getFullYear(); // after the request-time data above
   const season = await loadSeason(supabase, league.id, seasonSlug);
   const { positions, limits } = await loadSeasonData(supabase, season);
   const locked = season.status !== "setup";
@@ -33,8 +34,8 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
             <Input name="slug" defaultValue={season.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" required className="font-mono" />
           </Field>
           <div className="flex flex-wrap gap-6">
-            <MonthYear name="starts" label="Starts" value={season.starts_on} />
-            <MonthYear name="ends" label="Ends" value={season.ends_on} />
+            <MonthYear currentYear={currentYear} name="starts" label="Starts" value={season.starts_on} />
+            <MonthYear currentYear={currentYear} name="ends" label="Ends" value={season.ends_on} />
           </div>
           <Field label="Season link (optional)" hint="Schedule, standings or sign-up page. Shown on the draft board.">
             <Input name="link_url" inputMode="url" autoCapitalize="none" defaultValue={season.link_url ?? ""} />
