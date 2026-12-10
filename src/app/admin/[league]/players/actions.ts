@@ -5,7 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { findNameMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
-import { importChanges, readPlayersCsv, type CurrentPlayer, type FieldValues, type PlayerChanges } from "@/lib/player-import";
+import { dropRejected, importChanges, readPlayersCsv, type CurrentPlayer, type FieldValues, type PlayerChanges } from "@/lib/player-import";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CustomField, FormState, Player } from "@/lib/types";
 
@@ -187,10 +187,14 @@ export async function importPlayers(
   slug: string,
   csv: string,
   sameAs: Record<number, string> = {},
+  /** Changes the admin unticked: player slug → change keys to leave as they are */
+  rejected: Record<string, string[]> = {},
 ): Promise<{ error?: string; added?: number; updated?: number }> {
   const admin = await requireLeagueAdmin(slug);
   const { league, supabase } = admin;
-  const { players, errors } = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin), sameAs);
+  const read = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin), sameAs);
+  const { errors } = read;
+  const players = dropRejected(read.players, rejected);
   if (errors.length) return { error: errors[0] };
   if (players.some((p) => p.possibleMatches.length)) return { error: "Answer the possible duplicates first." };
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ChangeRows } from "./change-rows";
 import { importPlayers, previewImport, type ImportPreview } from "./actions";
 
 /** CSV import: choose a file → preview what changes → confirm. */
@@ -15,11 +16,14 @@ export function ImportPlayers({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   /** Possible duplicates: line → existing slug ("same person") or "" ("new player"). */
   const [sameAs, setSameAs] = useState<Record<number, string>>({});
+  /** Unticked changes: "<slug>|<change key>" */
+  const [rejected, setRejected] = useState<Set<string>>(new Set());
 
   function reset() {
     setCsv(null);
     setPreview(null);
     setSameAs({});
+    setRejected(new Set());
     setFileName("");
     setError(null);
   }
@@ -44,13 +48,18 @@ export function ImportPlayers({ slug }: { slug: string }) {
   async function confirm() {
     if (!csv) return;
     setBusy(true);
-    const result = await importPlayers(slug, csv, sameAs);
+    const skip: Record<string, string[]> = {};
+    for (const id of rejected) {
+      const [playerSlug, key] = id.split("|");
+      (skip[playerSlug] ??= []).push(key);
+    }
+    const result = await importPlayers(slug, csv, sameAs, skip);
     setBusy(false);
     if (result.error) return setError(result.error);
     reset();
     setPasted("");
     setPasting(false);
-    setDone(`Imported: ${result.added} added, ${result.updated} updated.`);
+    setDone(`Imported: ${result.added} added, ${approvedPlayers} updated.`);
     router.refresh();
   }
 
@@ -66,7 +75,18 @@ export function ImportPlayers({ slug }: { slug: string }) {
     );
   }
 
-  const nothing = preview && !preview.added.length && !preview.changed.length;
+  function toggle(id: string) {
+    setRejected((r) => {
+      const next = new Set(r);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  /** Existing players with at least one change still ticked */
+  const approvedPlayers = preview?.changed.filter((p) => p.changes.some((c) => !rejected.has(`${p.slug}|${c.key}`))).length ?? 0;
+
+  const nothing = preview && !preview.added.length && !approvedPlayers;
   const unanswered =
     preview?.duplicates.filter((d) => !(d.line in sameAs)).length ?? 0;
 
@@ -247,28 +267,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                         className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800"
                       >
                         <p className="font-medium">{p.name}</p>
-                        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                          {p.changes.map((c) => (
-                            <div key={c.label} className="contents">
-                              <dt className="text-neutral-500">{c.label}</dt>
-                              <dd className="min-w-0 break-words">
-                                {c.before ? (
-                                  <span className="rounded bg-red-100 px-1 text-red-700 line-through dark:bg-red-950 dark:text-red-300">
-                                    {c.before}
-                                  </span>
-                                ) : (
-                                  <span className="text-neutral-400">
-                                    (blank)
-                                  </span>
-                                )}{" "}
-                                →{" "}
-                                <span className="rounded bg-emerald-100 px-1 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                                  {c.after}
-                                </span>
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
+                        <ChangeRows player={p} rejected={rejected} onToggle={toggle} />
                       </li>
                     ))}
                   </ul>

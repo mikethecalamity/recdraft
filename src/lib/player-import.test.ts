@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCsv, toCsv } from "./csv";
-import { exampleCsv, importChanges, playersCsv, readPlayersCsv, type CurrentPlayer } from "./player-import";
+import { dropRejected, exampleCsv, importChanges, playersCsv, readPlayersCsv, type CurrentPlayer } from "./player-import";
 import type { CustomField } from "./types";
 
 /** Existing players from slugs (names derived from the slug) */
@@ -157,19 +157,19 @@ describe("importChanges", () => {
         slug: "jen-lee",
         name: "Jen Lee",
         changes: [
-          { label: "Email", before: "jen@old.com", after: "jen@new.com" },
-          { label: "Phone", before: "(555) 010-0102", after: "555-010-0199" },
+          { key: "email", label: "Email", before: "jen@old.com", after: "jen@new.com" },
+          { key: "phone", label: "Phone", before: "(555) 010-0102", after: "555-010-0199" },
         ],
       },
       // Bo: email differs only by case (same), phone is new (blank before)
-      { slug: "bo-diaz", name: "Bo Diaz", changes: [{ label: "Phone", before: "", after: "555-0101" }] },
+      { slug: "bo-diaz", name: "Bo Diaz", changes: [{ key: "phone", label: "Phone", before: "", after: "555-0101" }] },
     ]);
   });
 
   it("shows just the email when only the email differs", () => {
     const { players } = readPlayersCsv("slug,first name,last name,email,phone\njen-lee,Jen,Lee,jen@new.com,555 010 0102", fields, current);
     expect(importChanges(players, current, fields)).toEqual([
-      { slug: "jen-lee", name: "Jen Lee", changes: [{ label: "Email", before: "jen@old.com", after: "jen@new.com" }] },
+      { slug: "jen-lee", name: "Jen Lee", changes: [{ key: "email", label: "Email", before: "jen@old.com", after: "jen@new.com" }] },
     ]);
   });
 
@@ -180,8 +180,8 @@ describe("importChanges", () => {
     expect(importChanges(keep, roster, fields)[0].changes.map((c) => c.label)).toEqual(["Phone"]);
     const rename = readPlayersCsv(csv, fields, roster, { 2: "rename:jen-lee" }).players;
     expect(importChanges(rename, roster, fields)[0].changes).toEqual([
-      { label: "First name", before: "Jennifer", after: "Jen" },
-      { label: "Phone", before: "", after: "555-0101" },
+      { key: "first_name", label: "First name", before: "Jennifer", after: "Jen" },
+      { key: "phone", label: "Phone", before: "", after: "555-0101" },
     ]);
   });
 
@@ -189,5 +189,18 @@ describe("importChanges", () => {
     const csv = "slug,phone,height\njen-lee,555.010.0102,66";
     const { players } = readPlayersCsv(csv, fields, current);
     expect(importChanges(players, current, fields)).toEqual([]);
+  });
+});
+
+describe("dropRejected", () => {
+  it("skips only the unticked changes", () => {
+    const current: CurrentPlayer[] = [
+      { slug: "jen-lee", first_name: "Jen", last_name: "Lee", email: "jen@old.com", phone: "555-0102", field_values: { "f-height": 66 } },
+    ];
+    const { players } = readPlayersCsv("slug,email,phone,height\njen-lee,jen@new.com,555-0199,67\n", fields, current);
+    const kept = dropRejected(players, { "jen-lee": ["email", "field:f-height"] });
+    expect(importChanges(kept, current, fields).flatMap((p) => p.changes.map((c) => c.key))).toEqual(["phone"]);
+    // the original list is untouched
+    expect(players[0].email).toBe("jen@new.com");
   });
 });

@@ -202,6 +202,8 @@ export interface CurrentPlayer {
 }
 
 export interface FieldChange {
+  /** "first_name" | "last_name" | "email" | "phone" | "field:<custom field id>" */
+  key: string;
   label: string;
   before: string;
   after: string;
@@ -228,20 +230,37 @@ export function importChanges(players: ImportedPlayer[], current: CurrentPlayer[
     const before = bySlug.get(p.slug);
     if (!before) continue;
     const changes: FieldChange[] = [];
-    const check = (label: string, was: unknown, now: unknown, same = (a: string, b: string) => a === b) => {
+    const check = (key: string, label: string, was: unknown, now: unknown, same = (a: string, b: string) => a === b) => {
       if (now === undefined) return; // blank cell: unchanged
-      if (!same(show(was).trim(), show(now).trim())) changes.push({ label, before: show(was), after: show(now) });
+      if (!same(show(was).trim(), show(now).trim())) changes.push({ key, label, before: show(was), after: show(now) });
     };
 
-    check("First name", before.first_name, p.first_name);
-    check("Last name", before.last_name, p.last_name);
-    check("Email", before.email, p.email, (a, b) => a.toLowerCase() === b.toLowerCase());
-    check("Phone", before.phone, p.phone, (a, b) => a.replace(/\D/g, "") === b.replace(/\D/g, ""));
-    for (const f of fields) check(f.name, before.field_values[f.id], p.field_values[f.id]);
+    check("first_name", "First name", before.first_name, p.first_name);
+    check("last_name", "Last name", before.last_name, p.last_name);
+    check("email", "Email", before.email, p.email, (a, b) => a.toLowerCase() === b.toLowerCase());
+    check("phone", "Phone", before.phone, p.phone, (a, b) => a.replace(/\D/g, "") === b.replace(/\D/g, ""));
+    for (const f of fields) check(`field:${f.id}`, f.name, before.field_values[f.id], p.field_values[f.id]);
 
     if (changes.length) {
       result.push({ slug: p.slug, name: `${before.first_name} ${before.last_name}`.trim(), changes });
     }
   }
   return result;
+}
+
+/**
+ * Removes the changes the admin unticked in the preview, so those values stay
+ * as they are. `rejected` maps a player's slug to the change keys to skip.
+ */
+export function dropRejected(players: ImportedPlayer[], rejected: Record<string, string[]>): ImportedPlayer[] {
+  return players.map((p) => {
+    const skip = new Set(rejected[p.slug] ?? []);
+    if (p.isNew || !skip.size) return p;
+    const next: ImportedPlayer = { ...p, field_values: { ...p.field_values } };
+    for (const key of skip) {
+      if (key.startsWith("field:")) delete next.field_values[key.slice(6)];
+      else if (key === "first_name" || key === "last_name" || key === "email" || key === "phone") delete next[key];
+    }
+    return next;
+  });
 }
