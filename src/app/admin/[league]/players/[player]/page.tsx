@@ -40,7 +40,16 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
     .maybeSingle<PlayerWithContact>();
   if (!player) notFound();
 
-  const [{ data: fields }, { data: positions }, { data: seasons }, { data: history }, { data: everyone }, { data: links }] = await Promise.all([
+  const [
+    { data: fields },
+    { data: positions },
+    { data: seasons },
+    { data: history },
+    { data: everyone },
+    { data: links },
+    { data: rosters },
+    { data: captained },
+  ] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
     supabase.from("positions").select("*").eq("league_id", league.id).returns<Position[]>(),
     supabase
@@ -68,6 +77,12 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
       .select("season_id, partner_id")
       .eq("player_id", player.id)
       .returns<{ season_id: string; partner_id: string }[]>(),
+    supabase
+      .from("season_players")
+      .select("season_id, position_id")
+      .eq("player_id", player.id)
+      .returns<{ season_id: string; position_id: string | null }[]>(),
+    supabase.from("teams").select("season_id").eq("captain_player_id", player.id).returns<{ season_id: string }[]>(),
   ]);
   const others = everyone ?? [];
   const suggestions = findNameMatches(player.first_name, player.last_name, others);
@@ -82,6 +97,13 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
       const h = historyBySeason.get(season.id);
       return h ? [{ season, h }] : [];
     });
+  // Every season they were part of (checked in, or captaining), newest first
+  const rosterPosition = new Map((rosters ?? []).map((r) => [r.season_id, r.position_id]));
+  const captainIn = new Set((captained ?? []).map((t) => t.season_id));
+  const memberOf = [...(seasons ?? [])]
+    .sort(compareSeasons)
+    .reverse()
+    .filter((s) => rosterPosition.has(s.id) || captainIn.has(s.id));
   const captains = await teamCaptains(supabase, drafted.map((d) => d.season.id));
   const partnerBySeason = new Map(
     (links ?? []).map((l) => {
@@ -102,6 +124,31 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
             <dd>{player.player_contacts?.email || "—"}</dd>
             <dt className="text-neutral-500">Phone</dt>
             <dd>{player.player_contacts?.phone || "—"}</dd>
+            <dt className="text-neutral-500">Seasons</dt>
+            <dd>
+              {memberOf.length ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {memberOf.map((s) => {
+                    const pos = rosterPosition.get(s.id) ? positionsById.get(rosterPosition.get(s.id)!) : undefined;
+                    return (
+                      <li key={s.id}>
+                        <a
+                          href={`/admin/${league.slug}/seasons/${s.slug}`}
+                          title={[pos?.name, captainIn.has(s.id) && "Captain"].filter(Boolean).join(" · ") || undefined}
+                          className="inline-flex items-center gap-1 rounded-full border border-neutral-200 px-2.5 py-0.5 text-xs font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                          style={pos ? { backgroundColor: `${pos.color}26`, borderColor: pos.color } : undefined}
+                        >
+                          {s.name}
+                          {captainIn.has(s.id) && <span className="text-amber-500">★</span>}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                "—"
+              )}
+            </dd>
             {(fields ?? []).map((f) => (
               <Detail key={f.id} label={f.name} value={player.field_values[f.id]} />
             ))}
