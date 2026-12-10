@@ -43,3 +43,23 @@ export interface CustomField {
 
 /** What the result of a form's server action looks like. */
 export type FormState = { error?: string; message?: string } | undefined;
+
+export interface Player {
+  id: string;
+  league_id: string;
+  slug: string;
+  first_name: string;
+  last_name: string;
+  photo_path: string | null;
+  /** { [custom_field_id]: number | string } */
+  field_values: Record<string, string | number>;
+  created_at: string;
+}
+
+export interface PlayerContact {
+  player_id: string;
+  phone: string | null;
+  email: string | null;
+}
+
+export type PlayerWithContact = Player & { player_contacts: PlayerContact | null };

@@ -49,7 +49,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
         <Tile href={`/admin/${league.slug}/settings`} title="Settings" icon="⚙️">
           {settingsSummary}
         </Tile>
-        <Tile title="Players" icon="👥" soon>
+        <Tile href={`/admin/${league.slug}/players`} title="Players" icon="👥">
           {playerCount ? `${playerCount} players` : "Add your players and their info"}
         </Tile>
         <Tile title="Seasons" icon="🏐" soon>
