@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+import {
+  availablePlayers,
+  buildPickOrder,
+  currentSlot,
+  defaultTeamName,
+  initialLockedPicks,
+  isTeamComplete,
+  lastUndoablePick,
+  positionCounts,
+  shuffleDraftSlots,
+  slugify,
+  smsGroupLink,
+  teamRoster,
+  uniqueSlug,
+  validatePick,
+  validatePickChange,
+  validateSeasonSetup,
+  validateTrade,
+  type Pick,
+  type SeasonSetup,
+} from "./index";
+
+const H = "hitter";
+const S = "setter";
+
+/** Seeded RNG so "random" tests are repeatable. */
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+}
+
+/**
+ * 4 teams × 7 rounds, exact counts of 5 hitters + 2 setters (the volleyball league).
+ * Captains: c1 (H, round 1), c2 (S, round 1), c3 (H, round 2), c4 (H, round 3).
+ * Package deal: c1's partner p1 (S) locked to round 6.
+ */
+function volleyball(overrides: Partial<SeasonSetup["settings"]> = {}): SeasonSetup {
+  const positions: Record<string, string> = { c1: H, c2: S, c3: H, c4: H, p1: S };
+  // Pool needs 20 hitters and 8 setters in total
+  for (let i = 1; i <= 17; i++) positions[`h${i}`] = H; // + c1, c3, c4 = 20 hitters
+  for (let i = 1; i <= 6; i++) positions[`s${i}`] = S; // + c2, p1 = 8 setters
+  return {
+    settings: {
+      rounds: 7,
+      format: "snake",
+      reverseFinalRound: false,
+      captainOnTeam: true,
+      countMode: "exact",
+      positionsEnabled: true,
+      ...overrides,
+    },
+    teams: [
+      { id: "t1", captainPlayerId: "c1", captainRound: 1, draftSlot: 1, packageDeals: [{ playerId: "p1", round: 6 }] },
+      { id: "t2", captainPlayerId: "c2", captainRound: 1, draftSlot: 2, packageDeals: [] },
+      { id: "t3", captainPlayerId: "c3", captainRound: 2, draftSlot: 3, packageDeals: [] },
+      { id: "t4", captainPlayerId: "c4", captainRound: 3, draftSlot: 4, packageDeals: [] },
+    ],
+    playerIds: Object.keys(positions),
+    playerPositions: positions,
+    positionLimits: { [H]: 5, [S]: 2 },
+  };
+}
+
+function teamsInRound(setup: SeasonSetup, round: number) {
+  return buildPickOrder(setup).filter((s) => s.round === round).map((s) => s.teamId);
+}
+
+describe("pick order", () => {
+  it("snakes: odd rounds forward, even rounds backward", () => {
+    const setup = volleyball();
+    expect(teamsInRound(setup, 1)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(teamsInRound(setup, 2)).toEqual(["t4", "t3", "t2", "t1"]);
+    expect(teamsInRound(setup, 7)).toEqual(["t1", "t2", "t3", "t4"]);
+  });
+
+  it("reverse final round gives the #1 pick the last pick of round 7", () => {
+    const setup = volleyball({ reverseFinalRound: true });
+    expect(teamsInRound(setup, 6)).toEqual(["t4", "t3", "t2", "t1"]);
+    expect(teamsInRound(setup, 7)).toEqual(["t4", "t3", "t2", "t1"]);
+  });
+
+  it("linear keeps the same order, and can still reverse the final round", () => {
+    const setup = volleyball({ format: "linear", reverseFinalRound: true });
+    expect(teamsInRound(setup, 2)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(teamsInRound(setup, 7)).toEqual(["t4", "t3", "t2", "t1"]);
+  });
+
+  it("numbers picks overall and in-round", () => {
+    const order = buildPickOrder(volleyball());
+    expect(order).toHaveLength(28);
+    expect(order[5]).toMatchObject({ overall: 6, round: 2, pickInRound: 2, teamId: "t3" });
+  });
+
+  it("fills captains and package deals into their locked rounds", () => {
+    const order = buildPickOrder(volleyball());
+    const locked = initialLockedPicks(order);
+    expect(locked.map((p) => [p.teamId, p.round, p.playerId])).toEqual([
+      ["t1", 1, "c1"],
+      ["t2", 1, "c2"],
+      ["t3", 2, "c3"],
+      ["t4", 3, "c4"],
+      ["t1", 6, "p1"],
+    ]);
+  });
+
+  it("puts the first open slot on the clock, skipping locked ones", () => {
+    const order = buildPickOrder(volleyball());
+    const picks = initialLockedPicks(order);
+    expect(currentSlot(order, picks)).toMatchObject({ overall: 3, teamId: "t3" });
+  });
+
+  it("without captains on teams, nothing is locked except package deals", () => {
+    const setup = volleyball({ captainOnTeam: false });
+    expect(initialLockedPicks(buildPickOrder(setup)).map((p) => p.playerId)).toEqual(["p1"]);
+  });
+
+  it("shuffles into a full set of unique slots, repeatably with a seed", () => {
+    const a = shuffleDraftSlots(["t1", "t2", "t3", "t4"], rng(7));
+    const b = shuffleDraftSlots(["t1", "t2", "t3", "t4"], rng(7));
+    expect(a).toEqual(b);
+    expect(Object.values(a).sort()).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("position rules", () => {
+  it("only lets a team pick its turn", () => {
+    const setup = volleyball();
+    const order = buildPickOrder(setup);
+    const picks = initialLockedPicks(order);
+    expect(validatePick(setup, order, picks, "t4", "h1")).toMatchObject({ ok: false, error: "It isn't this team's turn" });
+    expect(validatePick(setup, order, picks, "t3", "h1").ok).toBe(true);
+  });
+
+  it("blocks drafted players and players not in the season", () => {
+    const setup = volleyball();
+    const order = buildPickOrder(setup);
+    const picks = initialLockedPicks(order);
+    expect(validatePick(setup, order, picks, "t3", "c1").ok).toBe(false);
+    expect(validatePick(setup, order, picks, "t3", "nobody").ok).toBe(false);
+  });
+
+  it("counts a locked partner ahead of time: setters are full once one more is drafted", () => {
+    const setup = volleyball();
+    // t1 has captain c1 (H) and partner p1 (S, round 6) → can take only 1 more setter
+    const picks: Pick[] = [{ overall: 8, round: 2, teamId: "t1", playerId: "s1" }];
+    expect(availablePlayers(setup, picks, "t1").some((id) => setup.playerPositions[id] === S)).toBe(false);
+  });
+
+  it("forces a setter in the last open pick when the team still needs one", () => {
+    const setup = volleyball();
+    // t3: captain c3 (H) + 4 more hitters → hitters full, still needs 2 setters
+    const picks: Pick[] = ["h1", "h2", "h3", "h4"].map((id, i) => ({ overall: 100 + i, round: 3 + i, teamId: "t3", playerId: id }));
+    const avail = availablePlayers(setup, picks, "t3");
+    expect(avail.length).toBeGreaterThan(0);
+    expect(avail.every((id) => setup.playerPositions[id] === S)).toBe(true);
+  });
+
+  it("ignores positions when they're turned off", () => {
+    const setup = volleyball({ positionsEnabled: false });
+    const picks: Pick[] = ["s1", "s2", "s3"].map((id, i) => ({ overall: 100 + i, round: 2 + i, teamId: "t3", playerId: id }));
+    expect(availablePlayers(setup, picks, "t3")).toContain("s4");
+  });
+
+  it("a full random draft always finishes with exact position counts", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const random = rng(seed);
+      const setup = volleyball({ reverseFinalRound: seed % 2 === 0 });
+      const order = buildPickOrder(setup);
+      const picks = initialLockedPicks(order);
+      let slot = currentSlot(order, picks);
+      while (slot) {
+        const options = availablePlayers(setup, picks, slot.teamId);
+        expect(options.length).toBeGreaterThan(0); // never a dead end
+        const playerId = options[Math.floor(random() * options.length)];
+        expect(validatePick(setup, order, picks, slot.teamId, playerId).ok).toBe(true);
+        picks.push({ overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId });
+        slot = currentSlot(order, picks);
+      }
+      for (const team of setup.teams) {
+        const roster = teamRoster(setup, picks, team.id);
+        expect(roster).toHaveLength(7);
+        expect(positionCounts(setup, roster)).toEqual({ [H]: 5, [S]: 2 });
+        expect(isTeamComplete(order, picks, team.id)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("admin edits", () => {
+  it("undo removes the latest pick but never a locked one", () => {
+    const setup = volleyball();
+    const order = buildPickOrder(setup);
+    const picks = initialLockedPicks(order);
+    expect(lastUndoablePick(order, picks)).toBeNull();
+    picks.push({ overall: 3, round: 1, teamId: "t3", playerId: "h1" });
+    expect(lastUndoablePick(order, picks)?.playerId).toBe("h1");
+  });
+
+  it("changing a pick still obeys position limits", () => {
+    const setup = volleyball();
+    const picks: Pick[] = [
+      ...initialLockedPicks(buildPickOrder(setup)),
+      { overall: 8, round: 2, teamId: "t1", playerId: "h1" },
+      { overall: 9, round: 3, teamId: "t1", playerId: "s1" },
+    ];
+    // t1 already has p1 + s1 as setters, so h1 can't become another setter
+    expect(validatePickChange(setup, picks, 8, "s2").ok).toBe(false);
+    expect(validatePickChange(setup, picks, 8, "h2").ok).toBe(true);
+    // Locked picks are changed in season settings, not here
+    expect(validatePickChange(setup, picks, 1, "h2").ok).toBe(false);
+  });
+});
+
+describe("season setup", () => {
+  it("accepts the valid volleyball season", () => {
+    expect(validateSeasonSetup(volleyball())).toEqual([]);
+  });
+
+  it("enforces exact player counts", () => {
+    const setup = volleyball();
+    setup.playerIds = setup.playerIds.filter((id) => id !== "h17");
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/exactly 28 players/);
+  });
+
+  it("allows extra players in at-least mode but not too few", () => {
+    const setup = volleyball({ countMode: "at_least" });
+    setup.playerIds.push("h18");
+    setup.playerPositions.h18 = H;
+    expect(validateSeasonSetup(setup)).toEqual([]);
+    setup.playerIds = setup.playerIds.filter((id) => !["h17", "h18", "h16"].includes(id));
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/at least 28/);
+  });
+
+  it("rejects a captain and partner locked to the same round", () => {
+    const setup = volleyball();
+    setup.teams[0].packageDeals[0].round = 1;
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/same round/);
+  });
+
+  it("rejects position counts that don't add up to the rounds", () => {
+    const setup = volleyball();
+    setup.positionLimits = { [H]: 5, [S]: 1 };
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/add up to 6/);
+  });
+
+  it("requires unique draft slots to start", () => {
+    const setup = volleyball();
+    setup.teams[1].draftSlot = 1;
+    expect(validateSeasonSetup(setup, { starting: true }).join(" ")).toMatch(/unique draft slot/);
+  });
+});
+
+describe("trades", () => {
+  const rosters = {
+    t1: ["c1", "p1", "h1", "h2", "h3", "h4", "s1"],
+    t2: ["c2", "s2", "h5", "h6", "h7", "h8", "h9"],
+  };
+
+  it("allows a like-for-like swap", () => {
+    expect(validateTrade(volleyball(), rosters, "t1", "t2", ["h1", "s1"], ["h5", "s2"]).ok).toBe(true);
+  });
+
+  it("requires the same number of players on each side", () => {
+    expect(validateTrade(volleyball(), rosters, "t1", "t2", ["h1"], ["h5", "h6"]).ok).toBe(false);
+  });
+
+  it("rejects trades that break position counts", () => {
+    expect(validateTrade(volleyball(), rosters, "t1", "t2", ["s1"], ["h5"]).ok).toBe(false);
+  });
+
+  it("can't trade captains or package-deal players", () => {
+    expect(validateTrade(volleyball(), rosters, "t1", "t2", ["p1"], ["s2"]).ok).toBe(false);
+  });
+});
+
+describe("utilities", () => {
+  it("makes slugs once and dedupes them", () => {
+    expect(slugify("José", "O'Brien")).toBe("jose-o-brien");
+    expect(uniqueSlug("mike-smith", ["mike-smith", "mike-smith-2"])).toBe("mike-smith-3");
+  });
+
+  it("names teams after the captain", () => {
+    expect(defaultTeamName(" Mike ")).toBe("Team Mike");
+  });
+
+  it("builds group text links per platform", () => {
+    const phones = ["(555) 010-0001", "+1 555 010 0002", null];
+    expect(smsGroupLink(phones, "ios")).toBe("sms://open?addresses=5550100001,+15550100002");
+    expect(smsGroupLink(phones, "other")).toBe("sms:5550100001,+15550100002");
+    expect(smsGroupLink([null], "other")).toBeNull();
+  });
+});

@@ -1,0 +1,114 @@
+import { lockedPlayers } from "./order";
+import { positionCounts } from "./rules";
+import type { Id, SeasonSetup } from "./types";
+
+/** Players actually up for drafting (coach-captains aren't on rosters). */
+export function draftPool(setup: SeasonSetup): Id[] {
+  if (setup.settings.captainOnTeam) return setup.playerIds;
+  const captains = new Set(setup.teams.map((t) => t.captainPlayerId));
+  return setup.playerIds.filter((id) => !captains.has(id));
+}
+
+export function requiredPlayerCount(setup: SeasonSetup): number {
+  return setup.teams.length * setup.settings.rounds;
+}
+
+/**
+ * Everything that must be true before a season's draft can start. Returns a list
+ * of human-readable problems (empty = good to go). The season screen shows these
+ * and disables Save/Start while any exist.
+ */
+export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boolean } = {}): string[] {
+  const errors: string[] = [];
+  const { settings, teams } = setup;
+  const inSeason = new Set(setup.playerIds);
+
+  if (teams.length < 2) errors.push("Add at least 2 captains");
+
+  // Player count
+  const pool = draftPool(setup);
+  const required = requiredPlayerCount(setup);
+  if (settings.countMode === "exact" && pool.length !== required) {
+    errors.push(
+      `This season needs exactly ${required} players (${teams.length} teams × ${settings.rounds} rounds); ${pool.length} are checked`,
+    );
+  }
+  if (settings.countMode === "at_least" && pool.length < required) {
+    errors.push(`This season needs at least ${required} players; ${pool.length} are checked`);
+  }
+
+  // Captains and package deals
+  const lockedByPlayer = new Map<Id, number>();
+  for (const team of teams) {
+    const label = `Captain ${team.captainPlayerId}`;
+    const rounds: number[] = [];
+
+    if (settings.captainOnTeam) {
+      if (!inSeason.has(team.captainPlayerId)) errors.push(`${label} isn't checked into this season`);
+      if (team.captainRound == null) errors.push(`${label} needs a locked round`);
+      else if (!validRound(team.captainRound, settings.rounds)) errors.push(`${label}'s round is out of range`);
+      else rounds.push(team.captainRound);
+    }
+
+    for (const deal of team.packageDeals) {
+      if (!inSeason.has(deal.playerId)) errors.push(`Package deal player ${deal.playerId} isn't checked into this season`);
+      if (teams.some((t) => t.captainPlayerId === deal.playerId)) {
+        errors.push(`Package deal player ${deal.playerId} is also a captain`);
+      }
+      if (!validRound(deal.round, settings.rounds)) errors.push(`Package deal for ${deal.playerId} has a round out of range`);
+      else rounds.push(deal.round);
+    }
+
+    if (new Set(rounds).size !== rounds.length) {
+      errors.push(`${label}'s team has two locked players in the same round`);
+    }
+  }
+  for (const l of lockedPlayers(setup)) {
+    if (lockedByPlayer.has(l.playerId)) errors.push(`Player ${l.playerId} is locked to more than one team`);
+    lockedByPlayer.set(l.playerId, l.round);
+  }
+
+  // Positions
+  if (settings.positionsEnabled) {
+    const total = Object.values(setup.positionLimits).reduce((a, b) => a + b, 0);
+    if (total !== settings.rounds) {
+      errors.push(`Position counts add up to ${total}, but there are ${settings.rounds} rounds`);
+    }
+    const missing = pool.filter((id) => !setup.playerPositions[id]);
+    if (missing.length) errors.push(`${missing.length} player(s) need a position this season`);
+
+    for (const team of teams) {
+      const locked = lockedPlayers(setup).filter((l) => l.teamId === team.id).map((l) => l.playerId);
+      const counts = positionCounts(setup, locked);
+      for (const [pos, n] of Object.entries(counts)) {
+        if (n > (setup.positionLimits[pos] ?? 0)) {
+          errors.push(`Captain ${team.captainPlayerId}'s locked players exceed the ${pos} limit`);
+        }
+      }
+    }
+
+    // Enough players at each position for every team to fill it
+    const poolCounts = positionCounts(setup, pool);
+    for (const [pos, limit] of Object.entries(setup.positionLimits)) {
+      const needed = limit * teams.length;
+      const have = poolCounts[pos] ?? 0;
+      if (settings.countMode === "exact" ? have !== needed : have < needed) {
+        errors.push(`Position ${pos}: ${needed} needed across all teams, ${have} checked in`);
+      }
+    }
+  }
+
+  // Draft order (only once starting)
+  if (opts.starting) {
+    const slots = teams.map((t) => t.draftSlot);
+    const expected = teams.map((_, i) => i + 1);
+    const sorted = [...slots].sort((a, b) => (a ?? 0) - (b ?? 0));
+    if (sorted.some((s, i) => s !== expected[i])) errors.push("Every team needs a unique draft slot");
+  }
+
+  return errors;
+}
+
+function validRound(round: number, rounds: number): boolean {
+  return Number.isInteger(round) && round >= 1 && round <= rounds;
+}

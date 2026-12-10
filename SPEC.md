@@ -1,0 +1,127 @@
+# RecDraft — Product Spec
+
+Live draft boards for rec leagues: captain picks, snake or linear drafts, any sport.
+
+MVP goal: run our own volleyball league's draft (e.g. `/bvla/2027-spring`). Design for
+many leagues later, but don't build multi-tenant extras we don't need yet.
+
+## Hierarchy
+
+```
+League            (settings, positions, custom fields, admins)
+ └─ Season        (settings that override the league's, captains, roster, draft)
+     ├─ Team      (one per captain)
+     ├─ Pick      (draft board cells)
+     └─ Trade     (post-draft)
+Player            (belongs to a league, reused across seasons)
+ ├─ Contact info  (stored separately, restricted access)
+ └─ History       (round/pick per past season, imported or from completed drafts)
+```
+
+## Roles and login
+
+| Role | Login | Can do |
+|---|---|---|
+| Admin | Email + password | Everything in their league: settings, seasons, players, run draft, undo, edit, lock |
+| Captain | Magic link, valid for the whole season; admin can resend | Set priority list, pick on their turn, rename team, propose/accept trades, see contact info |
+| Public | None | View board, view player info (never contact info) |
+
+- When the admin starts a draft, they get the option to send magic links to that season's captains.
+- League URL slug is unique across the whole system; signup must reject clashes.
+
+## League settings
+
+Seasons inherit these and can override them. A new season copies settings from the
+previous season (or the league defaults if it's the first one).
+
+- **Number of rounds** (= roster size), e.g. 7
+- **Draft format:** snake or linear (auction: later)
+- **Reverse final round** (checkbox): flips the last round's direction so the team with
+  the first overall pick doesn't also get the best final-round pick
+- **Captain is on their own team** (checkbox): captain plays vs. coaches. If on, the
+  captain fills one roster spot in an admin-assigned round
+- **Player count mode** (radio):
+  - *Exact:* checked players must equal teams × rounds (captains and package-deal
+    partners included). Can't submit if over or under
+  - *At least:* checked players ≥ teams × rounds; extras can go undrafted. Can't submit if under
+- **Positions enabled** (toggle): admin defines positions, each with a color and an
+  **exact** count per roster (e.g. 5 Hitters + 2 Setters). Counts must add up to rounds
+- **Custom player fields:** admin defines name + type:
+  - number
+  - short text
+  - choice list (enum) with admin-defined options
+
+## Season settings
+
+- Everything above (overridable)
+- Season slug, e.g. `2027-spring`
+- **Players included:** checkbox list of league players, prefilled from the previous
+  season. Enforces the player count mode
+- **Player's position this season:** defaults to their last one; can change per season
+- **Captains:** each with a locked round (if captain is on own team)
+- **Package deals:** "+" under a captain to link another player (e.g. significant
+  other) with their own locked round. Captain and partner can't share a round
+- **Draft order mode** (radio):
+  - *Shuffle:* random order on Start; admin can reshuffle until the first pick
+  - *Fixed:* on Start, admin enters the order one slot at a time
+
+## The draft
+
+- Captains (if on own team) and package-deal partners appear already filled in on the
+  board at their locked rounds; their team's pick in that round is skipped
+- Pick order follows the format (snake/linear) and reverse-final-round setting
+- **Position limits are hard rules for everyone, admins included.** A pick is allowed
+  only if the team can still meet the exact counts with its remaining picks (look-ahead,
+  counting locked partners). E.g. if a team has 1 setter and only one open pick left, it
+  can only pick a setter
+- Captains draft on their phone: list of remaining players, filter by any custom field
+  or position, sort by **my priority order** or **alphabetical**
+- **Priority list:** each captain ranks players before (and during) the draft
+- **Admin controls during the draft:** undo the last pick, change any pick (still within
+  position rules), pick for a captain, lock the draft
+- When a captain's roster is full → **team summary page** with a **Text Team** button
+  that opens the phone's messaging app (`sms:` link) with all teammates' numbers
+
+## Draft board
+
+- Public, at `/<league-slug>/<season-slug>`, no login needed
+- Works on phones and on a TV/browser for watching live
+- Real-time: picks show up as they happen
+- Cells colored by the player's position (that season's position)
+- Tap a player → player detail: photo, custom fields, draft history grid
+
+## Players
+
+- Belong to the league, reused across seasons; can be skipped for a season
+- **Slug:** created once from the name (`mike-smith`, `mike-smith-2`), stays fixed even
+  if the name changes, admin-editable. Used to match CSV imports
+- Photo (one per player)
+- Custom field values
+- **Contact info** (phone, email) stored in a separate table. Visible only to admins and
+  logged-in captains (any captain, any team, for subs). Never on the public board
+- **History grid:** every season of the league; round/pick, colored by that season's
+  position; dash for seasons they sat out
+- Admin can import players and past draft history by CSV (matched by slug) and edit both in the UI
+
+## After the draft
+
+- Captains can rename their team until the draft is locked
+- **Trades:** only after the draft is complete and before it's locked. Captain A proposes
+  N players for N players, captain B accepts, admin approves. Both rosters must still meet
+  position limits
+- **Lock:** admin locks the season. Then no edits, renames or trades, and the picks
+  become players' draft history
+
+## Home page
+
+- **View draft board** (public)
+- **Join draft** (captains)
+- **Admin console** (when logged in as admin)
+
+## Not in MVP
+
+Auction drafts, pick timers, auto-pick, multiple positions per player, paid plans.
+
+## Stack
+
+Next.js (App Router, TypeScript, Tailwind) + Supabase (Postgres, Auth, Realtime, Storage).
