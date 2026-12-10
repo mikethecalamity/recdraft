@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editDistance, findNameMatches, type NamedPlayer } from "./name-match";
+import { editDistance, findDuplicatePairs, findNameMatches, type NamedPlayer } from "./name-match";
 
 const roster: NamedPlayer[] = [
   { slug: "caitlin-jones", first_name: "Caitlin", last_name: "Jones" },
@@ -57,5 +57,22 @@ describe("editDistance", () => {
     expect(editDistance("kitten", "sitting")).toBe(3);
     expect(editDistance("", "abc")).toBe(3);
     expect(editDistance("jonse", "jones")).toBe(1);
+  });
+});
+
+describe("findDuplicatePairs", () => {
+  it("finds each likely pair once", () => {
+    const players = [
+      { slug: "michael-smith", first_name: "Michael", last_name: "Smith" },
+      { slug: "mike-smith", first_name: "Mike", last_name: "Smith" },
+      { slug: "cait-drewes", first_name: "Cait", last_name: "Drewes" },
+      { slug: "caitlin-drewes", first_name: "Caitlin", last_name: "Drewes" },
+      { slug: "ann-lee", first_name: "Ann", last_name: "Lee" },
+    ];
+    const pairs = findDuplicatePairs(players).map((p) => [p.a.slug, p.b.slug, p.reason]);
+    expect(pairs).toEqual([
+      ["michael-smith", "mike-smith", "nickname"],
+      ["cait-drewes", "caitlin-drewes", "short for"],
+    ]);
   });
 });

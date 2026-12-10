@@ -333,3 +333,15 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string]);
   return {};
 }
+
+/** "Not the same person": Merge & fix stops suggesting this pair. */
+export async function dismissDuplicate(slug: string, idA: string, idB: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { data: pair } = await supabase.from("players").select("id").eq("league_id", league.id).in("id", [idA, idB]);
+  if (pair?.length !== 2) return { error: "Player not found." };
+  const [a, b] = [idA, idB].sort();
+  const { error } = await createAdminClient()
+    .from("player_merge_dismissals")
+    .upsert({ league_id: league.id, player_a: a, player_b: b }, { ignoreDuplicates: true });
+  return error ? { error: "Couldn't save that." } : {};
+}

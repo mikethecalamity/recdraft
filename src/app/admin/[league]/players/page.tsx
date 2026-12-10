@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
+import { findDuplicatePairs } from "@/lib/name-match";
 import { ImportPlayers } from "./import-players";
+import { MergeAndFix, type MergePair } from "./merge-and-fix";
 import { PlayersTable } from "./players-table";
 
 export default function PlayersPage({ params }: PageProps<"/admin/[league]/players">) {
@@ -19,7 +21,7 @@ export default function PlayersPage({ params }: PageProps<"/admin/[league]/playe
 async function Players({ params }: { params: PageProps<"/admin/[league]/players">["params"] }) {
   const { league: slug } = await params;
   const { league, supabase } = await requireLeagueAdmin(slug);
-  const [{ data: fields }, { data: players }] = await Promise.all([
+  const [{ data: fields }, { data: players }, { data: dismissed }, { data: memberships }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
     supabase
       .from("players")
@@ -28,7 +30,32 @@ async function Players({ params }: { params: PageProps<"/admin/[league]/players"
       .order("last_name")
       .order("first_name")
       .returns<PlayerWithContact[]>(),
+    supabase
+      .from("player_merge_dismissals")
+      .select("player_a, player_b")
+      .eq("league_id", league.id)
+      .returns<{ player_a: string; player_b: string }[]>(),
+    supabase
+      .from("season_players")
+      .select("player_id, seasons!inner(league_id)")
+      .eq("seasons.league_id", league.id)
+      .returns<{ player_id: string }[]>(),
   ]);
+
+  // Possible duplicates for Merge & fix, minus pairs marked "not the same"
+  const notSame = new Set((dismissed ?? []).map((d) => `${d.player_a}:${d.player_b}`));
+  const seasonCount = new Map<string, number>();
+  for (const m of memberships ?? []) seasonCount.set(m.player_id, (seasonCount.get(m.player_id) ?? 0) + 1);
+  const side = (p: PlayerWithContact) => ({
+    id: p.id,
+    slug: p.slug,
+    name: `${p.first_name} ${p.last_name}`.trim(),
+    email: p.player_contacts?.email ?? "",
+    seasons: seasonCount.get(p.id) ?? 0,
+  });
+  const pairs: MergePair[] = findDuplicatePairs(players ?? [])
+    .filter(({ a, b }) => !notSame.has([a.id, b.id].sort().join(":")))
+    .map(({ a, b, reason }) => ({ a: side(a), b: side(b), reason }));
 
   // Remount the table when the data changes underneath it (e.g. after an import)
   const version = createHash("md5").update(JSON.stringify([players, fields])).digest("hex");
@@ -42,7 +69,10 @@ async function Players({ params }: { params: PageProps<"/admin/[league]/players"
         <h1 className="text-2xl font-bold">Players</h1>
       </div>
       <Card>
-        <ImportPlayers slug={league.slug} />
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <ImportPlayers slug={league.slug} />
+          <MergeAndFix key={version} slug={league.slug} pairs={pairs} />
+        </div>
       </Card>
       <Card>
         <PlayersTable key={version} slug={league.slug} fields={fields ?? []} initial={players ?? []} />

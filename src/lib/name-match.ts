@@ -174,3 +174,22 @@ export function findNameMatches(first: string, last: string, existing: NamedPlay
   }
   return matches.sort((a, b) => a.score - b.score).map((m) => ({ slug: m.slug, name: m.name, reason: m.reason }));
 }
+
+export interface DuplicatePair<P extends NamedPlayer> {
+  a: P;
+  b: P;
+  reason: NameMatch["reason"];
+}
+
+/** Every pair of players who might be the same person (each pair once, best matches first). */
+export function findDuplicatePairs<P extends NamedPlayer>(players: P[]): DuplicatePair<P>[] {
+  const bySlug = new Map(players.map((p) => [p.slug, p]));
+  const pairs: DuplicatePair<P>[] = [];
+  players.forEach((p, i) => {
+    for (const m of findNameMatches(p.first_name, p.last_name, players.slice(i + 1))) {
+      pairs.push({ a: p, b: bySlug.get(m.slug)!, reason: m.reason });
+    }
+  });
+  const rank = { "same name": 0, nickname: 1, "short for": 2, "similar spelling": 3 };
+  return pairs.sort((x, y) => rank[x.reason] - rank[y.reason]);
+}
