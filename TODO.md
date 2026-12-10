@@ -30,6 +30,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 - [x] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★ captain and 🔗 package-deal corner markers, pre-draft preview
 - [ ] Captain magic links, captain draft screen (filters, priority list sort), team summary + Text Team
+- [ ] Admins who captain: same login for both (matching email), "Also a player" on the Admins page
 - [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
 - [x] League homepage link and season link on public boards
 

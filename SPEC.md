@@ -28,6 +28,12 @@ Player            (belongs to a league, reused across seasons)
 | Public | None | View board, view player info (never contact info) |
 
 - When the admin starts a draft, they get the option to send magic links to that season's captains.
+- **Admins who are also captains:** one login covers both when the admin's account
+  email matches their player record's email. They see the admin console plus "Your
+  team" / "Join draft" for seasons they captain, and pick from the captain screen like
+  everyone else (their turn only, position limits apply). Admin-only powers (pick for
+  any team, undo, change picks) stay in the admin console, and every pick records who
+  made it. The Admins page shows "Also a player: <name>" when emails match.
 - League URL slug is unique across the whole system; signup must reject clashes.
 
 ## League settings
