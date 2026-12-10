@@ -1,0 +1,34 @@
+import { Suspense } from "react";
+import { Page } from "@/components/ui";
+import { requireLeagueAdmin } from "@/lib/auth";
+import { BulkPhotos } from "./bulk-photos";
+
+export default function PhotosPage({ params }: PageProps<"/admin/[league]/players/photos">) {
+  return (
+    <Suspense fallback={<Page title="Import photos">Loading…</Page>}>
+      <Photos params={params} />
+    </Suspense>
+  );
+}
+
+async function Photos({ params }: { params: PageProps<"/admin/[league]/players/photos">["params"] }) {
+  const { league: slug } = await params;
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { data: players } = await supabase
+    .from("players")
+    .select("id, slug, first_name, last_name, photo_path")
+    .eq("league_id", league.id)
+    .order("first_name")
+    .order("last_name")
+    .returns<{ id: string; slug: string; first_name: string; last_name: string; photo_path: string | null }[]>();
+
+  return (
+    <Page title="Import photos" back={{ href: `/admin/${league.slug}/players`, label: "Players" }}>
+      <p className="-mt-2 text-sm text-neutral-500">
+        Choose several photos or a .zip of them. Named like &ldquo;Caitlin Drewes.jpg&rdquo;, they&apos;re matched to players
+        automatically; pick the rest from the list. Photos are cropped square and shrunk before uploading.
+      </p>
+      <BulkPhotos slug={league.slug} players={players ?? []} />
+    </Page>
+  );
+}

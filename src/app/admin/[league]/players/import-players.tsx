@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChangeRows } from "./change-rows";
@@ -125,6 +126,12 @@ export function ImportPlayers({ slug }: { slug: string }) {
         >
           Export players
         </a>
+        <Link
+          href={`/admin/${slug}/players/photos`}
+          className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+        >
+          Import photos
+        </Link>
       </div>
       {pasting && (
         <div className="space-y-2">
