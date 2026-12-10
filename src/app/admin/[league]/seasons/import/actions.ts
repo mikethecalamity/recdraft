@@ -5,6 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import type { NameMatch, NamedPlayer } from "@/lib/name-match";
 import { nameKey, readSeasonCsv, resolveNames, splitName } from "@/lib/season-import";
+import { overallPick, spotKey, type Placement, type Spot } from "@/lib/board-edit";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Position } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
@@ -31,6 +32,10 @@ export type SeasonImportPreview = {
   /** Nicknames/typos to confirm: same person or new? */
   questions: { name: string; matches: NameMatch[] }[];
   packageDeals: [string, string][];
+  /** Every pick, for the board review: team column (draft order) and round */
+  rows: { player: string; team: number; round: number; position: string; captain: boolean }[];
+  /** Position name → color */
+  positionColors: Record<string, string>;
 };
 
 async function context(leagueSlug: string) {
@@ -45,7 +50,10 @@ async function context(leagueSlug: string) {
 /** Reads the file and shows what the import would create, without saving anything. */
 export async function previewSeasonImport(leagueSlug: string, csv: string): Promise<SeasonImportPreview> {
   const { positions, players } = await context(leagueSlug);
-  const result = readSeasonCsv(csv, positions.map((p) => p.name));
+  const result = readSeasonCsv(
+    csv,
+    positions.map((p) => p.name),
+  );
   const names = result.errors.length ? [] : resolveNames(result.rows, players);
   return {
     errors: result.errors,
@@ -60,6 +68,14 @@ export async function previewSeasonImport(leagueSlug: string, csv: string): Prom
     added: names.filter((n) => !n.exact && !n.matches.length).map((n) => n.name),
     questions: names.filter((n) => !n.exact && n.matches.length).map((n) => ({ name: n.name, matches: n.matches })),
     packageDeals: result.links,
+    rows: result.rows.map((r) => ({
+      player: r.player,
+      team: result.teams.indexOf(r.team),
+      round: r.round,
+      position: r.position,
+      captain: r.captain,
+    })),
+    positionColors: Object.fromEntries(positions.map((p) => [p.name, p.color])),
   };
 }
 
@@ -79,9 +95,14 @@ export async function importSeason(
   csv: string,
   sameAs: Record<string, string>,
   formData: FormData,
+  /** From the board review: player name → spot, or null for undrafted */
+  placement?: Placement,
 ): Promise<{ error?: string }> {
   const { league, positions, players } = await context(leagueSlug);
-  const result = readSeasonCsv(csv, positions.map((p) => p.name));
+  const result = readSeasonCsv(
+    csv,
+    positions.map((p) => p.name),
+  );
   if (result.errors.length || !result.settings) return { error: result.errors[0] ?? "The file has problems." };
 
   const name = String(formData.get("name") ?? "").trim();
@@ -124,8 +145,37 @@ export async function importSeason(
   }
 
   const s = result.settings;
+  // Board review moves: check them, then work out each pick from its spot
+  const spots = new Map<string, Spot | null>(result.rows.map((r) => [r.player, { team: result.teams.indexOf(r.team), round: r.round }]));
+  if (placement) {
+    const taken = new Set<string>();
+    for (const r of result.rows) {
+      const spot = placement[r.player];
+      if (spot === undefined) return { error: `${r.player} is missing from the board.` };
+      if (r.captain && (!spot || spot.team !== spots.get(r.player)!.team || spot.round !== spots.get(r.player)!.round)) {
+        return { error: `Captains stay in their spot (${r.player}).` };
+      }
+      if (spot) {
+        if (
+          !Number.isInteger(spot.team) ||
+          spot.team < 0 ||
+          spot.team >= s.teamCount ||
+          !Number.isInteger(spot.round) ||
+          spot.round < 1 ||
+          spot.round > s.rounds
+        ) {
+          return { error: "A player was dropped outside the board." };
+        }
+        if (taken.has(spotKey(spot))) return { error: "Two players ended up in the same spot." };
+        taken.add(spotKey(spot));
+      }
+      spots.set(r.player, spot);
+    }
+  }
+  const undrafted = [...spots.values()].some((v) => !v);
+  const shape = { teamCount: s.teamCount, rounds: s.rounds, format: s.format, reverseFinalRound: s.reverseFinalRound };
+
   const positionId = new Map(positions.map((p) => [p.name, p.id]));
-  const teamIndex = new Map(result.teams.map((t, i) => [t, i]));
   const payload = {
     league_id: league.id,
     name,
@@ -139,23 +189,28 @@ export async function importSeason(
       format: s.format,
       reverse_final_round: s.reverseFinalRound,
       captain_on_team: s.captainOnTeam,
-      count_mode: formData.get("count_mode") === "at_least" ? "at_least" : "exact",
+      // Undrafted players only fit "at least enough"
+      count_mode: undrafted || formData.get("count_mode") === "at_least" ? "at_least" : "exact",
       order_mode: formData.get("order_mode") === "shuffle" ? "shuffle" : "fixed",
       positions_enabled: s.positionsEnabled,
     },
     limits: Object.entries(s.positionCounts).map(([pos, n]) => ({ position_id: positionId.get(pos), roster_count: n })),
     new_players: newPlayers,
     teams: result.teams.map((t, i) => ({ index: i, name: t, slot: i + 1 })),
-    rows: result.rows.map((r) => ({
-      pick: r.pick,
-      round: r.round,
-      team_index: teamIndex.get(r.team),
-      ...refFor.get(nameKey(r.player)),
-      position_id: r.position ? (positionId.get(r.position) ?? "") : "",
-      captain: r.captain,
-      // Matched players show their name on file; the column stays for future per-season names
-      display_name: null,
-    })),
+    rows: result.rows.map((r) => {
+      const spot = spots.get(r.player);
+      return {
+        // Undrafted: on the roster only (no pick)
+        pick: spot ? overallPick(shape, spot) : null,
+        round: spot?.round ?? null,
+        team_index: spot?.team ?? null,
+        ...refFor.get(nameKey(r.player)),
+        position_id: r.position ? (positionId.get(r.position) ?? "") : "",
+        captain: r.captain,
+        // Matched players show their name on file; the column stays for future per-season names
+        display_name: null,
+      };
+    }),
     links: result.links.map(([a, b]) => [refFor.get(nameKey(a)), refFor.get(nameKey(b))]),
   };
 

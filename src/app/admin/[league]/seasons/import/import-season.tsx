@@ -2,11 +2,14 @@
 
 import { useRef, useState, useTransition } from "react";
 import { MonthYear } from "@/components/month-year";
+import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { NameSlug } from "@/components/name-slug";
+import type { Placement } from "@/lib/board-edit";
 import { importSeason, previewSeasonImport, type SeasonImportPreview } from "./actions";
 
 const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800";
-const button = "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
+const button =
+  "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 /** Import a past season's draft: file or paste → preview and questions → settings → import. */
 export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug: string; baseUrl: string; currentYear: number }) {
@@ -20,10 +23,16 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
   const [reading, startReading] = useTransition();
   const [saving, startSaving] = useTransition();
   const form = useRef<HTMLFormElement>(null);
+  // Step 3: review (and fix) the board before importing
+  const [step, setStep] = useState<"details" | "board">("details");
+  const [details, setDetails] = useState<FormData | null>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
 
   function load(text: string, name: string) {
     setError(null);
     setSameAs({});
+    setPlacement(null);
+    setStep("details");
     setCsv(text);
     setSource(name);
     startReading(async () => setPreview(await previewSeasonImport(leagueSlug, text)));
@@ -31,13 +40,24 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
 
   const unanswered = preview?.questions.filter((q) => !(q.name in sameAs)).length ?? 0;
   const s = preview?.settings;
+  const initialPlacement = (): Placement =>
+    Object.fromEntries((preview?.rows ?? []).map((r) => [r.player, { team: r.team, round: r.round }]));
+
+  function importNow() {
+    if (!csv || !details) return;
+    startSaving(async () => {
+      setError(null);
+      const r = await importSeason(leagueSlug, csv, sameAs, details, placement ?? undefined);
+      if (r?.error) setError(r.error);
+    });
+  }
 
   return (
     <div className="space-y-6">
-      <section className={card}>
+      <section className={`${card} ${step === "board" ? "hidden" : ""}`}>
         <p className="text-sm text-neutral-500">
-          One row per pick: <span className="font-mono">Pick, Team, Player, Position, Captain, Package deal</span>. Mark
-          captains with &ldquo;Captain&rdquo;, and put a package-deal partner&apos;s name in the last column.
+          One row per pick: <span className="font-mono">Pick, Team, Player, Position, Captain, Package deal</span>. Mark captains with
+          &ldquo;Captain&rdquo;, and put a package-deal partner&apos;s name in the last column.
         </p>
         <div className="flex flex-wrap gap-2">
           <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
@@ -65,7 +85,9 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
               rows={8}
               spellCheck={false}
               aria-label="Paste the draft"
-              placeholder={"Pick,Team,Player,Position,Captain,Package deal\n1,Fuzzy Dice (Meanix),Caitlin Drewes,Setter,,\n5,Cobra Ty (Tyler),Tyler Holl,Setter,Captain,"}
+              placeholder={
+                "Pick,Team,Player,Position,Captain,Package deal\n1,Fuzzy Dice (Meanix),Caitlin Drewes,Setter,,\n5,Cobra Ty (Tyler),Tyler Holl,Setter,Captain,"
+              }
               className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-900"
             />
             <div className="flex justify-end">
@@ -84,7 +106,7 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
       </section>
 
       {preview && !reading && (
-        <>
+        <div className={step === "board" ? "hidden" : "space-y-6"}>
           <section className={card}>
             <h2 className="text-lg font-semibold">{source}</h2>
             {preview.errors.length > 0 ? (
@@ -141,8 +163,7 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                   <div>
                     <p className="font-medium">Players</p>
                     <p className="text-neutral-600 dark:text-neutral-300">
-                      {preview.linked} matched to existing players · {preview.added.length} new (added to your player list,
-                      name only)
+                      {preview.linked} matched to existing players · {preview.added.length} new (added to your player list, name only)
                     </p>
                     {preview.added.length > 0 && (
                       <details className="mt-1">
@@ -154,7 +175,9 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                   {preview.packageDeals.length > 0 && (
                     <div>
                       <p className="font-medium">Package deals</p>
-                      <p className="text-neutral-600 dark:text-neutral-300">{preview.packageDeals.map(([a, b]) => `${a} 🔗 ${b}`).join(" · ")}</p>
+                      <p className="text-neutral-600 dark:text-neutral-300">
+                        {preview.packageDeals.map(([a, b]) => `${a} 🔗 ${b}`).join(" · ")}
+                      </p>
                     </div>
                   )}
                   {preview.warnings.map((w) => (
@@ -211,11 +234,15 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                 e.preventDefault();
                 if (!csv || !form.current) return;
                 const data = new FormData(form.current);
-                startSaving(async () => {
-                  setError(null);
-                  const r = await importSeason(leagueSlug, csv, sameAs, data);
-                  if (r?.error) setError(r.error);
-                });
+                if (!String(data.get("name") ?? "").trim()) return setError("Give the season a name.");
+                if (!data.get("starts_month") || !data.get("starts_year") || !data.get("ends_month") || !data.get("ends_year")) {
+                  return setError("Pick the month and year the season started and ended.");
+                }
+                setError(null);
+                setDetails(data);
+                setPlacement((p) => p ?? initialPlacement());
+                setStep("board");
+                window.scrollTo({ top: 0 });
               }}
             >
               <h2 className="text-lg font-semibold">Season details</h2>
@@ -259,17 +286,152 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
               <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-800">
                 <button
                   type="submit"
-                  disabled={saving || unanswered > 0}
+                  disabled={unanswered > 0}
                   title={unanswered ? "Answer the questions above first" : undefined}
                   className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  {saving ? "Importing…" : unanswered ? `${unanswered} question${unanswered === 1 ? "" : "s"} to answer` : "Import season"}
+                  {unanswered ? `${unanswered} question${unanswered === 1 ? "" : "s"} to answer` : "Next: review the board"}
                 </button>
               </div>
             </form>
           )}
-        </>
+        </div>
+      )}
+
+      {step === "board" && preview && s && placement && (
+        <ReviewBoard
+          preview={preview}
+          sameAs={sameAs}
+          placement={placement}
+          onChange={setPlacement}
+          onReset={() => setPlacement(initialPlacement())}
+          onBack={() => {
+            setStep("details");
+            setError(null);
+          }}
+          onImport={importNow}
+          saving={saving}
+          error={error}
+        />
       )}
     </div>
+  );
+}
+
+/** Step 3: the board as imported; drag to fix mistakes before saving. */
+function ReviewBoard({
+  preview,
+  sameAs,
+  placement,
+  onChange,
+  onReset,
+  onBack,
+  onImport,
+  saving,
+  error,
+}: {
+  preview: SeasonImportPreview;
+  sameAs: Record<string, string>;
+  placement: Placement;
+  onChange: (p: Placement) => void;
+  onReset: () => void;
+  onBack: () => void;
+  onImport: () => void;
+  saving: boolean;
+  error: string | null;
+}) {
+  const s = preview.settings!;
+  // "Same person" answers show the name on file
+  const onFile = new Map(
+    preview.questions.flatMap((q) => {
+      const m = q.matches.find((x) => x.slug === sameAs[q.name]);
+      return m ? [[q.name, m.name] as const] : [];
+    }),
+  );
+  const players: Record<string, EditorPlayer> = Object.fromEntries(
+    preview.rows.map((r) => [
+      r.player,
+      {
+        name: onFile.get(r.player) ?? r.player,
+        color: preview.positionColors[r.position],
+        note: r.position || undefined,
+        locked: r.captain,
+      },
+    ]),
+  );
+  const position = new Map(preview.rows.map((r) => [r.player, r.position]));
+
+  // Live checks
+  const placed = Object.values(placement).filter(Boolean).length;
+  const empty = s.teamCount * s.rounds - placed;
+  const undrafted = preview.rows.length - placed;
+  const uneven: string[] = [];
+  if (s.positionsEnabled) {
+    preview.teams.forEach((t, i) => {
+      const counts: Record<string, number> = {};
+      for (const [name, spot] of Object.entries(placement))
+        if (spot?.team === i) counts[position.get(name) ?? ""] = (counts[position.get(name) ?? ""] ?? 0) + 1;
+      const off = Object.entries(s.positionCounts).filter(([p, n]) => (counts[p] ?? 0) !== n);
+      if (off.length) uneven.push(`${t.name}: ${off.map(([p]) => `${counts[p] ?? 0} ${p}`).join(", ")}`);
+    });
+  }
+  const changed = preview.rows.some((r) => {
+    const p = placement[r.player];
+    return !p || p.team !== r.team || p.round !== r.round;
+  });
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold">Review the board</h2>
+          <p className="text-sm text-neutral-500">
+            Drag players to fix anything that came in wrong. Drop someone on another player to swap them, or in Undrafted to take them off
+            the board. Captains (★) stay put.
+          </p>
+        </div>
+        {changed && (
+          <button type="button" onClick={onReset} className="rounded-lg px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            Undo all changes
+          </button>
+        )}
+      </div>
+
+      <BoardEditor
+        shape={{ teamCount: s.teamCount, rounds: s.rounds, format: s.format, reverseFinalRound: s.reverseFinalRound }}
+        teams={preview.teams.map((t) => t.name)}
+        players={players}
+        placement={placement}
+        onChange={onChange}
+      />
+
+      {(empty > 0 || uneven.length > 0 || undrafted > 0) && (
+        <ul className="list-disc space-y-0.5 pl-5 text-sm text-amber-700 dark:text-amber-400">
+          {empty > 0 && (
+            <li>
+              {empty} empty spot{empty === 1 ? "" : "s"} on the board.
+            </li>
+          )}
+          {undrafted > 0 && <li>{undrafted} undrafted: the season is saved as &ldquo;at least enough players&rdquo;.</li>}
+          {uneven.map((u) => (
+            <li key={u}>Positions don&apos;t match the other teams: {u}</li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      <div className="flex flex-wrap justify-between gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+        <button type="button" onClick={onBack} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          ← Back to details
+        </button>
+        <button
+          type="button"
+          onClick={onImport}
+          disabled={saving}
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {saving ? "Importing…" : "Import season"}
+        </button>
+      </div>
+    </section>
   );
 }
