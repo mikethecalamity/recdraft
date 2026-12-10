@@ -45,6 +45,14 @@ hour. To invite admins and send captains their links, connect an email provider
 Invites still work without email: an invited address is added as an admin the
 first time that person signs up or logs in with it.
 
+## Testing on your phone (same Wi-Fi)
+
+1. `npm run dev:lan`
+2. Find your computer's local IP: on Windows run `ipconfig` and look for **IPv4 Address**
+   (e.g. `192.168.1.20`); on a Mac, System Settings → Wi-Fi → Details.
+3. On your phone, open `http://192.168.1.20:3000` (your IP).
+4. If Windows asks whether to allow Node.js on networks, allow it on **Private networks**.
+
 ## Scripts
 
 - `npm test`: draft engine tests
