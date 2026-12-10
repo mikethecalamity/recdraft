@@ -1,0 +1,258 @@
+"use client";
+
+import { useState } from "react";
+import { AddButton, inputClass, TrashButton } from "@/components/autosave";
+import { deleteTeam, removePackageDeal, savePackageDeal, saveTeam } from "../../actions";
+
+export interface TeamDraft {
+  key: string;
+  id?: string;
+  name: string;
+  captainPlayerId: string;
+  captainRound: number | null;
+  deals: { key: string; playerId: string; round: number | null; saved?: string }[];
+}
+
+type Option = { id: string; name: string };
+
+/** Captains (one team each), their locked rounds, team names and package deals. */
+export function CaptainsEditor({
+  leagueSlug,
+  seasonSlug,
+  rounds,
+  captainOnTeam,
+  setupOpen,
+  initial,
+  players,
+}: {
+  leagueSlug: string;
+  seasonSlug: string;
+  rounds: number;
+  captainOnTeam: boolean;
+  /** Before the draft starts; afterwards only team names can change */
+  setupOpen: boolean;
+  initial: TeamDraft[];
+  players: Option[];
+}) {
+  const [teams, setTeams] = useState(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<string | null>(null);
+
+  const setError = (key: string, msg?: string) =>
+    setErrors((e) => {
+      const n = { ...e };
+      if (msg) n[key] = msg;
+      else delete n[key];
+      return n;
+    });
+  const patch = (key: string, p: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) =>
+    setTeams((ts) => ts.map((t) => (t.key === key ? { ...t, ...(typeof p === "function" ? p(t) : p) } : t)));
+  const flash = (key: string) => {
+    setSaved(key);
+    setTimeout(() => setSaved((s) => (s === key ? null : s)), 1200);
+  };
+
+  async function persistTeam(team: TeamDraft) {
+    if (!team.captainPlayerId) return;
+    const result = await saveTeam(leagueSlug, seasonSlug, {
+      teamId: team.id,
+      captainPlayerId: team.captainPlayerId,
+      captainRound: team.captainRound,
+      name: team.name,
+    });
+    if (result.error) return setError(team.key, result.error);
+    setError(team.key);
+    patch(team.key, { id: result.teamId, name: result.name ?? team.name });
+    flash(team.key);
+  }
+
+  async function persistDeal(team: TeamDraft, dealKey: string, next: { playerId: string; round: number | null }) {
+    const deal = team.deals.find((d) => d.key === dealKey)!;
+    patch(team.key, (t) => ({ deals: t.deals.map((d) => (d.key === dealKey ? { ...d, ...next } : d)) }));
+    if (!team.id || !next.playerId || !next.round) return;
+    const result = await savePackageDeal(leagueSlug, seasonSlug, {
+      teamId: team.id,
+      playerId: next.playerId,
+      round: next.round,
+      previousPlayerId: deal.saved,
+    });
+    if (result.error) return setError(dealKey, result.error);
+    setError(dealKey);
+    patch(team.key, (t) => ({ deals: t.deals.map((d) => (d.key === dealKey ? { ...d, saved: next.playerId } : d)) }));
+    flash(dealKey);
+  }
+
+  async function dropDeal(team: TeamDraft, dealKey: string) {
+    const deal = team.deals.find((d) => d.key === dealKey)!;
+    if (team.id && deal.saved) {
+      const result = await removePackageDeal(leagueSlug, seasonSlug, team.id, deal.saved);
+      if (result.error) return setError(dealKey, result.error);
+    }
+    patch(team.key, (t) => ({ deals: t.deals.filter((d) => d.key !== dealKey) }));
+  }
+
+  async function dropTeam(team: TeamDraft) {
+    if (team.id) {
+      if (!confirm(`Remove ${team.name} and its package deals?`)) return;
+      const result = await deleteTeam(leagueSlug, seasonSlug, team.id);
+      if (result.error) return setError(team.key, result.error);
+    }
+    setTeams((ts) => ts.filter((t) => t.key !== team.key));
+  }
+
+  // Someone can only be one team's captain or one package deal
+  const taken = (except: string) =>
+    new Set(
+      teams.flatMap((t) => [t.captainPlayerId, ...t.deals.map((d) => d.playerId)]).filter((id) => id && id !== except),
+    );
+  const roundsUsed = (t: TeamDraft, exceptDeal?: string) =>
+    new Set([...(captainOnTeam && t.captainRound ? [t.captainRound] : []), ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!)]);
+  const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
+  const name = (id: string) => players.find((p) => p.id === id)?.name ?? "";
+
+  return (
+    <div className="space-y-4">
+      {!setupOpen && (
+        <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started: only team names can change. Cancel the draft to change captains.</p>
+      )}
+      {teams.map((team) => (
+        <section key={team.key} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+          <div className="flex items-start gap-2">
+            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto]">
+              <label className="block space-y-1">
+                <span className="block text-xs font-medium text-neutral-500">Captain</span>
+                <select
+                  value={team.captainPlayerId}
+                  disabled={!setupOpen}
+                  autoFocus={!team.id}
+                  onChange={(e) => {
+                    const next = { ...team, captainPlayerId: e.target.value, name: team.id ? team.name : "" };
+                    patch(team.key, next);
+                    persistTeam(next);
+                  }}
+                  className={`${inputClass} w-full`}
+                >
+                  <option value="">Choose a captain…</option>
+                  {players
+                    .filter((p) => !taken(team.captainPlayerId).has(p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {captainOnTeam && (
+                <label className="block space-y-1">
+                  <span className="block text-xs font-medium text-neutral-500">Captain&apos;s round</span>
+                  <select
+                    value={team.captainRound ?? ""}
+                    disabled={!setupOpen || !team.captainPlayerId}
+                    onChange={(e) => {
+                      const next = { ...team, captainRound: e.target.value ? Number(e.target.value) : null };
+                      patch(team.key, next);
+                      persistTeam(next);
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="">Round…</option>
+                    {roundOptions.map((r) => (
+                      <option key={r} value={r} disabled={r !== team.captainRound && roundsUsed(team).has(r)}>
+                        Round {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {setupOpen && (
+              <div className="pt-5">
+                <TrashButton label={`Remove ${team.name || "captain"}`} onClick={() => dropTeam(team)} />
+              </div>
+            )}
+          </div>
+
+          {team.id && (
+            <label className="block space-y-1">
+              <span className="block text-xs font-medium text-neutral-500">Team name</span>
+              <input
+                value={team.name}
+                onChange={(e) => patch(team.key, { name: e.target.value })}
+                onBlur={() => persistTeam(teams.find((t) => t.key === team.key)!)}
+                placeholder={`Team ${name(team.captainPlayerId).split(" ")[0]}`}
+                className={`${inputClass} w-full`}
+              />
+            </label>
+          )}
+
+          {team.id && (team.deals.length > 0 || setupOpen) && (
+            <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+              <p className="text-xs font-medium text-neutral-500">Package deals (auto-linked to this captain, in a set round)</p>
+              {team.deals.map((d) => (
+                <div key={d.key} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={d.playerId}
+                      disabled={!setupOpen}
+                      onChange={(e) => persistDeal(team, d.key, { playerId: e.target.value, round: d.round })}
+                      aria-label="Package deal player"
+                      className={`${inputClass} min-w-0 flex-1`}
+                    >
+                      <option value="">Choose a player…</option>
+                      {players
+                        .filter((p) => !taken(d.playerId).has(p.id))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                    <select
+                      value={d.round ?? ""}
+                      disabled={!setupOpen}
+                      onChange={(e) => persistDeal(team, d.key, { playerId: d.playerId, round: e.target.value ? Number(e.target.value) : null })}
+                      aria-label="Package deal round"
+                      className={inputClass}
+                    >
+                      <option value="">Round…</option>
+                      {roundOptions.map((r) => (
+                        <option key={r} value={r} disabled={r !== d.round && roundsUsed(team, d.key).has(r)}>
+                          Round {r}
+                        </option>
+                      ))}
+                    </select>
+                    {setupOpen && <TrashButton label="Remove package deal" onClick={() => dropDeal(team, d.key)} />}
+                  </div>
+                  {errors[d.key] && <p className="text-xs text-red-600 dark:text-red-400">{errors[d.key]}</p>}
+                  {saved === d.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
+                </div>
+              ))}
+              {setupOpen && (
+                <AddButton
+                  onClick={() =>
+                    patch(team.key, (t) => ({ deals: [...t.deals, { key: crypto.randomUUID(), playerId: "", round: null }] }))
+                  }
+                >
+                  Add package deal
+                </AddButton>
+              )}
+            </div>
+          )}
+
+          {errors[team.key] && <p className="text-sm text-red-600 dark:text-red-400">{errors[team.key]}</p>}
+          {saved === team.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
+        </section>
+      ))}
+
+      {setupOpen && (
+        <AddButton
+          onClick={() =>
+            setTeams((ts) => [...ts, { key: crypto.randomUUID(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
+          }
+        >
+          Add captain
+        </AddButton>
+      )}
+    </div>
+  );
+}

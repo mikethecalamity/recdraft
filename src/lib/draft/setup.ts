@@ -18,8 +18,12 @@ export function requiredPlayerCount(setup: SeasonSetup): number {
  * of human-readable problems (empty = good to go). The season screen shows these
  * and disables Save/Start while any exist.
  */
-export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boolean } = {}): string[] {
+export function validateSeasonSetup(
+  setup: SeasonSetup,
+  opts: { starting?: boolean; /** Player and position names by id, for readable messages */ names?: Record<Id, string> } = {},
+): string[] {
   const errors: string[] = [];
+  const name = (id: Id) => opts.names?.[id] ?? id;
   const { settings, teams } = setup;
   const inSeason = new Set(setup.playerIds);
 
@@ -40,7 +44,7 @@ export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boole
   // Captains and package deals
   const lockedByPlayer = new Map<Id, number>();
   for (const team of teams) {
-    const label = `Captain ${team.captainPlayerId}`;
+    const label = `Captain ${name(team.captainPlayerId)}`;
     const rounds: number[] = [];
 
     if (settings.captainOnTeam) {
@@ -51,11 +55,11 @@ export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boole
     }
 
     for (const deal of team.packageDeals) {
-      if (!inSeason.has(deal.playerId)) errors.push(`Package deal player ${deal.playerId} isn't checked into this season`);
+      if (!inSeason.has(deal.playerId)) errors.push(`Package deal player ${name(deal.playerId)} isn't checked into this season`);
       if (teams.some((t) => t.captainPlayerId === deal.playerId)) {
-        errors.push(`Package deal player ${deal.playerId} is also a captain`);
+        errors.push(`Package deal player ${name(deal.playerId)} is also a captain`);
       }
-      if (!validRound(deal.round, settings.rounds)) errors.push(`Package deal for ${deal.playerId} has a round out of range`);
+      if (!validRound(deal.round, settings.rounds)) errors.push(`Package deal for ${name(deal.playerId)} has a round out of range`);
       else rounds.push(deal.round);
     }
 
@@ -64,7 +68,7 @@ export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boole
     }
   }
   for (const l of lockedPlayers(setup)) {
-    if (lockedByPlayer.has(l.playerId)) errors.push(`Player ${l.playerId} is locked to more than one team`);
+    if (lockedByPlayer.has(l.playerId)) errors.push(`${name(l.playerId)} is locked to more than one team`);
     lockedByPlayer.set(l.playerId, l.round);
   }
 
@@ -82,7 +86,7 @@ export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boole
       const counts = positionCounts(setup, locked);
       for (const [pos, n] of Object.entries(counts)) {
         if (n > (setup.positionLimits[pos] ?? 0)) {
-          errors.push(`Captain ${team.captainPlayerId}'s locked players exceed the ${pos} limit`);
+          errors.push(`Captain ${name(team.captainPlayerId)}'s locked players are more than the ${name(pos)} limit`);
         }
       }
     }
@@ -93,7 +97,7 @@ export function validateSeasonSetup(setup: SeasonSetup, opts: { starting?: boole
       const needed = limit * teams.length;
       const have = poolCounts[pos] ?? 0;
       if (settings.countMode === "exact" ? have !== needed : have < needed) {
-        errors.push(`Position ${pos}: ${needed} needed across all teams, ${have} checked in`);
+        errors.push(`${name(pos)}: ${needed} needed across all teams, ${have} checked in`);
       }
     }
   }

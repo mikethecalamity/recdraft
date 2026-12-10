@@ -1,0 +1,127 @@
+import "server-only";
+import { notFound } from "next/navigation";
+import { validateSeasonSetup, type SeasonSetup } from "./draft";
+import type { requireLeagueAdmin } from "./auth";
+import type { PackageDealRow, PickRow, Player, Position, Season, SeasonPlayerRow, Team } from "./types";
+
+type Db = Awaited<ReturnType<typeof requireLeagueAdmin>>["supabase"];
+
+/** "2026-09-01" → "Sep 2026" */
+export function monthLabel(date: string | null): string {
+  if (!date) return "";
+  const [y, m] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** "Sep 2026 – Nov 2026", "Sep 2026", or "" */
+export function seasonDates(s: Pick<Season, "starts_on" | "ends_on">): string {
+  const start = monthLabel(s.starts_on);
+  const end = monthLabel(s.ends_on);
+  return start && end && start !== end ? `${start} – ${end}` : start || end;
+}
+
+/** Seasons sort by start month (undated last), then name. */
+export function compareSeasons(a: Season, b: Season): number {
+  if (a.starts_on !== b.starts_on) {
+    if (!a.starts_on) return 1;
+    if (!b.starts_on) return -1;
+    return a.starts_on < b.starts_on ? -1 : 1;
+  }
+  return a.name.localeCompare(b.name);
+}
+
+export async function loadSeason(supabase: Db, leagueId: string, slug: string): Promise<Season> {
+  const { data } = await supabase.from("seasons").select("*").eq("league_id", leagueId).eq("slug", slug).maybeSingle<Season>();
+  if (!data) notFound();
+  return data;
+}
+
+export interface SeasonData {
+  season: Season;
+  teams: Team[];
+  deals: PackageDealRow[];
+  roster: SeasonPlayerRow[];
+  limits: Record<string, number>;
+  positions: Position[];
+  players: Map<string, Player>;
+  picks: PickRow[];
+  setup: SeasonSetup;
+}
+
+/** Everything about a season, plus the draft engine's view of it. */
+export async function loadSeasonData(supabase: Db, season: Season): Promise<SeasonData> {
+  const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes] = await Promise.all([
+    supabase.from("teams").select("*").eq("season_id", season.id).returns<Team[]>(),
+    supabase.from("season_players").select("*").eq("season_id", season.id).returns<SeasonPlayerRow[]>(),
+    supabase
+      .from("season_position_limits")
+      .select("position_id, roster_count")
+      .eq("season_id", season.id)
+      .returns<{ position_id: string; roster_count: number }[]>(),
+    supabase.from("positions").select("*").eq("league_id", season.league_id).order("sort_order").returns<Position[]>(),
+    supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
+    supabase.from("picks").select("*").eq("season_id", season.id).order("overall").returns<PickRow[]>(),
+  ]);
+  const teams = (teamsRes.data ?? []).sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99) || a.name.localeCompare(b.name));
+  const { data: dealsData } = teams.length
+    ? await supabase
+        .from("package_deals")
+        .select("*")
+        .in("team_id", teams.map((t) => t.id))
+        .returns<PackageDealRow[]>()
+    : { data: [] as PackageDealRow[] };
+  const deals = dealsData ?? [];
+  const roster = rosterRes.data ?? [];
+  const positions = positionsRes.data ?? [];
+  const positionIds = new Set(positions.map((p) => p.id));
+  // Only positions that still exist count toward the limits
+  const limits = Object.fromEntries(
+    (limitsRes.data ?? []).filter((l) => positionIds.has(l.position_id)).map((l) => [l.position_id, l.roster_count]),
+  );
+
+  const setup: SeasonSetup = {
+    settings: {
+      rounds: season.rounds,
+      format: season.format,
+      reverseFinalRound: season.reverse_final_round,
+      captainOnTeam: season.captain_on_team,
+      countMode: season.count_mode,
+      positionsEnabled: season.positions_enabled,
+    },
+    teams: teams.map((t) => ({
+      id: t.id,
+      captainPlayerId: t.captain_player_id,
+      captainRound: t.captain_round,
+      draftSlot: t.draft_slot,
+      packageDeals: deals.filter((d) => d.team_id === t.id).map((d) => ({ playerId: d.player_id, round: d.round })),
+    })),
+    playerIds: roster.map((r) => r.player_id),
+    playerPositions: Object.fromEntries(roster.map((r) => [r.player_id, r.position_id])),
+    positionLimits: season.positions_enabled ? limits : {},
+  };
+
+  return {
+    season,
+    teams,
+    deals,
+    roster,
+    limits,
+    positions,
+    players: new Map((playersRes.data ?? []).map((p) => [p.id, p])),
+    picks: picksRes.data ?? [],
+    setup,
+  };
+}
+
+export function playerName(p: Pick<Player, "first_name" | "last_name"> | undefined): string {
+  return p ? `${p.first_name} ${p.last_name}`.trim() : "Unknown player";
+}
+
+/** What still blocks this season's draft (empty = ready), in readable words. */
+export function seasonProblems(data: SeasonData): string[] {
+  const names = {
+    ...Object.fromEntries([...data.players.values()].map((p) => [p.id, playerName(p)])),
+    ...Object.fromEntries(data.positions.map((p) => [p.id, p.name])),
+  };
+  return validateSeasonSetup(data.setup, { names });
+}

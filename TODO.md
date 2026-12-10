@@ -14,11 +14,11 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 ## Up next: Seasons
 
-- [ ] Seasons on the league dashboard: Active vs Past (archive), sorted by start month then name
-- [ ] Season dashboard + Draft settings (overrides of League settings), start/end month, optional season link
-- [ ] Season roster: check players in, positions for the season, count rules (exact / at least)
-- [ ] Captains, locked rounds, package deals
-- [ ] Start Draft (confirm) → order (shuffle or set manually) → locked picks filled in; Cancel draft resets
+- [x] Seasons on the league dashboard: Active vs Past (archive), sorted by start month then name
+- [x] Season dashboard + Draft settings (overrides of League settings), start/end month, optional season link
+- [x] Season roster: check players in, positions for the season, count rules (exact / at least)
+- [x] Captains, locked rounds, package deals
+- [x] Start Draft (confirm) → order (shuffle or set manually) → locked picks filled in; Cancel draft resets
 - [ ] Past season import (Pick, Team, Player, Position, Captain CSV) with "new person?" matching
 - [ ] Season draft export in the same format
 

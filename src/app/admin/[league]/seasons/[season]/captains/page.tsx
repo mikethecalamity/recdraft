@@ -1,0 +1,55 @@
+import { Suspense } from "react";
+import { Page } from "@/components/ui";
+import { requireLeagueAdmin } from "@/lib/auth";
+import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
+import { CaptainsEditor, type TeamDraft } from "./captains-editor";
+
+export default function CaptainsPage({ params }: PageProps<"/admin/[league]/seasons/[season]/captains">) {
+  return (
+    <Suspense fallback={<Page title="Captains">Loading…</Page>}>
+      <Captains params={params} />
+    </Suspense>
+  );
+}
+
+async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons/[season]/captains">["params"] }) {
+  const { league: leagueSlug, season: seasonSlug } = await params;
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const data = await loadSeasonData(supabase, season);
+
+  const teams: TeamDraft[] = data.teams.map((t) => ({
+    key: t.id,
+    id: t.id,
+    name: t.name,
+    captainPlayerId: t.captain_player_id,
+    captainRound: t.captain_round,
+    deals: data.deals
+      .filter((d) => d.team_id === t.id)
+      .map((d) => ({ key: `${t.id}:${d.player_id}`, playerId: d.player_id, round: d.round, saved: d.player_id })),
+  }));
+  const players = [...data.players.values()]
+    .map((p) => ({ id: p.id, name: playerName(p) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <Page title="Captains" back={{ href: `/admin/${league.slug}/seasons/${season.slug}`, label: season.name }}>
+      <p className="-mt-2 text-sm text-neutral-500">
+        One team per captain.{" "}
+        {season.captain_on_team
+          ? "Each captain plays on their team in the round you choose; the board fills them in automatically."
+          : "Captains coach and don't take a roster spot (change this in Draft settings)."}{" "}
+        Changes save as you go.
+      </p>
+      <CaptainsEditor
+        leagueSlug={league.slug}
+        seasonSlug={season.slug}
+        rounds={season.rounds}
+        captainOnTeam={season.captain_on_team}
+        setupOpen={season.status === "setup"}
+        initial={teams}
+        players={players}
+      />
+    </Page>
+  );
+}

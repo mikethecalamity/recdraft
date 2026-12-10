@@ -1,0 +1,77 @@
+import { Suspense } from "react";
+import { Page } from "@/components/ui";
+import { requireLeagueAdmin } from "@/lib/auth";
+import { requiredPlayerCount } from "@/lib/draft";
+import { compareSeasons, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
+import type { Season, SeasonPlayerRow } from "@/lib/types";
+import { RosterEditor, type RosterPlayer } from "./roster-editor";
+
+export default function RosterPage({ params }: PageProps<"/admin/[league]/seasons/[season]/roster">) {
+  return (
+    <Suspense fallback={<Page title="Roster">Loading…</Page>}>
+      <Roster params={params} />
+    </Suspense>
+  );
+}
+
+async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[season]/roster">["params"] }) {
+  const { league: leagueSlug, season: seasonSlug } = await params;
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const data = await loadSeasonData(supabase, season);
+
+  // Each player's most recent position in other seasons, as the default when checked in
+  const [{ data: otherSeasons }, { data: history }] = await Promise.all([
+    supabase.from("seasons").select("*").eq("league_id", league.id).neq("id", season.id).returns<Season[]>(),
+    supabase
+      .from("season_players")
+      .select("season_id, player_id, position_id")
+      .neq("season_id", season.id)
+      .not("position_id", "is", null)
+      .returns<SeasonPlayerRow[]>(),
+  ]);
+  const order = new Map([...(otherSeasons ?? [])].sort(compareSeasons).map((s, i) => [s.id, i]));
+  const lastPosition = new Map<string, { rank: number; position: string }>();
+  for (const h of history ?? []) {
+    const rank = order.get(h.season_id);
+    if (rank === undefined || !h.position_id) continue;
+    const prev = lastPosition.get(h.player_id);
+    if (!prev || rank > prev.rank) lastPosition.set(h.player_id, { rank, position: h.position_id });
+  }
+
+  const inSeason = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
+  const captains = new Set(data.teams.map((t) => t.captain_player_id));
+  const partners = new Set(data.deals.map((d) => d.player_id));
+
+  const players: RosterPlayer[] = [...data.players.values()]
+    .map((p) => ({
+      id: p.id,
+      name: playerName(p),
+      included: inSeason.has(p.id),
+      positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
+      // Captains on their own team and package-deal partners must stay checked in
+      lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : partners.has(p.id) ? "Package deal" : undefined,
+    }))
+    .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name));
+
+  return (
+    <Page title="Roster" back={{ href: `/admin/${league.slug}/seasons/${season.slug}`, label: season.name }}>
+      <p className="-mt-2 text-sm text-neutral-500">
+        Check in everyone playing this season{season.positions_enabled ? " and set their position for it" : ""}. Changes save as you go.
+      </p>
+      <RosterEditor
+        leagueSlug={league.slug}
+        seasonSlug={season.slug}
+        initial={players}
+        positions={data.positions}
+        positionsEnabled={season.positions_enabled}
+        limits={data.limits}
+        teamCount={data.teams.length}
+        required={requiredPlayerCount(data.setup)}
+        exact={season.count_mode === "exact"}
+        coachIds={season.captain_on_team ? [] : [...captains]}
+        locked={season.status !== "setup"}
+      />
+    </Page>
+  );
+}

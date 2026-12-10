@@ -65,3 +65,53 @@ export interface PlayerContact {
 }
 
 export type PlayerWithContact = Player & { player_contacts: PlayerContact | null };
+
+export type SeasonStatus = "setup" | "drafting" | "complete" | "locked";
+
+export interface Season extends DraftSettingsRow {
+  id: string;
+  league_id: string;
+  slug: string;
+  name: string;
+  is_historical: boolean;
+  status: SeasonStatus;
+  starts_on: string | null;
+  ends_on: string | null;
+  link_url: string | null;
+  archived_at: string | null;
+  draft_started_at: string | null;
+  locked_at: string | null;
+  created_at: string;
+}
+
+export interface Team {
+  id: string;
+  season_id: string;
+  name: string;
+  captain_player_id: string;
+  captain_round: number | null;
+  draft_slot: number | null;
+}
+
+export interface PackageDealRow {
+  team_id: string;
+  player_id: string;
+  round: number;
+}
+
+export interface SeasonPlayerRow {
+  season_id: string;
+  player_id: string;
+  position_id: string | null;
+}
+
+export interface PickRow {
+  id: string;
+  season_id: string;
+  team_id: string;
+  current_team_id: string;
+  round: number;
+  overall: number;
+  player_id: string;
+  is_locked: boolean;
+}

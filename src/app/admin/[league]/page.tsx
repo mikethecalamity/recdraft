@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
-import type { Position } from "@/lib/types";
+import { compareSeasons } from "@/lib/seasons";
+import type { Position, Season } from "@/lib/types";
+import { SeasonsList } from "./seasons/seasons-list";
 import { displayUrl } from "@/lib/url";
 
 export default function LeagueDashboardPage({ params }: PageProps<"/admin/[league]">) {
@@ -20,14 +22,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
   const [{ data: positions }, { count: playerCount }, { data: seasons, count: seasonCount }, { count: adminCount }] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
     supabase.from("players").select("id", { count: "exact", head: true }).eq("league_id", league.id),
-    supabase
-      .from("seasons")
-      .select("name, status", { count: "exact" })
-      .eq("league_id", league.id)
-      .eq("is_historical", false)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .returns<{ name: string; status: string }[]>(),
+    supabase.from("seasons").select("*", { count: "exact" }).eq("league_id", league.id).returns<Season[]>(),
     supabase.from("league_admins").select("user_id", { count: "exact", head: true }).eq("league_id", league.id),
   ]);
 
@@ -42,7 +37,8 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
     .filter(Boolean)
     .join(" · ");
 
-  const latest = seasons?.[0];
+  const allSeasons = [...(seasons ?? [])].sort(compareSeasons);
+  const activeCount = allSeasons.filter((s) => !s.archived_at && !s.is_historical).length;
 
   return (
     <Page title={league.name} back={{ href: "/admin", label: "Your leagues" }}>
@@ -61,10 +57,11 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
         <Tile href={`/admin/${league.slug}/players`} title="Players" icon="👥">
           {playerCount ? `${playerCount} players` : "Add your players and their info"}
         </Tile>
-        <Tile title="Seasons" icon="🏐" soon>
-          {latest ? `${seasonCount} season${seasonCount === 1 ? "" : "s"} · latest: ${latest.name}` : "Set up a season and run its draft"}
+        <Tile href={`/admin/${league.slug}/seasons/new`} title="Seasons" icon="🏐">
+          {seasonCount ? `${activeCount} active · ${seasonCount} total · + New season` : "+ Create your first season"}
         </Tile>
       </div>
+      <SeasonsList league={league} seasons={allSeasons} supabase={supabase} />
     </Page>
   );
 }
