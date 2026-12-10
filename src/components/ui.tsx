@@ -1,0 +1,73 @@
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+const inputClass =
+  "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900";
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
+    </label>
+  );
+}
+
+export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={`${inputClass} ${props.className ?? ""}`} />;
+}
+
+export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select {...props} className={`${inputClass} ${props.className ?? ""}`}>
+      {children}
+    </select>
+  );
+}
+
+export function Checkbox({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+  return (
+    <label className="flex items-start gap-3">
+      <input type="checkbox" {...props} className="mt-1 h-4 w-4 accent-emerald-600" />
+      <span>
+        <span className="text-sm font-medium">{label}</span>
+        {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+export function Radio({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+  return (
+    <label className="flex items-start gap-3">
+      <input type="radio" {...props} className="mt-1 h-4 w-4 accent-emerald-600" />
+      <span>
+        <span className="text-sm font-medium">{label}</span>
+        {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+export function Card({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800">
+      {title && <h2 className="text-lg font-semibold">{title}</h2>}
+      {children}
+    </section>
+  );
+}
+
+export function Page({ title, back, children }: { title: string; back?: { href: string; label: string }; children: ReactNode }) {
+  return (
+    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
+      {back && (
+        <a href={back.href} className="text-sm text-neutral-500 hover:underline">
+          ← {back.label}
+        </a>
+      )}
+      <h1 className="text-2xl font-bold">{title}</h1>
+      {children}
+    </main>
+  );
+}
