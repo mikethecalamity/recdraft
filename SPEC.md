@@ -108,6 +108,7 @@ previous season (or the league defaults if it's the first one).
 - Works on phones and on a TV/browser for watching live
 - Real-time: picks show up as they happen
 - Cells colored by the player's position (that season's position)
+- Corner markers: ★ on captains' cells, 🔗 on package-deal players' cells
 - Tap a player → player detail: photo, custom fields, draft history grid
 
 ## Players

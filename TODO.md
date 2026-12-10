@@ -24,7 +24,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 ## Later
 
-- [ ] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards
+- [ ] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★ captain and 🔗 package-deal corner markers
 - [ ] Captain magic links, captain draft screen (filters, priority list sort), team summary + Text Team
 - [ ] Admin live-draft controls: undo, change pick, pick for a captain, lock
 - [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
