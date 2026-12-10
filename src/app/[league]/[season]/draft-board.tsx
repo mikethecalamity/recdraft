@@ -35,33 +35,54 @@ export function DraftBoard({ data }: { data: BoardData }) {
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
 
   return (
-    <main className="mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
+    <main className="relative mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
+      {league.logoUrl && (
+        // Washed-out league logo behind every tab
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-0 -z-10 bg-contain bg-center bg-no-repeat opacity-[0.07] grayscale-[30%] dark:opacity-[0.09]"
+          style={{ backgroundImage: `url(${league.logoUrl})`, backgroundSize: "min(70vw, 70vh)" }}
+        />
+      )}
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm text-neutral-500">
-            {league.homepageUrl ? (
-              <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                {league.name} ↗
-              </a>
-            ) : (
-              league.name
-            )}
-          </p>
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {season.name}
-            {season.status === "drafting" && <span className="animate-pulse rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">LIVE</span>}
-          </h1>
-          <p className="text-sm text-neutral-500">
-            {season.dates}
-            {season.linkUrl && (
-              <>
-                {season.dates && " · "}
-                <a href={season.linkUrl} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline dark:text-emerald-400">
-                  {displayUrl(season.linkUrl)} ↗
+        <div className="flex min-w-0 items-center gap-3">
+          {league.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element -- storage URL
+            <img src={league.logoUrl} alt="" className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16" />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm text-neutral-500">
+              {league.homepageUrl ? (
+                <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
+                  {league.name} ↗
                 </a>
-              </>
-            )}
-          </p>
+              ) : (
+                league.name
+              )}
+            </p>
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
+              {season.name}
+              {season.status === "drafting" && (
+                <span className="animate-pulse rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">LIVE</span>
+              )}
+            </h1>
+            <p className="text-sm text-neutral-500">
+              {season.dates}
+              {season.linkUrl && (
+                <>
+                  {season.dates && " · "}
+                  <a
+                    href={season.linkUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    {displayUrl(season.linkUrl)} ↗
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
         </div>
         {preview && (
           <div className="text-sm text-neutral-500 sm:text-right">
@@ -333,7 +354,8 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
 
 /** Team name; admins and the team's own captain can click it to rename (blank = default name). */
 function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
-  const canEdit = data.season.status !== "locked" && !data.season.archived && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
+  const canEdit =
+    data.season.status !== "locked" && !data.season.archived && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(team.customName);
   const [error, setError] = useState<string | null>(null);
@@ -404,7 +426,9 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
 
 function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
   const { board, teams, players } = data;
-  const ordered = board ? board.teamOrder.map((id) => teams.find((t) => t.id === id)!) : [...teams].sort((a, b) => a.name.localeCompare(b.name));
+  const ordered = board
+    ? board.teamOrder.map((id) => teams.find((t) => t.id === id)!)
+    : [...teams].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {ordered.map((team) => {
@@ -428,7 +452,11 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                     return (
                       <li key={c.overall} className={`flex items-center gap-2 ${gone ? "opacity-40 line-through" : ""}`}>
                         <span className="w-7 shrink-0 text-xs text-neutral-500">R{c.round}</span>
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(c.playerId) ?? "transparent" }} aria-hidden />
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: colorOf(c.playerId) ?? "transparent" }}
+                          aria-hidden
+                        />
                         {p ? (
                           <button type="button" onClick={() => onOpen(p.id)} className="truncate hover:underline">
                             {p.name}
@@ -438,7 +466,9 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                             {c.onClock ? "On the clock" : "—"}
                           </span>
                         )}
-                        {c.marker && <span className="text-xs">{c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}</span>}
+                        {c.marker && (
+                          <span className="text-xs">{c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}</span>
+                        )}
                         {!c.marker && p?.partner && (
                           <span className="text-xs" title={`Package deal with ${p.partner}`}>
                             🔗
@@ -450,7 +480,11 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                   {tradedIn.map((pid) => (
                     <li key={pid} className="flex items-center gap-2">
                       <span className="w-7 shrink-0 text-xs text-neutral-500">⇄</span>
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(pid) ?? "transparent" }} aria-hidden />
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: colorOf(pid) ?? "transparent" }}
+                        aria-hidden
+                      />
                       <button type="button" onClick={() => onOpen(pid)} className="truncate hover:underline">
                         {players[pid]?.name}
                       </button>
@@ -482,7 +516,9 @@ function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
     // eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo
     <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
   ) : (
-    <span className={`${size} flex shrink-0 items-center justify-center rounded-full bg-neutral-200 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300`}>
+    <span
+      className={`${size} flex shrink-0 items-center justify-center rounded-full bg-neutral-200 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300`}
+    >
       {initials(first, rest.join(" "))}
     </span>
   );
@@ -517,14 +553,17 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
               </span>
             )}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="self-start rounded-lg p-2 text-xl leading-none text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="self-start rounded-lg p-2 text-xl leading-none text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
             ×
           </button>
         </div>
 
-        {pick.canPick && data.available.includes(player.id) && (
-          <DraftButton player={player} data={data} pick={pick} onDone={onClose} />
-        )}
+        {pick.canPick && data.available.includes(player.id) && <DraftButton player={player} data={data} pick={pick} onDone={onClose} />}
 
         {player.info.length > 0 && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
@@ -602,7 +641,9 @@ function Players({ data, colorOf, onOpen, pick }: { data: BoardData; colorOf: Co
         {title} <span className="font-normal text-neutral-500">({list.length})</span>
       </h2>
       {list.length === 0 ? (
-        <p className="text-sm text-neutral-500">{q || position ? "No one matches." : showTeam ? "No one yet." : "Everyone's been drafted."}</p>
+        <p className="text-sm text-neutral-500">
+          {q || position ? "No one matches." : showTeam ? "No one yet." : "Everyone's been drafted."}
+        </p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {byPosition(list).map((g) => (
@@ -628,7 +669,11 @@ function Players({ data, colorOf, onOpen, pick }: { data: BoardData; colorOf: Co
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
                           <span className="truncate">{p.name}</span>
-                          {markers.get(p.id) === "captain" && <span className="text-amber-500" title="Captain">★</span>}
+                          {markers.get(p.id) === "captain" && (
+                            <span className="text-amber-500" title="Captain">
+                              ★
+                            </span>
+                          )}
                           {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
                             <span title={p.partner ? `Package deal with ${p.partner}` : "Package deal"}>🔗</span>
                           )}
@@ -670,7 +715,9 @@ function Players({ data, colorOf, onOpen, pick }: { data: BoardData; colorOf: Co
                 type="button"
                 onClick={() => setPosition(p.id)}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
-                  position === p.id ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50" : "border-neutral-300 dark:border-neutral-700"
+                  position === p.id
+                    ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50"
+                    : "border-neutral-300 dark:border-neutral-700"
                 }`}
               >
                 {p.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />}
@@ -710,7 +757,11 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
         <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
           {groups.map((g) => (
             // Each position gets room in proportion to how many players it has left
-            <div key={g.key} className="min-w-40 space-y-1.5 sm:[flex:var(--grow)_1_0]" style={{ "--grow": Math.max(g.list.length, 4) } as React.CSSProperties}>
+            <div
+              key={g.key}
+              className="min-w-40 space-y-1.5 sm:[flex:var(--grow)_1_0]"
+              style={{ "--grow": Math.max(g.list.length, 4) } as React.CSSProperties}
+            >
               {g.name && (
                 <h3 className="flex items-center gap-2 text-sm font-semibold">
                   {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
@@ -769,7 +820,9 @@ function ViewerBanner({ data, canPick }: { data: BoardData; canPick: boolean }) 
   const clock = board?.onClock;
   const mine = clock && viewer.captainOf.includes(clock.teamId);
   const order = board ? board.grid.flat().sort((a, b) => a.overall - b.overall) : [];
-  const next = clock ? order.find((c) => c.overall > clock.overall && !c.marker && !c.playerId && viewer.captainOf.includes(c.teamId)) : undefined;
+  const next = clock
+    ? order.find((c) => c.overall > clock.overall && !c.marker && !c.playerId && viewer.captainOf.includes(c.teamId))
+    : undefined;
   const picksAway = next && clock ? order.filter((c) => c.overall >= clock.overall && c.overall < next.overall && !c.marker).length : 0;
   const clockTeam = clock ? teams.find((t) => t.id === clock.teamId)?.name : "";
 
@@ -814,7 +867,9 @@ function ViewerBanner({ data, canPick }: { data: BoardData; canPick: boolean }) 
             onClick={undo}
             disabled={pending}
             className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
-              mine ? "bg-white/20 hover:bg-white/30" : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+              mine
+                ? "bg-white/20 hover:bg-white/30"
+                : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
             }`}
           >
             {pending ? "Undoing…" : "Undo last pick"}

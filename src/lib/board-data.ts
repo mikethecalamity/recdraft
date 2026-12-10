@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
+import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
 import { createClient } from "./supabase/server";
@@ -31,7 +32,7 @@ export interface BoardPlayer {
 }
 
 export interface BoardData {
-  league: { name: string; slug: string; homepageUrl: string | null };
+  league: { name: string; slug: string; homepageUrl: string | null; logoUrl: string | null };
   season: { id: string; name: string; slug: string; status: Season["status"]; archived: boolean; linkUrl: string | null; dates: string };
   /** customName is "" when the team uses the default ("Team <captain>") */
   teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
@@ -158,7 +159,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
 
   return {
-    league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url },
+    league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(league.logo_path) },
     season: {
       id: season.id,
       name: season.name,

@@ -23,6 +23,8 @@ export interface League extends DraftSettingsRow {
   slug: string;
   name: string;
   homepage_url: string | null;
+  /** League logo in the photos bucket */
+  logo_path: string | null;
   created_at: string;
 }
 

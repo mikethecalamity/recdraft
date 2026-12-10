@@ -2,6 +2,8 @@
 
 import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { PHOTO_BUCKET } from "@/lib/photos";
+import { createAdminClient } from "@/lib/supabase/server";
 import { cleanUrl } from "@/lib/url";
 import type { CountMode, CustomField, DraftFormat, FieldType, FormState, OrderMode, Position } from "@/lib/types";
 
@@ -121,4 +123,26 @@ async function nextSortOrder(supabase: Db, table: "positions" | "custom_fields",
 
 function oneOf<T extends string>(value: unknown, allowed: T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+/** One-time URL the browser uploads the (resized) league logo to. */
+export async function createLogoUpload(slug: string): Promise<{ path: string; token: string } | { error: string }> {
+  const { league } = await requireLeagueAdmin(slug);
+  const path = `${league.id}/logo-${crypto.randomUUID().slice(0, 8)}.png`;
+  const { data, error } = await createAdminClient().storage.from(PHOTO_BUCKET).createSignedUploadUrl(path);
+  if (error || !data) return { error: "Couldn't start the upload." };
+  return { path, token: data.token };
+}
+
+/** Sets (or with null, removes) the league logo, deleting the old file. */
+export async function setLeagueLogo(slug: string, path: string | null): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  if (path && !path.startsWith(`${league.id}/logo-`)) return { error: "Invalid logo." };
+  const { error } = await supabase.from("leagues").update({ logo_path: path }).eq("id", league.id);
+  if (error) return { error: "Couldn't save the logo." };
+  if (league.logo_path && league.logo_path !== path) {
+    await createAdminClient().storage.from(PHOTO_BUCKET).remove([league.logo_path]);
+  }
+  refresh();
+  return {};
 }

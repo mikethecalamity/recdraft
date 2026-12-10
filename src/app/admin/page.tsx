@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { claimInvites } from "@/lib/invites";
+import { photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
 import { signOut } from "./actions";
@@ -37,10 +38,16 @@ async function Leagues() {
             <li key={league.id}>
               <Link
                 href={`/admin/${league.slug}`}
-                className="block rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
+                className="flex items-center gap-3 rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
               >
-                <span className="font-semibold">{league.name}</span>
-                <span className="block text-sm text-neutral-500">{seasonSummary(league.seasons)}</span>
+                {league.logo_path && (
+                  // eslint-disable-next-line @next/next/no-img-element -- storage URL
+                  <img src={photoUrl(league.logo_path)!} alt="" className="h-11 w-11 shrink-0 object-contain" />
+                )}
+                <span className="min-w-0">
+                  <span className="block font-semibold">{league.name}</span>
+                  <span className="block text-sm text-neutral-500">{seasonSummary(league.seasons)}</span>
+                </span>
               </Link>
             </li>
           ))}

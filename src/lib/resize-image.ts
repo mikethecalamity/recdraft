@@ -20,6 +20,22 @@ export async function resizeImage(file: File, size = 512): Promise<Blob> {
   );
 }
 
+/** Shrinks a logo to fit within `max` px, keeping its shape and transparency (PNG). */
+export async function resizeLogo(file: File, max = 800): Promise<Blob> {
+  const bitmap = await decode(file);
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Couldn't process that image");
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't process that image"))), "image/png"),
+  );
+}
+
 const HEIC = /\.(heic|heif)$/i;
 
 /**

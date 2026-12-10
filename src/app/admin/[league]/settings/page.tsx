@@ -5,6 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
 import { saveLeagueSettings } from "../actions";
 import { FieldsEditor } from "../fields-editor";
+import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
 
 export default function LeagueSettingsPage({ params }: PageProps<"/admin/[league]/settings">) {
@@ -28,6 +29,9 @@ async function LeagueAdmin({ params }: { params: PageProps<"/admin/[league]/sett
       <p className="text-sm text-neutral-500">
         These are the league&apos;s defaults. Each new season starts with them and can change them for that season.
       </p>
+      <Card title="Logo">
+        <LogoEditor slug={league.slug} logoPath={league.logo_path} />
+      </Card>
       <LeagueSettings league={league} />
       {league.positions_enabled && (
         <Card title="Positions">
