@@ -63,9 +63,15 @@ export async function setSeasonArchived(leagueSlug: string, seasonSlug: string, 
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (archived && season.status === "drafting") return { error: "Finish or cancel the draft before archiving." };
+  // Archiving a finished draft locks it (writes draft history)
+  if (archived && season.status === "complete") {
+    const { error } = await createAdminClient().rpc("lock_season", { p_season: season.id });
+    if (error) return { error: error.code === "P0001" ? error.message : "Couldn't lock the draft." };
+  }
   const { error } = await createAdminClient()
     .from("seasons")
-    .update({ archived_at: archived ? new Date().toISOString() : null })
+    // Unarchiving by hand keeps it out of auto-archive (end month passed)
+    .update({ archived_at: archived ? new Date().toISOString() : null, keep_active: !archived })
     .eq("id", season.id);
   if (error) return { error: "Couldn't update the season." };
   refresh();
@@ -75,6 +81,7 @@ export async function setSeasonArchived(leagueSlug: string, seasonSlug: string, 
 export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string, _: FormState, formData: FormData): Promise<FormState> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "The season needs a name." };
@@ -171,6 +178,7 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
 export async function cancelDraft(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const { error } = await createAdminClient().rpc("cancel_draft", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't cancel the draft." };
   refresh();
@@ -187,6 +195,7 @@ export async function setRosterPlayer(
 ): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
 
   const db = createAdminClient();
@@ -220,12 +229,20 @@ export async function setRosterPlayer(
   return error ? { error: "Couldn't update the roster." } : {};
 }
 
-type Ctx = { seasonId: string; leagueId: string; rounds: number; teamCount: number; status: string; captainOnTeam: boolean };
+type Ctx = {
+  seasonId: string;
+  leagueId: string;
+  rounds: number;
+  teamCount: number;
+  status: string;
+  captainOnTeam: boolean;
+  archived: boolean;
+};
 
 async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const s = await loadSeason(supabase, league.id, seasonSlug);
-  return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, teamCount: s.team_count, status: s.status, captainOnTeam: s.captain_on_team };
+  return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, teamCount: s.team_count, status: s.status, captainOnTeam: s.captain_on_team, archived: !!s.archived_at };
 }
 
 async function onRoster(seasonId: string, playerId: string): Promise<boolean> {
@@ -259,6 +276,7 @@ export async function saveTeam(
   input: { teamId?: string; captainPlayerId: string; captainRound: number | null; name?: string },
 ): Promise<{ teamId?: string; name?: string; error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status === "locked") return { error: "This season is locked." };
   const db = createAdminClient();
 
@@ -296,6 +314,7 @@ export async function saveTeam(
 
 export async function deleteTeam(leagueSlug: string, seasonSlug: string, teamId: string): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to remove captains." };
   const { error } = await createAdminClient().from("teams").delete().eq("id", teamId).eq("season_id", ctx.seasonId);
   return error ? { error: "Couldn't remove the captain." } : {};
@@ -308,6 +327,7 @@ export async function savePackageDeal(
   input: { teamId: string; playerId: string; round: number; previousPlayerId?: string },
 ): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
   if (!(await playerInLeague(ctx.leagueId, input.playerId))) return { error: "Pick a player." };
   if (!roundOk(input.round, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
@@ -338,6 +358,7 @@ export async function savePackageDeal(
 
 export async function removePackageDeal(leagueSlug: string, seasonSlug: string, teamId: string, playerId: string): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
   const db = createAdminClient();
   const { data: team } = await db.from("teams").select("id").eq("id", teamId).eq("season_id", ctx.seasonId).maybeSingle();
@@ -358,6 +379,7 @@ export async function fillRoster(
 ): Promise<{ error?: string; count?: number; skipped?: number }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
 
   const db = createAdminClient();
@@ -401,4 +423,25 @@ export async function fillRoster(
   if (error) return { error: "Couldn't fill the roster." };
   refresh();
   return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size, skipped };
+}
+
+/** Locks a finished draft: picks become final and go into each player's draft history. */
+export async function lockSeason(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const { error } = await createAdminClient().rpc("lock_season", { p_season: season.id });
+  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't lock the draft." };
+  refresh();
+  return {};
+}
+
+/** Unlocks a draft (to fix picks); its draft history is removed until it's locked again. */
+export async function unlockSeason(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Unarchive the season before unlocking it." };
+  const { error } = await createAdminClient().rpc("unlock_season", { p_season: season.id });
+  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't unlock the draft." };
+  refresh();
+  return {};
 }

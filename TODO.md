@@ -30,7 +30,9 @@ Running list. Checked items stay for a bit so we can see recent progress.
 ## Up next: run the draft
 
 - [x] Picking on the board: captain on the clock (or an admin) drafts from player cards; legal picks only; admin undo; draft completes after the last pick
-- [ ] Admin: change a past pick, lock the draft (writes draft history)
+- [x] Lock the draft (writes draft history and package-deal links); Unlock to fix things
+- [x] Archiving locks a finished draft; archived seasons are read-only; seasons auto-archive after their end month (unless unarchived by hand)
+- [ ] Admin: change a past pick
 
 ## Later
 
@@ -38,7 +40,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [ ] Captain priority list, sort by my list / A–Z, filters on custom fields
 - [ ] Captain team summary + Text Team, rename team, Join draft magic-link page
 - [ ] Admins who captain: same login for both (matching email), "Also a player" on the Admins page
-- [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
+- [ ] Trades after the draft (N-for-N, admin approval), before lock
 - [x] League homepage link and season link on public boards
 
 ## Done

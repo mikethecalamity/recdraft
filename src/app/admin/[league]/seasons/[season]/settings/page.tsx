@@ -27,7 +27,11 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
 
   return (
     <Page title="Draft settings" back={{ href: `/admin/${league.slug}/seasons/${season.slug}`, label: season.name }}>
+      {season.archived_at && (
+        <p className="-mt-2 text-sm text-amber-700 dark:text-amber-400">This season is archived, so it&apos;s read-only. Unarchive it to make changes.</p>
+      )}
       <ActionForm action={saveSeasonSettings.bind(null, league.slug, season.slug)} className="space-y-6">
+        <fieldset disabled={!!season.archived_at} className="contents">
         <Card title="Season">
           <NameSlug baseUrl={`${await siteOrigin()}/${league.slug}`} defaultName={season.name} defaultSlug={season.slug} />
           <div className="flex flex-wrap gap-6">
@@ -127,6 +131,7 @@ async function SeasonSettings({ params }: { params: PageProps<"/admin/[league]/s
         <div className="flex justify-end">
           <SubmitButton>Save</SubmitButton>
         </div>
+        </fieldset>
       </ActionForm>
     </Page>
   );

@@ -96,7 +96,7 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." };
   const { db, league, season, data } = ctx;
-  if (season.status === "locked") return { error: "This season is locked." };
+  if (season.status === "locked" || season.archived_at) return { error: "This season is read-only." };
   if (!data.teams.some((t) => t.id === teamId)) return { error: "Team not found." };
 
   const viewer = await getViewer(league.id, data.teams);

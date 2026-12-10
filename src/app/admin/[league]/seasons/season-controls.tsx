@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { cancelDraft, setSeasonArchived, startDraft } from "./actions";
+import { cancelDraft, lockSeason, setSeasonArchived, startDraft, unlockSeason } from "./actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -90,25 +90,74 @@ export function CancelDraftButton({ leagueSlug, seasonSlug }: { leagueSlug: stri
   );
 }
 
-export function ArchiveButton({ leagueSlug, seasonSlug, archived }: { leagueSlug: string; seasonSlug: string; archived: boolean }) {
+export function ArchiveButton({
+  leagueSlug,
+  seasonSlug,
+  archived,
+  status,
+}: {
+  leagueSlug: string;
+  seasonSlug: string;
+  archived: boolean;
+  status: "setup" | "drafting" | "complete" | "locked";
+}) {
   const { pending, error, run } = useRun();
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <button
         type="button"
         disabled={pending}
-        className={quiet}
+        title={archived ? "Unarchive" : "Archive"}
+        aria-label={archived ? "Unarchive" : "Archive"}
+        className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
         onClick={() =>
           confirm(
             archived
               ? "Unarchive this season? It moves back to Active seasons."
-              : "Archive this season? It moves to Past seasons. Its draft board stays public, and you can unarchive it any time.",
+              : `Archive this season? It moves to Past seasons and becomes read-only.${
+                  status === "complete" ? " The draft gets locked and added to each player's draft history." : ""
+                } Its draft board stays public, and you can unarchive it any time.`,
           ) && run(() => setSeasonArchived(leagueSlug, seasonSlug, !archived))
         }
       >
-        {archived ? "Unarchive" : "Archive"}
+        <ArchiveIcon open={archived} />
       </button>
       {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
     </span>
+  );
+}
+
+/** Lock a finished draft (picks final, written to draft history), or unlock it to fix something. */
+export function LockButton({ leagueSlug, seasonSlug, locked }: { leagueSlug: string; seasonSlug: string; locked: boolean }) {
+  const { pending, error, run } = useRun();
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        className={locked ? quiet : primary}
+        onClick={() =>
+          confirm(
+            locked
+              ? "Unlock this draft? Its picks come out of players' draft history until you lock it again."
+              : "Lock this draft? Picks become final and are added to each player's draft history. Team names can't change after this.",
+          ) && run(() => (locked ? unlockSeason(leagueSlug, seasonSlug) : lockSeason(leagueSlug, seasonSlug)))
+        }
+      >
+        {pending ? (locked ? "Unlocking…" : "Locking…") : locked ? "Unlock" : "Lock draft"}
+      </button>
+      {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+    </span>
+  );
+}
+
+/** Archive box; with an up arrow for unarchive. */
+function ArchiveIcon({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+      {open ? <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" /> : <path d="M10 12h4" />}
+    </svg>
   );
 }

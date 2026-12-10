@@ -72,12 +72,15 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
       <p className="-mt-2 text-sm text-neutral-500">
         Check in everyone playing this season{season.positions_enabled ? " and set their position for it" : ""}. Changes save as you go.
       </p>
+      {season.archived_at && (
+        <p className="text-sm text-amber-700 dark:text-amber-400">This season is archived, so it&apos;s read-only. Unarchive it to make changes.</p>
+      )}
       <FillRoster
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         last={last ? { id: last.id, name: last.name } : null}
         others={newestFirst}
-        disabled={season.status !== "setup"}
+        disabled={season.status !== "setup" || !!season.archived_at}
       />
       <RosterEditor
         key={data.roster.map((r) => `${r.player_id}:${r.position_id}`).sort().join()}
@@ -91,7 +94,7 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
         required={requiredPlayerCount(data.setup)}
         exact={season.count_mode === "exact"}
         coachIds={season.captain_on_team ? [] : [...captains]}
-        locked={season.status !== "setup"}
+        locked={season.status !== "setup" || !!season.archived_at}
       />
     </Page>
   );

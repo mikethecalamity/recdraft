@@ -32,7 +32,7 @@ export interface BoardPlayer {
 
 export interface BoardData {
   league: { name: string; slug: string; homepageUrl: string | null };
-  season: { id: string; name: string; slug: string; status: Season["status"]; linkUrl: string | null; dates: string };
+  season: { id: string; name: string; slug: string; status: Season["status"]; archived: boolean; linkUrl: string | null; dates: string };
   /** customName is "" when the team uses the default ("Team <captain>") */
   teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
   /** The grid. Before the draft starts it's a preview: teams by name, captains and package deals filled in */
@@ -164,6 +164,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       name: season.name,
       slug: season.slug,
       status: season.status,
+      archived: !!season.archived_at,
       linkUrl: season.link_url,
       dates: seasonDates(season),
     },

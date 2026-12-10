@@ -5,7 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { currentSlot, buildPickOrder, draftPool, requiredPlayerCount } from "@/lib/draft";
 import { loadSeason, loadSeasonData, playerName, seasonDates, seasonProblems } from "@/lib/seasons";
 import { displayUrl } from "@/lib/url";
-import { ArchiveButton, CancelDraftButton, StartDraftButton } from "../season-controls";
+import { ArchiveButton, CancelDraftButton, LockButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
 
 export default function SeasonPage({ params }: PageProps<"/admin/[league]/seasons/[season]">) {
@@ -101,7 +101,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
 
         {(season.status === "complete" || season.status === "locked") && (
           <p className="text-sm text-neutral-600 dark:text-neutral-300">
-            {season.status === "locked" ? "The draft is locked." : "Every pick is in."} {realPicks} picks made.
+            {season.status === "locked"
+              ? "The draft is locked: picks are final and in each player's draft history."
+              : "Every pick is in. Lock the draft to make it final and add it to each player's draft history."}{" "}
+            {realPicks} picks made.
           </p>
         )}
 
@@ -123,6 +126,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
               />
             ))}
           {season.status === "complete" && <CancelDraftButton leagueSlug={league.slug} seasonSlug={season.slug} />}
+          {season.status === "complete" && <LockButton leagueSlug={league.slug} seasonSlug={season.slug} locked={false} />}
+          {season.status === "locked" && !season.is_historical && !season.archived_at && (
+            <LockButton leagueSlug={league.slug} seasonSlug={season.slug} locked />
+          )}
           {season.status === "setup" && !season.archived_at && (
             <StartDraftButton
               leagueSlug={league.slug}
@@ -133,7 +140,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
             />
           )}
           {season.status !== "drafting" && !season.is_historical && (
-            <ArchiveButton leagueSlug={league.slug} seasonSlug={season.slug} archived={!!season.archived_at} />
+            <ArchiveButton leagueSlug={league.slug} seasonSlug={season.slug} archived={!!season.archived_at} status={season.status} />
           )}
         </div>
       </Card>

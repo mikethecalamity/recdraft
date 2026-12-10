@@ -85,7 +85,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                       Open
                     </Link>
                   )}
-                  {s.status !== "drafting" && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived={false} />}
+                  {s.status !== "drafting" && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived={false} status={s.status} />}
                 </>,
               ),
             )}
@@ -99,7 +99,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Past seasons</h2>
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
-            {past.map((s) => row(s, !s.is_historical && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived />))}
+            {past.map((s) => row(s, !s.is_historical && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />))}
           </ul>
         </section>
       )}

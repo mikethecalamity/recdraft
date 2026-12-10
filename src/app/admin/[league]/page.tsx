@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/server";
 import { compareSeasons } from "@/lib/seasons";
 import type { Position, Season } from "@/lib/types";
 import { SeasonsList } from "./seasons/seasons-list";
@@ -18,6 +19,8 @@ export default function LeagueDashboardPage({ params }: PageProps<"/admin/[leagu
 async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]">["params"] }) {
   const { league: slug } = await params;
   const { league, supabase, role } = await requireLeagueAdmin(slug);
+  // Seasons whose end month is over move to Past (and finished drafts get locked)
+  await createAdminClient().rpc("auto_archive_seasons", { p_league: league.id });
 
   const [{ data: positions }, { count: playerCount }, { data: seasons, count: seasonCount }, { count: adminCount }] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),

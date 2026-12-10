@@ -23,6 +23,7 @@ export function CaptainsEditor({
   teamCount,
   captainOnTeam,
   setupOpen,
+  readOnlyReason,
   initial,
   players,
   rosterIds,
@@ -36,6 +37,8 @@ export function CaptainsEditor({
   captainOnTeam: boolean;
   /** Before the draft starts; afterwards only team names can change */
   setupOpen: boolean;
+  /** Locked or archived: nothing can change */
+  readOnlyReason?: string;
   initial: TeamDraft[];
   players: Option[];
   /** Players checked into this season */
@@ -135,8 +138,12 @@ export function CaptainsEditor({
           first: {captainOnTeam ? "captains and " : ""}package-deal partners are picked from it.
         </p>
       )}
-      {!setupOpen && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started: only team names can change. Cancel the draft to change captains.</p>
+      {readOnlyReason ? (
+        <p className="text-sm text-amber-700 dark:text-amber-400">{readOnlyReason}</p>
+      ) : (
+        !setupOpen && (
+          <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started: only team names can change. Cancel the draft to change captains.</p>
+        )
       )}
       {teams.map((team) => (
         <section key={team.key} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
@@ -200,6 +207,7 @@ export function CaptainsEditor({
               <span className="block text-xs font-medium text-neutral-500">Team name</span>
               <input
                 value={team.name}
+                disabled={!!readOnlyReason}
                 onChange={(e) => patch(team.key, { name: e.target.value })}
                 onBlur={() => persistTeam(teams.find((t) => t.key === team.key)!)}
                 placeholder={`Team ${name(team.captainPlayerId).split(" ")[0]}`}

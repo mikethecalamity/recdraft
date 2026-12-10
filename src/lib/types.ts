@@ -80,6 +80,8 @@ export interface Season extends DraftSettingsRow {
   ends_on: string | null;
   link_url: string | null;
   archived_at: string | null;
+  /** Unarchived by hand: don't auto-archive when the end month passes */
+  keep_active: boolean;
   draft_started_at: string | null;
   locked_at: string | null;
   created_at: string;
