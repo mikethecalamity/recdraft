@@ -34,7 +34,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [x] Lock the draft (writes draft history and package-deal links); Unlock to fix things
 - [x] Only finished drafts archive (locks it); archived seasons are read-only; auto-archive after the end month (unless unarchived by hand)
 - [x] Delete a season (trash can; not while archived)
-- [ ] Admin: change a past pick
+- [x] Admin: Edit board on a finished (unlocked) draft: drag and drop, saved all at once; empty spots reopen the draft
 
 ## Later
 

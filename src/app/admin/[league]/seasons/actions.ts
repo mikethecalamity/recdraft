@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
+import type { Placement } from "@/lib/board-edit";
 import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
 import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -458,4 +459,44 @@ export async function deleteSeason(leagueSlug: string, seasonSlug: string, backT
   if (backToLeague) redirect(`/admin/${league.slug}`);
   refresh();
   return {};
+}
+
+/**
+ * Saves a rearranged finished draft (admin drag and drop). `placement` maps
+ * player id → spot (team column in draft order, round) or null for undrafted.
+ * Captains and package deals stay where they are.
+ */
+export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, placement: Placement): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  if (season.status !== "complete") return { error: "Only a finished draft that isn't locked can be rearranged." };
+
+  const data = await loadSeasonData(supabase, season);
+  const order = buildPickOrder(data.setup);
+  const teamIds = [...data.teams].sort((a, b) => (a.draft_slot ?? 0) - (b.draft_slot ?? 0)).map((t) => t.id);
+  const slotAt = new Map(order.map((s) => [`${s.teamId}:${s.round}`, s]));
+  const roster = new Set(data.roster.map((r) => r.player_id));
+  const locked = data.picks.filter((p) => p.is_locked);
+  const lockedPlayers = new Set(locked.map((p) => p.player_id));
+  const lockedSpots = new Set(locked.map((p) => `${p.team_id}:${p.round}`));
+
+  const picks: { team_id: string; round: number; overall: number; player_id: string }[] = [];
+  const used = new Set<string>();
+  for (const [playerId, spot] of Object.entries(placement)) {
+    if (lockedPlayers.has(playerId)) continue; // captains/package deals don't move
+    if (!roster.has(playerId)) return { error: "Someone on the board isn't on this season's roster." };
+    if (!spot) continue;
+    const teamId = teamIds[spot.team];
+    const slot = teamId && slotAt.get(`${teamId}:${spot.round}`);
+    if (!slot) return { error: "A player was dropped outside the board." };
+    const key = `${teamId}:${spot.round}`;
+    if (lockedSpots.has(key) || used.has(key)) return { error: "Two players ended up in the same spot." };
+    used.add(key);
+    picks.push({ team_id: teamId, round: spot.round, overall: slot.overall, player_id: playerId });
+  }
+
+  const { error } = await createAdminClient().rpc("rearrange_picks", { p_season: season.id, p_picks: picks });
+  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't save the board." };
+  redirect(`/admin/${league.slug}/seasons/${season.slug}`);
 }

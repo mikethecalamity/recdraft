@@ -253,6 +253,7 @@ function Grid({
                     cell={cell}
                     player={cell.playerId ? data.players[cell.playerId] : undefined}
                     color={colorOf(cell.playerId)}
+                    position={cell.playerId ? data.positions.find((p) => p.id === data.players[cell.playerId!]?.positionId)?.name : undefined}
                     traded={!!cell.playerId && !!data.currentTeam[cell.playerId] && data.currentTeam[cell.playerId] !== cell.teamId}
                     onOpen={onOpen}
                     preview={preview}
@@ -277,6 +278,7 @@ function Cell({
   cell,
   player,
   color,
+  position,
   traded,
   onOpen,
   preview,
@@ -284,6 +286,7 @@ function Cell({
   cell: BoardCell;
   player?: BoardPlayer;
   color?: string;
+  position?: string;
   traded: boolean;
   onOpen: (id: string) => void;
   preview: boolean;
@@ -309,20 +312,23 @@ function Cell({
       className="relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16"
       style={color ? { backgroundColor: `${color}2e`, borderLeft: `4px solid ${color}` } : undefined}
     >
-      {cell.marker && (
-        <span className="absolute right-1 top-0.5 text-xs" title={cell.marker === "captain" ? "Captain" : "Package deal"}>
-          {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
-        </span>
-      )}
-      {!cell.marker && player.partner && (
-        <span className="absolute right-1 top-0.5 text-xs" title={`Package deal with ${player.partner}`}>
-          🔗
-        </span>
-      )}
-      <span className="truncate pr-3 text-sm font-semibold leading-tight lg:text-base">{player.name}</span>
-      <span className="text-[11px] text-neutral-500">
-        {cell.marker ? (cell.marker === "captain" ? "Captain" : "Package deal") : `Pick ${cell.overall}`}
-        {traded && " · traded"}
+      {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number */}
+      <span className="absolute right-1 top-0.5 flex items-center gap-1 text-[11px] leading-tight">
+        {cell.marker ? (
+          <span title={cell.marker === "captain" ? "Captain" : "Package deal"} className="text-xs">
+            {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+          </span>
+        ) : (
+          <>
+            {player.partner && <span title={`Package deal with ${player.partner}`}>🔗</span>}
+            <span className="text-neutral-500">#{cell.overall}</span>
+          </>
+        )}
+      </span>
+      <span className="truncate pr-8 text-sm font-semibold leading-tight lg:text-base">{player.name}</span>
+      <span className="truncate text-[11px] text-neutral-500">
+        {position}
+        {traded && `${position ? " · " : ""}traded`}
       </span>
     </button>
   );
@@ -458,8 +464,9 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           aria-hidden
                         />
                         {p ? (
-                          <button type="button" onClick={() => onOpen(p.id)} className="truncate hover:underline">
+                          <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 truncate text-left hover:underline">
                             {p.name}
+                            {!c.marker && <span className="ml-1 text-xs text-neutral-500">(#{c.overall})</span>}
                           </button>
                         ) : (
                           <span className={c.onClock ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-neutral-400"}>
@@ -467,10 +474,12 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           </span>
                         )}
                         {c.marker && (
-                          <span className="text-xs">{c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}</span>
+                          <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
+                            {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                          </span>
                         )}
                         {!c.marker && p?.partner && (
-                          <span className="text-xs" title={`Package deal with ${p.partner}`}>
+                          <span className="ml-auto text-xs" title={`Package deal with ${p.partner}`}>
                             🔗
                           </span>
                         )}
@@ -861,6 +870,14 @@ function ViewerBanner({ data, canPick }: { data: BoardData; canPick: boolean }) 
       </p>
       <span className="flex items-center gap-2">
         {error && <span className="text-xs text-red-600 dark:text-red-300">{error}</span>}
+        {viewer.isAdmin && season.status === "complete" && !season.archived && (
+          <a
+            href={`/admin/${data.league.slug}/seasons/${season.slug}/board`}
+            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Edit board
+          </a>
+        )}
         {viewer.isAdmin && (board?.made ?? 0) > 0 && (
           <button
             type="button"

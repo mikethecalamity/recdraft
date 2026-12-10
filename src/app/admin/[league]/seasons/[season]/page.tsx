@@ -125,6 +125,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
                 label="Reshuffle"
               />
             ))}
+          {season.status === "complete" && !season.archived_at && (
+            <Link href={`${base}/board`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+              Edit board
+            </Link>
+          )}
           {season.status === "complete" && <CancelDraftButton leagueSlug={league.slug} seasonSlug={season.slug} />}
           {season.status === "complete" && <LockButton leagueSlug={league.slug} seasonSlug={season.slug} locked={false} />}
           {season.status === "locked" && !season.is_historical && !season.archived_at && (
