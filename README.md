@@ -20,6 +20,31 @@ See [SPEC.md](SPEC.md) for the full feature spec.
    (or paste the migration file into the Supabase SQL editor).
 4. Run it: `npm run dev`
 
+## Email and login setup (Supabase dashboard)
+
+**1. URL configuration:** Authentication → URL Configuration
+
+- Site URL: `http://localhost:3000` (your real domain once deployed)
+- Redirect URLs: add `http://localhost:3000/**`
+
+**2. Email templates:** Authentication → Email Templates. So links work on any
+device (not just the browser that asked for them), change the link in these three
+templates to point at `/auth/confirm`:
+
+| Template | Link `href` |
+|---|---|
+| Confirm signup | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next={{ .RedirectTo }}` |
+| Magic link | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next={{ .RedirectTo }}` |
+| Invite user | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next={{ .RedirectTo }}` |
+
+**3. Custom SMTP (needed to email anyone):** Supabase's built-in email only
+delivers to members of your Supabase organization and is capped at a few emails an
+hour. To invite admins and send captains their links, connect an email provider
+(e.g. Resend, Brevo) under Authentication → SMTP Settings.
+
+Invites still work without email: an invited address is added as an admin the
+first time that person signs up or logs in with it.
+
 ## Scripts
 
 - `npm test`: draft engine tests

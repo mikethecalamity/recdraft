@@ -2,7 +2,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
-import type { League } from "./types";
+import type { AdminRole, League } from "./types";
 
 /** The signed-in user, or null. Verified with Supabase on every call (not just the cookie). */
 export const getUser = cache(async () => {
@@ -29,11 +29,18 @@ export const requireLeagueAdmin = cache(async (slug: string) => {
 
   const { data: admin } = await supabase
     .from("league_admins")
-    .select("user_id")
+    .select("role")
     .eq("league_id", league.id)
     .eq("user_id", user.id)
-    .maybeSingle();
+    .maybeSingle<{ role: AdminRole }>();
   if (!admin) notFound(); // don't reveal admin pages of other people's leagues
 
-  return { user, league, supabase };
+  return { user, league, supabase, role: admin.role };
 });
+
+/** Like requireLeagueAdmin, but only owners (who manage the admin list) pass. */
+export async function requireLeagueOwner(slug: string) {
+  const admin = await requireLeagueAdmin(slug);
+  if (admin.role !== "owner") throw new Error("Only league owners can do that.");
+  return admin;
+}

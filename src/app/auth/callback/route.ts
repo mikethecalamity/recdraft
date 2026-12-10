@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { claimInvites } from "@/lib/invites";
+import { safeNext } from "@/lib/redirect";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -8,17 +10,15 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
-  const next = safeNext(searchParams.get("next"));
+  const next = safeNext(searchParams.get("next"), origin);
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, origin));
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      await claimInvites(data.user);
+      return NextResponse.redirect(new URL(next, origin));
+    }
   }
   return NextResponse.redirect(new URL("/admin/login?error=link", origin));
-}
-
-/** Only allow redirects within this site. */
-function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
 }

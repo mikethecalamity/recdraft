@@ -2,8 +2,11 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/auth";
+import { claimInvites } from "@/lib/invites";
 import { slugify } from "@/lib/draft";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
 
@@ -17,7 +20,8 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
   if (!email || !password) return { error: "Enter your email and password." };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (!error) await claimInvites(data.user);
   if (error) {
     return {
       error: error.message.includes("Email not confirmed")
@@ -39,13 +43,31 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${origin}/auth/callback?next=/admin` },
+    options: { emailRedirectTo: `${origin}/admin` },
   });
   if (error) return { error: error.message };
 
   // If email confirmation is turned off in Supabase, we're already signed in.
-  if (data.session) redirect("/admin");
+  if (data.session) {
+    await claimInvites(data.user);
+    redirect("/admin");
+  }
   return { message: "Almost done: check your email and click the confirmation link." };
+}
+
+/** Passwordless login for existing accounts (e.g. invited admins). */
+export async function sendLoginLink(_: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!email) return { error: "Enter your email." };
+  const origin = (await headers()).get("origin") ?? "";
+  // A cookie-less client: the link is verified by token hash in /auth/confirm,
+  // so it works even when opened on another device.
+  const { error } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
+    auth: { persistSession: false },
+  }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/admin` } });
+  // Same message either way, so this can't be used to check who has an account
+  if (error && error.status === 429) return { error: "Too many emails were sent recently. Try again in a bit." };
+  return { message: "If that email has an account, a login link is on its way." };
 }
 
 export async function signOut() {
@@ -64,7 +86,7 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
   if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Try another URL.` };
 
   // Leagues have no insert policy for regular users, so create with the secret key
-  // after the checks above, then make the creator its admin.
+  // after the checks above, then make the creator its owner.
   const db = createAdminClient();
   const { data: taken } = await db.from("leagues").select("id").eq("slug", slug).maybeSingle();
   if (taken) return { error: `recdraft/${slug} is already taken. Try another URL.` };
@@ -73,7 +95,7 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
   if (error) {
     return { error: error.code === "23505" ? `recdraft/${slug} is already taken.` : "Couldn't create the league." };
   }
-  const { error: adminError } = await db.from("league_admins").insert({ league_id: league.id, user_id: user.id });
+  const { error: adminError } = await db.from("league_admins").insert({ league_id: league.id, user_id: user.id, role: "owner" });
   if (adminError) {
     await db.from("leagues").delete().eq("id", league.id);
     return { error: "Couldn't create the league." };

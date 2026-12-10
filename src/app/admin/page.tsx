@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { claimInvites } from "@/lib/invites";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
 import { signOut } from "./actions";
@@ -19,6 +20,7 @@ export default function AdminHome() {
 
 async function Leagues() {
   const user = await requireUser();
+  await claimInvites(user); // invited while already logged in
   const supabase = await createClient();
   const { data } = await supabase
     .from("league_admins")

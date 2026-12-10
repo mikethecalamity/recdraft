@@ -22,7 +22,8 @@ Player            (belongs to a league, reused across seasons)
 
 | Role | Login | Can do |
 |---|---|---|
-| Admin | Email + password | Everything in their league: settings, seasons, players, run draft, undo, edit, lock |
+| Owner | Email + password (or login link) | Everything an admin can, plus invite and remove admins and make other admins owners. The league creator is the first owner; a league always keeps at least one |
+| Admin | Email + password (or login link) | Everything in their league: settings, seasons, players, run draft, undo, edit, lock |
 | Captain | Magic link, valid for the whole season; admin can resend | Set priority list, pick on their turn, rename team, propose/accept trades, see contact info |
 | Public | None | View board, view player info (never contact info) |
 

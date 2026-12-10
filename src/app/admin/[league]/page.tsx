@@ -15,9 +15,9 @@ export default function LeagueDashboardPage({ params }: PageProps<"/admin/[leagu
 
 async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]">["params"] }) {
   const { league: slug } = await params;
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, role } = await requireLeagueAdmin(slug);
 
-  const [{ data: positions }, { count: playerCount }, { data: seasons, count: seasonCount }] = await Promise.all([
+  const [{ data: positions }, { count: playerCount }, { data: seasons, count: seasonCount }, { count: adminCount }] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
     supabase.from("players").select("id", { count: "exact", head: true }).eq("league_id", league.id),
     supabase
@@ -28,6 +28,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
       .order("created_at", { ascending: false })
       .limit(1)
       .returns<{ name: string; status: string }[]>(),
+    supabase.from("league_admins").select("user_id", { count: "exact", head: true }).eq("league_id", league.id),
   ]);
 
   const settingsSummary = [
@@ -50,12 +51,15 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
           {displayUrl(league.homepage_url)} ↗
         </a>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Tile href={`/admin/${league.slug}/settings`} title="Settings" icon="⚙️">
           {settingsSummary}
         </Tile>
         <Tile href={`/admin/${league.slug}/players`} title="Players" icon="👥">
           {playerCount ? `${playerCount} players` : "Add your players and their info"}
+        </Tile>
+        <Tile href={`/admin/${league.slug}/admins`} title="Admins" icon="🔑">
+          {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}
         </Tile>
         <Tile title="Seasons" icon="🏐" soon>
           {latest ? `${seasonCount} season${seasonCount === 1 ? "" : "s"} · latest: ${latest.name}` : "Set up a season and run its draft"}

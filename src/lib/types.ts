@@ -4,6 +4,7 @@ export type DraftFormat = "snake" | "linear";
 export type CountMode = "exact" | "at_least";
 export type OrderMode = "shuffle" | "fixed";
 export type FieldType = "number" | "text" | "choice";
+export type AdminRole = "owner" | "admin";
 
 /** Settings shared by leagues (defaults) and seasons (overrides). */
 export interface DraftSettingsRow {
