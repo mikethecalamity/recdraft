@@ -132,9 +132,16 @@ export function RosterEditor({
 
       {locked && <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>}
 
-      <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
-        {visible.map((r) => (
-          <li key={r.id} className="py-2">
+      <ul className="space-y-1">
+        {visible.map((r) => {
+          const color = positionsEnabled && r.included ? positions.find((p) => p.id === r.positionId)?.color : undefined;
+          return (
+          <li
+            key={r.id}
+            className="-mx-2 rounded-lg px-2 py-2"
+            // Light tint of the player's position color once they're checked in with one
+            style={color ? { backgroundColor: `${color}1f` } : undefined}
+          >
             <div className="flex items-center gap-3">
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                 <input
@@ -155,7 +162,8 @@ export function RosterEditor({
                   aria-label={`${r.name}'s position`}
                   className={`${inputClass} py-1 text-sm disabled:opacity-40`}
                 >
-                  <option value="">Position</option>
+                  {/* The blank choice only shows until a position is picked */}
+                  {!r.positionId && <option value="">Position</option>}
                   {positions.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -166,7 +174,8 @@ export function RosterEditor({
             </div>
             {errors[r.id] && <p className="pl-8 text-xs text-red-600 dark:text-red-400">{errors[r.id]}</p>}
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
