@@ -43,6 +43,8 @@ async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons
         Changes save as you go.
       </p>
       <CaptainsEditor
+        // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
+        key={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         rounds={season.rounds}

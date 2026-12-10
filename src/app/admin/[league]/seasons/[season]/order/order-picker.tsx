@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { startDraft } from "../../actions";
 
 /** Tap teams in draft order (1st pick first), then start the draft with that order. */
@@ -25,6 +25,15 @@ export function OrderPicker({
   const [order, setOrder] = useState<string[]>(initialOrder);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+
+  // Next keeps visited pages alive in the background; whenever this page is
+  // shown again, start from the saved order (empty after a cancel), not old taps.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting on re-show is the point
+    setOrder(initialOrder);
+    setError(null);
+  }, [initialOrder]);
+
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const remaining = teams.filter((t) => !order.includes(t.id));
   const done = remaining.length === 0;
