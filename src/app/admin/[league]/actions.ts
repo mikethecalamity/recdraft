@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { cleanUrl } from "@/lib/url";
 import type { CountMode, CustomField, DraftFormat, FieldType, FormState, OrderMode, Position } from "@/lib/types";
 
 // Every action re-checks that the caller admins this league; row-level security
@@ -14,11 +15,14 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   const rounds = Number(formData.get("rounds"));
   if (!name) return { error: "The league needs a name." };
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 30) return { error: "Rounds must be between 1 and 30." };
+  const homepage = cleanUrl(formData.get("homepage_url"));
+  if ("error" in homepage) return { error: homepage.error };
 
   const { error } = await supabase
     .from("leagues")
     .update({
       name,
+      homepage_url: homepage.url,
       rounds,
       format: oneOf<DraftFormat>(formData.get("format"), ["snake", "linear"], "snake"),
       reverse_final_round: formData.get("reverse_final_round") === "on",

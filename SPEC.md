@@ -31,6 +31,8 @@ Player            (belongs to a league, reused across seasons)
 
 ## League settings
 
+- Optional league homepage link, shown on draft boards and the dashboard
+
 Seasons inherit these and can override them. A new season copies settings from the
 previous season (or the league defaults if it's the first one).
 
@@ -70,6 +72,7 @@ previous season (or the league defaults if it's the first one).
 
 - Everything above (overridable)
 - Season slug, e.g. `2027-spring`
+- Optional season link (schedule, standings…), shown on its board
 - Start and end (month and year)
 - **Players included:** checkbox list of league players, prefilled from the previous
   season. Enforces the player count mode
@@ -136,6 +139,8 @@ Pick,Team,Player,Position,Captain
   person?" questions as the players import; unmatched names become new players
 - Position becomes that season's position (colors in the history grid)
 - Fills draft_history (round, pick, position, team) for every player
+- **Export** any season's draft in the same format (Pick, Team, Player, Position,
+  Captain), so a file can round-trip
 
 ## Duplicates and merging
 

@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { Position } from "@/lib/types";
+import { displayUrl } from "@/lib/url";
 
 export default function LeagueDashboardPage({ params }: PageProps<"/admin/[league]">) {
   return (
@@ -44,7 +45,11 @@ async function LeagueDashboard({ params }: { params: PageProps<"/admin/[league]"
 
   return (
     <Page title={league.name} back={{ href: "/admin", label: "Your leagues" }}>
-      <p className="-mt-4 text-sm text-neutral-500">recdraft/{league.slug}</p>
+      {league.homepage_url && (
+        <a href={league.homepage_url} target="_blank" rel="noreferrer" className="-mt-4 block text-sm text-emerald-700 hover:underline dark:text-emerald-400">
+          {displayUrl(league.homepage_url)} ↗
+        </a>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile href={`/admin/${league.slug}/settings`} title="Settings" icon="⚙️">
           {settingsSummary}

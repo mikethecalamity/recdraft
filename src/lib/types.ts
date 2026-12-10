@@ -20,6 +20,7 @@ export interface League extends DraftSettingsRow {
   id: string;
   slug: string;
   name: string;
+  homepage_url: string | null;
   created_at: string;
 }
 
