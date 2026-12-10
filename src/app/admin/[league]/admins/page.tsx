@@ -42,6 +42,7 @@ async function Admins({ params }: { params: PageProps<"/admin/[league]/admins">[
       return { ...r, email: data.user?.email ?? "(unknown)" };
     }),
   );
+  const owners = admins.filter((a) => a.role === "owner").length;
   admins.sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === "owner" ? -1 : 1));
 
   return (
@@ -66,7 +67,7 @@ async function Admins({ params }: { params: PageProps<"/admin/[league]/admins">[
                 </span>
               </span>
               {isOwner && (
-                <AdminRowControls slug={league.slug} userId={a.user_id} name={a.email} role={a.role} isYou={a.user_id === user.id} />
+                <AdminRowControls slug={league.slug} userId={a.user_id} name={a.email} role={a.role} isYou={a.user_id === user.id} lastOwner={a.role === "owner" && owners === 1} />
               )}
             </li>
           ))}

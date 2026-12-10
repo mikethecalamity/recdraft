@@ -24,14 +24,18 @@ export function AdminRowControls({
   name,
   role,
   isYou,
+  lastOwner,
 }: {
   slug: string;
   userId: string;
   name: string;
   role: AdminRole;
   isYou: boolean;
+  /** The league's only owner: can't be demoted or removed */
+  lastOwner: boolean;
 }) {
   const { pending, note, run } = useAction();
+  const lastOwnerHint = "A league needs at least one owner. Make someone else an owner first.";
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="flex flex-wrap justify-end gap-1">
@@ -47,16 +51,24 @@ export function AdminRowControls({
         ) : (
           <button
             type="button"
-            disabled={pending}
+            disabled={pending || lastOwner}
+            title={lastOwner ? lastOwnerHint : undefined}
             className={linkButton}
-            onClick={() => run(() => setAdminRole(slug, userId, "admin"))}
+            onClick={() =>
+              confirm(
+                isYou
+                  ? "Make yourself an admin? You'll no longer be able to add or remove admins."
+                  : `Make ${name} an admin? They'll no longer be able to add or remove admins.`,
+              ) && run(() => setAdminRole(slug, userId, "admin"))
+            }
           >
             Make admin
           </button>
         )}
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || lastOwner}
+          title={lastOwner ? lastOwnerHint : undefined}
           className={`${linkButton} text-red-600 dark:text-red-400`}
           onClick={() =>
             confirm(isYou ? "Remove yourself from this league? You'll lose access." : `Remove ${name} from this league's admins?`) &&
@@ -66,6 +78,7 @@ export function AdminRowControls({
           {isYou ? "Leave" : "Remove"}
         </button>
       </div>
+      {lastOwner && <p className="text-right text-xs text-neutral-500">Only owner</p>}
       {note?.error && <p className="text-right text-xs text-red-600 dark:text-red-400">{note.error}</p>}
     </div>
   );
