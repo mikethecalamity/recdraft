@@ -2,13 +2,13 @@ import Link from "next/link";
 import { loadSeasonData, seasonDates, seasonProblems } from "@/lib/seasons";
 import type { requireLeagueAdmin } from "@/lib/auth";
 import type { League, Season } from "@/lib/types";
-import { ArchiveButton, StartDraftButton } from "./season-controls";
+import { ArchiveButton, DeleteSeasonButton, StartDraftButton } from "./season-controls";
 
 type Db = Awaited<ReturnType<typeof requireLeagueAdmin>>["supabase"];
 
 export function StatusBadge({ season }: { season: Season }) {
   const styles: Record<string, [string, string]> = {
-    setup: ["Setting up", "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"],
+    setup: ["Pre-draft", "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"],
     drafting: ["Drafting", "bg-red-600 text-white"],
     complete: ["Draft done", "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"],
     locked: ["Locked", "bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200"],
@@ -85,7 +85,10 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                       Open
                     </Link>
                   )}
-                  {s.status !== "drafting" && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived={false} status={s.status} />}
+                  {(s.status === "complete" || s.status === "locked") && (
+                    <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived={false} status={s.status} />
+                  )}
+                  <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
                 </>,
               ),
             )}
@@ -99,7 +102,17 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
         <section className="space-y-2">
           <h2 className="text-lg font-semibold">Past seasons</h2>
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
-            {past.map((s) => row(s, !s.is_historical && <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />))}
+            {past.map((s) =>
+              row(
+                s,
+                s.archived_at ? (
+                  <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />
+                ) : (
+                  // Imported seasons: no archive, but they can be deleted (e.g. a bad import)
+                  <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
+                ),
+              ),
+            )}
           </ul>
         </section>
       )}

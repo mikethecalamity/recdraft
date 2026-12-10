@@ -31,7 +31,8 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 - [x] Picking on the board: captain on the clock (or an admin) drafts from player cards; legal picks only; admin undo; draft completes after the last pick
 - [x] Lock the draft (writes draft history and package-deal links); Unlock to fix things
-- [x] Archiving locks a finished draft; archived seasons are read-only; seasons auto-archive after their end month (unless unarchived by hand)
+- [x] Only finished drafts archive (locks it); archived seasons are read-only; auto-archive after the end month (unless unarchived by hand)
+- [x] Delete a season (trash can; not while archived)
 - [ ] Admin: change a past pick
 
 ## Later

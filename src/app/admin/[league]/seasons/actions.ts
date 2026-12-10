@@ -62,7 +62,9 @@ export async function createSeason(leagueSlug: string, _: FormState, formData: F
 export async function setSeasonArchived(leagueSlug: string, seasonSlug: string, archived: boolean): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (archived && season.status === "drafting") return { error: "Finish or cancel the draft before archiving." };
+  if (archived && (season.status === "setup" || season.status === "drafting")) {
+    return { error: "Only finished drafts can be archived." };
+  }
   // Archiving a finished draft locks it (writes draft history)
   if (archived && season.status === "complete") {
     const { error } = await createAdminClient().rpc("lock_season", { p_season: season.id });
@@ -442,6 +444,18 @@ export async function unlockSeason(leagueSlug: string, seasonSlug: string): Prom
   if (season.archived_at) return { error: "Unarchive the season before unlocking it." };
   const { error } = await createAdminClient().rpc("unlock_season", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't unlock the draft." };
+  refresh();
+  return {};
+}
+
+/** Deletes a season and everything in it (teams, picks, its draft history). Archived seasons can't be deleted. */
+export async function deleteSeason(leagueSlug: string, seasonSlug: string, backToLeague = false): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons can't be deleted. Unarchive it first." };
+  const { error } = await createAdminClient().from("seasons").delete().eq("id", season.id);
+  if (error) return { error: "Couldn't delete the season." };
+  if (backToLeague) redirect(`/admin/${league.slug}`);
   refresh();
   return {};
 }

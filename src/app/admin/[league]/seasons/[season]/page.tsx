@@ -5,7 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { currentSlot, buildPickOrder, draftPool, requiredPlayerCount } from "@/lib/draft";
 import { loadSeason, loadSeasonData, playerName, seasonDates, seasonProblems } from "@/lib/seasons";
 import { displayUrl } from "@/lib/url";
-import { ArchiveButton, CancelDraftButton, LockButton, StartDraftButton } from "../season-controls";
+import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
 
 export default function SeasonPage({ params }: PageProps<"/admin/[league]/seasons/[season]">) {
@@ -139,8 +139,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/admin/[league]/
               problem={problems[0]}
             />
           )}
-          {season.status !== "drafting" && !season.is_historical && (
+          {(season.status === "complete" || season.status === "locked") && !season.is_historical && (
             <ArchiveButton leagueSlug={league.slug} seasonSlug={season.slug} archived={!!season.archived_at} status={season.status} />
+          )}
+          {!season.archived_at && (
+            <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={season.slug} seasonName={season.name} status={season.status} backToLeague />
           )}
         </div>
       </Card>

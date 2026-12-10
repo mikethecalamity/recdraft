@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { cancelDraft, lockSeason, setSeasonArchived, startDraft, unlockSeason } from "./actions";
+import { TrashButton } from "@/components/autosave";
+import { cancelDraft, deleteSeason, lockSeason, setSeasonArchived, startDraft, unlockSeason } from "./actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -159,5 +160,40 @@ function ArchiveIcon({ open }: { open: boolean }) {
       <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
       {open ? <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" /> : <path d="M10 12h4" />}
     </svg>
+  );
+}
+
+/** Delete a season (not archived ones). From the season's own page, goes back to the league. */
+export function DeleteSeasonButton({
+  leagueSlug,
+  seasonSlug,
+  seasonName,
+  status,
+  backToLeague,
+}: {
+  leagueSlug: string;
+  seasonSlug: string;
+  seasonName: string;
+  status: "setup" | "drafting" | "complete" | "locked";
+  backToLeague?: boolean;
+}) {
+  const { pending, error, run } = useRun();
+  const extra =
+    status === "setup" ? "" : status === "locked" ? " Its picks are removed from every player's draft history." : " Every pick is deleted.";
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      {pending ? (
+        <span className="p-2 text-sm text-neutral-500">Deleting…</span>
+      ) : (
+        <TrashButton
+          label="Delete season"
+          onClick={() =>
+            confirm(`Delete ${seasonName}? Its roster, captains and teams are deleted.${extra} This can't be undone.`) &&
+            run(() => deleteSeason(leagueSlug, seasonSlug, backToLeague))
+          }
+        />
+      )}
+      {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+    </span>
   );
 }
