@@ -5,7 +5,9 @@ import { useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Select } from "@/components/ui";
 import { initials, photoUrl, PHOTO_BUCKET } from "@/lib/photos";
-import { resizeImage } from "@/lib/resize-image";
+import { PhotoCropper } from "@/components/photo-cropper";
+import { centerCrop, cropToJpeg, decodeImage, isSquarish, type Crop } from "@/lib/resize-image";
+import { usePasteImages } from "@/lib/use-paste-images";
 import { createClient } from "@/lib/supabase/client";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
 import { createPhotoUpload, setPlayerPhoto, updatePlayer } from "../actions";
@@ -112,12 +114,27 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
   const [error, setError] = useState<string | null>(null);
   const url = photoUrl(player.photo_path);
 
+  // Non-square photos are positioned in the circle first
+  const [cropping, setCropping] = useState<ImageBitmap | null>(null);
+
   async function upload(file: File | undefined) {
     if (!file) return;
+    setError(null);
+    try {
+      const bitmap = await decodeImage(file);
+      if (isSquarish(bitmap.width, bitmap.height)) await save(bitmap, centerCrop(bitmap.width, bitmap.height));
+      else setCropping(bitmap);
+    } catch {
+      setError("Couldn't read that image. Try a JPEG or PNG.");
+    }
+  }
+
+  async function save(bitmap: ImageBitmap, crop: Crop) {
+    setCropping(null);
     setBusy(true);
     setError(null);
     try {
-      const blob = await resizeImage(file);
+      const blob = await cropToJpeg(bitmap, crop);
       const ticket = await createPhotoUpload(slug, player.id);
       if ("error" in ticket) throw new Error(ticket.error);
       const { error: uploadError } = await createClient()
@@ -130,9 +147,12 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
+      bitmap.close();
       setBusy(false);
     }
   }
+
+  usePasteImages((files) => upload(files[0]), editable && !busy && !cropping);
 
   async function removePhoto() {
     setBusy(true);
@@ -144,6 +164,16 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
 
   return (
     <div className="shrink-0 space-y-1 text-center">
+      {cropping && (
+        <PhotoCropper
+          bitmap={cropping}
+          onSave={(crop) => save(cropping, crop)}
+          onCancel={() => {
+            cropping.close();
+            setCropping(null);
+          }}
+        />
+      )}
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo
         <img src={url} alt="" className={`h-20 w-20 rounded-full object-cover ${busy ? "opacity-50" : ""}`} />
@@ -167,6 +197,7 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
               }}
             />
           </label>
+          <span className="hidden text-neutral-400 sm:block">or paste (Ctrl+V)</span>
           {url && !busy && (
             <button type="button" onClick={removePhoto} className="text-neutral-500 hover:text-red-600">
               Remove

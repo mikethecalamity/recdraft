@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PHOTO_BUCKET, photoUrl } from "@/lib/photos";
 import { resizeLogo } from "@/lib/resize-image";
+import { usePasteImages } from "@/lib/use-paste-images";
 import { createClient } from "@/lib/supabase/client";
 import { createLogoUpload, setLeagueLogo } from "./actions";
 
@@ -33,6 +34,8 @@ export function LogoEditor({ slug, logoPath }: { slug: string; logoPath: string 
     }
     setBusy(false);
   }
+
+  usePasteImages((files) => upload(files[0]), !busy);
 
   async function remove() {
     if (!confirm("Remove the league logo?")) return;
@@ -77,7 +80,7 @@ export function LogoEditor({ slug, logoPath }: { slug: string; logoPath: string 
             </button>
           )}
         </div>
-        <p className="text-xs text-neutral-500">Shown next to the league name and faintly behind its draft boards. A PNG with a clear background looks best.</p>
+        <p className="text-xs text-neutral-500">Shown next to the league name and faintly behind its draft boards. A PNG with a clear background looks best. You can also paste a copied image (Ctrl+V).</p>
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       </div>
     </div>

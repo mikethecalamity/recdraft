@@ -4,8 +4,10 @@ import { unzipSync } from "fflate";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { guessPlayer } from "@/lib/photo-names";
+import { usePasteImages } from "@/lib/use-paste-images";
 import { PHOTO_BUCKET, photoUrl } from "@/lib/photos";
-import { resizeImage } from "@/lib/resize-image";
+import { PhotoCropper } from "@/components/photo-cropper";
+import { centerCrop, cropToJpeg, decodeImage, type Crop } from "@/lib/resize-image";
 import { createClient } from "@/lib/supabase/client";
 import { createPhotoUpload, setPlayerPhoto } from "../actions";
 
@@ -21,6 +23,9 @@ type Item = {
   file: string;
   url?: string;
   blob?: Blob;
+  /** Original file and the square kept from it (Adjust changes it) */
+  source?: File;
+  crop?: Crop;
   playerId: string;
   guessed: boolean;
   state: "ready" | "saving" | "saved" | "error";
@@ -41,7 +46,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
   // Free thumbnail memory when leaving the page
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  async function addFiles(list: FileList) {
+  async function addFiles(list: FileList | File[]) {
     const files: File[] = [];
     for (const f of Array.from(list)) {
       if (/\.zip$/i.test(f.name)) {
@@ -76,7 +81,9 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
       const playerId = guess && !taken.has(guess.id) ? guess.id : "";
       if (playerId) taken.add(playerId);
       try {
-        const blob = await resizeImage(f);
+        const bitmap = await decodeImage(f);
+        const crop = centerCrop(bitmap.width, bitmap.height);
+        const blob = await cropToJpeg(bitmap, crop).finally(() => bitmap.close());
         const url = URL.createObjectURL(blob);
         urls.current.push(url);
         setItems((it) => [
@@ -86,6 +93,8 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
             file: f.name,
             url,
             blob,
+            source: f,
+            crop,
             playerId,
             guessed: !!playerId,
             state: "ready",
@@ -107,6 +116,29 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
     }
     setReading(null);
   }
+
+  // Adjust: reposition the circle on the original photo
+  const [adjusting, setAdjusting] = useState<{ key: string; bitmap: ImageBitmap; crop?: Crop } | null>(null);
+  async function startAdjust(item: Item) {
+    if (!item.source) return;
+    try {
+      setAdjusting({ key: item.key, bitmap: await decodeImage(item.source), crop: item.crop });
+    } catch {
+      patch(item.key, { error: "Couldn't open this photo again." });
+    }
+  }
+  async function finishAdjust(crop: Crop) {
+    if (!adjusting) return;
+    const { key, bitmap } = adjusting;
+    setAdjusting(null);
+    const blob = await cropToJpeg(bitmap, crop).finally(() => bitmap.close());
+    const url = URL.createObjectURL(blob);
+    urls.current.push(url);
+    patch(key, { blob, url, crop, state: "ready", error: undefined });
+  }
+
+  // Ctrl+V a copied picture (or files copied in Explorer/Finder)
+  usePasteImages(addFiles, !reading && !saving && !adjusting);
 
   const patch = (key: string, p: Partial<Item>) => setItems((it) => it.map((x) => (x.key === key ? { ...x, ...p } : x)));
 
@@ -157,6 +189,17 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
 
   return (
     <div className="space-y-4">
+      {adjusting && (
+        <PhotoCropper
+          bitmap={adjusting.bitmap}
+          initial={adjusting.crop}
+          onSave={finishAdjust}
+          onCancel={() => {
+            adjusting.bitmap.close();
+            setAdjusting(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
           {items.length ? "Add more photos" : "Choose photos or a .zip"}
@@ -172,6 +215,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
             }}
           />
         </label>
+        {!reading && <span className="hidden text-sm text-neutral-500 sm:inline">or paste with Ctrl+V</span>}
         {reading && <span className="text-sm text-neutral-500">{reading}</span>}
       </div>
 
@@ -194,7 +238,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                   <div className="relative aspect-square w-28 shrink-0 self-start overflow-hidden rounded-lg bg-neutral-100 sm:w-auto dark:bg-neutral-800">
                     {item.url ? (
                       // eslint-disable-next-line @next/next/no-img-element -- local preview
-                      <img src={item.url} alt="" className="h-full w-full object-cover" />
+                      <img src={item.url} alt="" className="h-full w-full rounded-full object-cover" />
                     ) : (
                       <span className="flex h-full items-center justify-center p-2 text-center text-xs text-neutral-500">No preview</span>
                     )}
@@ -207,6 +251,17 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                         className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-sm text-white hover:bg-red-600"
                       >
                         ✕
+                      </button>
+                    )}
+                    {item.source && item.blob && (item.state === "ready" || item.state === "error") && (
+                      <button
+                        type="button"
+                        onClick={() => startAdjust(item)}
+                        disabled={saving}
+                        title="Move the circle onto their face"
+                        className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white hover:bg-black/80"
+                      >
+                        Adjust
                       </button>
                     )}
                     {item.state === "saved" && (
