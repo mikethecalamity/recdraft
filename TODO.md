@@ -1,0 +1,40 @@
+# RecDraft to-do
+
+Running list. Checked items stay for a bit so we can see recent progress.
+
+## Setup / ops
+
+- [ ] Connect a custom SMTP provider (Resend or Brevo) in Supabase → Authentication → SMTP Settings.
+      Needed before anyone besides you gets email (admin invites, captain magic links)
+- [ ] Update Supabase email templates to the `/auth/confirm` links in the README
+      (needs Pro, or may unlock once custom SMTP is connected). Until then, email
+      links only work in the same browser that requested them
+- [ ] Deploy (e.g. Vercel) and pick a domain; update Supabase Site URL and redirect URLs
+- [ ] `npx supabase db push --remote` after pulling any new migration
+
+## Up next: Seasons
+
+- [ ] Seasons on the league dashboard: Active vs Past (archive), sorted by start month then name
+- [ ] Season dashboard + Draft settings (overrides of League settings), start/end month, optional season link
+- [ ] Season roster: check players in, positions for the season, count rules (exact / at least)
+- [ ] Captains, locked rounds, package deals
+- [ ] Start Draft (confirm) → order (shuffle or set manually) → locked picks filled in; Cancel draft resets
+- [ ] Past season import (Pick, Team, Player, Position, Captain CSV) with "new person?" matching
+- [ ] Season draft export in the same format
+
+## Later
+
+- [ ] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards
+- [ ] Captain magic links, captain draft screen (filters, priority list sort), team summary + Text Team
+- [ ] Admin live-draft controls: undo, change pick, pick for a captain, lock
+- [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
+- [ ] League homepage link and season link on public boards
+
+## Done
+
+- [x] Draft engine (order, locked rounds, position limits, trades) with tests
+- [x] Admin accounts, leagues, league settings, positions, player fields
+- [x] Players: bulk table, CSV import/export, photos, player pages
+- [x] Duplicate detection ("is this a new person?") and merging players
+- [x] League homepage link
+- [x] Multiple admins with owners, invites, login links

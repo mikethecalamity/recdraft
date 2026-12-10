@@ -2,7 +2,7 @@
 
 Live draft boards for rec leagues: captain picks, snake or linear drafts, any sport.
 
-See [SPEC.md](SPEC.md) for the full feature spec.
+See [SPEC.md](SPEC.md) for the full feature spec and [TODO.md](TODO.md) for the running to-do list.
 
 ## Project layout
 
