@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
 import { getViewer, type Viewer } from "./viewer";
-import { compareSeasons, loadSeasonData, playerName, seasonDates } from "./seasons";
+import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
 import { createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 
@@ -23,7 +23,9 @@ export interface BoardPlayer {
     overall: number | null;
     positionId: string | null;
     team: string | null;
-    captain: boolean;
+    /** That team's captain */
+    captain: string | null;
+    wasCaptain: boolean;
     partner: string | null;
   }[];
 }
@@ -31,7 +33,8 @@ export interface BoardPlayer {
 export interface BoardData {
   league: { name: string; slug: string; homepageUrl: string | null };
   season: { id: string; name: string; slug: string; status: Season["status"]; linkUrl: string | null; dates: string };
-  teams: { id: string; name: string; captainId: string; slot: number | null }[];
+  /** customName is "" when the team uses the default ("Team <captain>") */
+  teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
   /** The grid. Before the draft starts it's a preview: teams by name, captains and package deals filled in */
   board: Board | null;
   /** True before the draft starts: no order or pick numbers yet */
@@ -94,6 +97,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
           }[]
         >()
     : { data: [] };
+  const captainOf = await teamCaptains(supabase, [...new Set((history ?? []).map((h) => h.season_id))]);
   const seasonOrder = [...(seasons ?? [])].sort(compareSeasons);
   const seasonIndex = new Map(seasonOrder.map((s, i) => [s.id, i]));
   const seasonName = new Map(seasonOrder.map((s) => [s.id, s.name]));
@@ -119,14 +123,16 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       partner: partnerIn.has(`${season.id}:${id}`) ? nameOf(partnerIn.get(`${season.id}:${id}`)!) : null,
       history: (history ?? [])
         .filter((h) => h.player_id === id)
-        .sort((a, b) => (seasonIndex.get(a.season_id) ?? 0) - (seasonIndex.get(b.season_id) ?? 0))
+        // Most recent first
+        .sort((a, b) => (seasonIndex.get(b.season_id) ?? 0) - (seasonIndex.get(a.season_id) ?? 0))
         .map((h) => ({
           season: seasonName.get(h.season_id) ?? "",
           round: h.round,
           overall: h.overall,
           positionId: h.position_id,
           team: h.team_name,
-          captain: h.is_captain,
+          captain: h.team_name ? (captainOf.get(`${h.season_id}:${h.team_name}`) ?? null) : null,
+          wasCaptain: h.is_captain,
           partner: partnerIn.has(`${h.season_id}:${id}`) ? playerName(data.players.get(partnerIn.get(`${h.season_id}:${id}`)!)) : null,
         })),
     };
@@ -161,7 +167,14 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       linkUrl: season.link_url,
       dates: seasonDates(season),
     },
-    teams: data.teams.map((t) => ({ id: t.id, name: t.name, captainId: t.captain_player_id, slot: t.draft_slot })),
+    teams: data.teams.map((t) => ({
+      id: t.id,
+      name: t.name,
+      customName: t.custom_name ? t.name : "",
+      defaultName: defaultTeamName(data.players.get(t.captain_player_id)),
+      captainId: t.captain_player_id,
+      slot: t.draft_slot,
+    })),
     board,
     preview: !started,
     players,

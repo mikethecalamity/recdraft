@@ -24,6 +24,8 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [x] Checking a player in to a new season needs their phone and email (imported past seasons are exempt)
 - [x] Archive/Unarchive asks "Are you sure?"
 - [ ] Link package deals from the player page (past seasons)
+- [x] Team names optional: blank = "Team <captain>" (follows the captain); admins and the team's captain rename from the board
+- [x] Player draft history as lines, newest first: Season - Round (#pick) - Team - Captain (popup shows the last 5)
 
 ## Up next: run the draft
 

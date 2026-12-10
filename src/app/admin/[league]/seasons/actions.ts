@@ -270,7 +270,8 @@ export async function saveTeam(
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
   }
-  const name = input.name?.trim() || `Team ${player.first_name}`;
+  // No name = "Team <captain's first name>", which follows the captain
+  const name = input.name?.trim() || null;
 
   if (input.teamId) {
     const update = renameOnly ? { name } : { name, captain_player_id: player.id, captain_round: input.captainRound };
@@ -290,7 +291,7 @@ export async function saveTeam(
     if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't add the captain." };
     input.teamId = data.id;
   }
-  return { teamId: input.teamId, name };
+  return { teamId: input.teamId, name: name ?? "" };
 }
 
 export async function deleteTeam(leagueSlug: string, seasonSlug: string, teamId: string): Promise<{ error?: string }> {

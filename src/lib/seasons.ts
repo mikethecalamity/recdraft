@@ -51,7 +51,7 @@ export interface SeasonData {
 /** Everything about a season, plus the draft engine's view of it. */
 export async function loadSeasonData(supabase: Db, season: Season): Promise<SeasonData> {
   const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes] = await Promise.all([
-    supabase.from("teams").select("*").eq("season_id", season.id).returns<Team[]>(),
+    supabase.from("teams").select("*").eq("season_id", season.id).returns<(Omit<Team, "name" | "custom_name"> & { name: string | null })[]>(),
     supabase.from("season_players").select("*").eq("season_id", season.id).returns<SeasonPlayerRow[]>(),
     supabase
       .from("season_position_limits")
@@ -62,7 +62,14 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
     supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
     supabase.from("picks").select("*").eq("season_id", season.id).order("overall").returns<PickRow[]>(),
   ]);
-  const teams = (teamsRes.data ?? []).sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99) || a.name.localeCompare(b.name));
+  const playersById = new Map((playersRes.data ?? []).map((p) => [p.id, p]));
+  const teams: Team[] = (teamsRes.data ?? [])
+    .map((t) => ({
+      ...t,
+      name: t.name || defaultTeamName(playersById.get(t.captain_player_id)),
+      custom_name: !!t.name,
+    }))
+    .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99) || a.name.localeCompare(b.name));
   const { data: dealsData } = teams.length
     ? await supabase
         .from("package_deals")
@@ -108,10 +115,15 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
     roster,
     limits,
     positions,
-    players: new Map((playersRes.data ?? []).map((p) => [p.id, p])),
+    players: playersById,
     picks: picksRes.data ?? [],
     setup,
   };
+}
+
+/** "Team Nate": used when a team has no name of its own. */
+export function defaultTeamName(captain: Pick<Player, "first_name"> | undefined): string {
+  return captain ? `Team ${captain.first_name}` : "Team";
 }
 
 export function playerName(p: Pick<Player, "first_name" | "last_name"> | undefined): string {
@@ -125,4 +137,20 @@ export function seasonProblems(data: SeasonData): string[] {
     ...Object.fromEntries(data.positions.map((p) => [p.id, p.name])),
   };
   return validateSeasonSetup(data.setup, { names });
+}
+
+/**
+ * Captain of each team in the given seasons, keyed by `${seasonId}:${team name}`
+ * (draft history stores the team's name, so this is how a history row finds its captain).
+ */
+export async function teamCaptains(supabase: Db, seasonIds: string[]): Promise<Map<string, string>> {
+  if (!seasonIds.length) return new Map();
+  const { data } = await supabase
+    .from("teams")
+    .select("season_id, name, captain:players!teams_captain_player_id_fkey(first_name, last_name)")
+    .in("season_id", seasonIds)
+    .returns<{ season_id: string; name: string | null; captain: Pick<Player, "first_name" | "last_name"> | null }[]>();
+  return new Map(
+    (data ?? []).map((t) => [`${t.season_id}:${t.name || defaultTeamName(t.captain ?? undefined)}`, playerName(t.captain ?? undefined)]),
+  );
 }

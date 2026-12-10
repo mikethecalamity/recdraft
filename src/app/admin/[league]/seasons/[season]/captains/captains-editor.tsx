@@ -101,7 +101,7 @@ export function CaptainsEditor({
 
   async function dropTeam(team: TeamDraft) {
     if (team.id) {
-      if (!confirm(`Remove ${team.name} and its package deals?`)) return;
+      if (!confirm(`Remove ${team.name || `Team ${name(team.captainPlayerId).split(" ")[0]}`} and its package deals?`)) return;
       const result = await deleteTeam(leagueSlug, seasonSlug, team.id);
       if (result.error) return setError(team.key, result.error);
     }
@@ -149,7 +149,7 @@ export function CaptainsEditor({
                   disabled={!setupOpen}
                   autoFocus={!team.id}
                   onChange={(e) => {
-                    const next = { ...team, captainPlayerId: e.target.value, name: team.id ? team.name : "" };
+                    const next = { ...team, captainPlayerId: e.target.value };
                     patch(team.key, next);
                     persistTeam(next);
                   }}

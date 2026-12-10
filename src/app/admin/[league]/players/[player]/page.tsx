@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { findNameMatches, type NamedPlayer } from "@/lib/name-match";
-import type { CustomField, PlayerWithContact, Position } from "@/lib/types";
+import { compareSeasons, teamCaptains } from "@/lib/seasons";
+import type { CustomField, PlayerWithContact, Position, Season } from "@/lib/types";
 import { MergePlayer } from "./merge-player";
 import { PlayerEditor } from "./player-editor";
 
@@ -17,7 +18,7 @@ export default function PlayerPage({ params }: PageProps<"/admin/[league]/player
   );
 }
 
-type SeasonCol = { id: string; name: string; starts_on: string | null };
+type SeasonCol = Season;
 type HistoryRow = {
   season_id: string;
   round: number | null;
@@ -44,7 +45,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
     supabase.from("positions").select("*").eq("league_id", league.id).returns<Position[]>(),
     supabase
       .from("seasons")
-      .select("id, name, starts_on")
+      .select("*")
       .eq("league_id", league.id)
       .order("starts_on", { ascending: true, nullsFirst: false })
       .order("name")
@@ -73,6 +74,15 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
 
   const positionsById = new Map((positions ?? []).map((p) => [p.id, p]));
   const historyBySeason = new Map((history ?? []).map((h) => [h.season_id, h]));
+  // Most recent first
+  const drafted = [...(seasons ?? [])]
+    .sort(compareSeasons)
+    .reverse()
+    .flatMap((season) => {
+      const h = historyBySeason.get(season.id);
+      return h ? [{ season, h }] : [];
+    });
+  const captains = await teamCaptains(supabase, drafted.map((d) => d.season.id));
   const partnerBySeason = new Map(
     (links ?? []).map((l) => {
       const p = others.find((o) => o.id === l.partner_id);
@@ -100,48 +110,42 @@ async function PlayerDetails({ params }: { params: PageProps<"/admin/[league]/pl
       </PlayerEditor>
 
       <Card title="Draft history">
-        {seasons?.length ? (
-          <div className="-mx-1 overflow-x-auto px-1">
-            <div className="flex gap-2">
-              {seasons.map((s) => {
-                const h = historyBySeason.get(s.id);
-                const pos = h?.position_id ? positionsById.get(h.position_id) : undefined;
-                return (
-                  <div key={s.id} className="w-28 shrink-0 overflow-hidden rounded-lg border border-neutral-200 text-center text-sm dark:border-neutral-800">
-                    <div className="truncate bg-neutral-100 px-2 py-1 text-xs font-medium dark:bg-neutral-800" title={s.name}>
-                      {s.name}
-                    </div>
-                    {h ? (
-                      <div className="px-2 py-2" style={pos ? { backgroundColor: `${pos.color}26`, borderTop: `3px solid ${pos.color}` } : undefined}>
-                        <div className="font-semibold">
-                          Round {h.round ?? "?"}
-                          {h.is_captain && (
-                            <span className="ml-1 text-amber-500" title="Captain">
-                              ★
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-neutral-500">
-                          {h.overall ? `Pick ${h.overall}` : ""}
-                          {pos ? ` · ${pos.name}` : ""}
-                        </div>
-                        {h.team_name && <div className="truncate text-xs text-neutral-500">{h.team_name}</div>}
-                        {partnerBySeason.get(s.id) && (
-                          <div className="truncate text-xs text-neutral-500" title={`Package deal with ${partnerBySeason.get(s.id)}`}>
-                            🔗 {partnerBySeason.get(s.id)}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="px-2 py-4 text-neutral-400">—</div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {drafted.length ? (
+          <ul className="space-y-1 text-sm">
+            {drafted.map(({ season, h }) => {
+              const pos = h.position_id ? positionsById.get(h.position_id) : undefined;
+              const parts = [
+                h.round ? `${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—",
+                h.team_name,
+                h.team_name ? captains.get(`${season.id}:${h.team_name}`) : null,
+              ].filter(Boolean);
+              const partner = partnerBySeason.get(season.id);
+              return (
+                <li
+                  key={season.id}
+                  className="border-l-4 border-neutral-200 pl-2 dark:border-neutral-800"
+                  style={pos ? { borderLeftColor: pos.color } : undefined}
+                  title={pos?.name}
+                >
+                  <span className="font-medium">{season.name}</span>
+                  <span className="text-neutral-500"> - </span>
+                  {parts.join(" - ")}
+                  {h.is_captain && (
+                    <span className="ml-1 text-amber-500" title="Captain">
+                      ★
+                    </span>
+                  )}
+                  {partner && (
+                    <span className="ml-1" title={`Package deal with ${partner}`}>
+                      🔗
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         ) : (
-          <p className="text-sm text-neutral-500">No seasons yet. Their round and pick will show here after each draft.</p>
+          <p className="text-sm text-neutral-500">No past drafts yet.</p>
         )}
       </Card>
 

@@ -21,7 +21,7 @@ async function Captains({ params }: { params: PageProps<"/admin/[league]/seasons
   const teams: TeamDraft[] = data.teams.map((t) => ({
     key: t.id,
     id: t.id,
-    name: t.name,
+    name: t.custom_name ? t.name : "",
     captainPlayerId: t.captain_player_id,
     captainRound: t.captain_round,
     deals: data.deals

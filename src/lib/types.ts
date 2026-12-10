@@ -88,7 +88,10 @@ export interface Season extends DraftSettingsRow {
 export interface Team {
   id: string;
   season_id: string;
+  /** Shown name: the custom name, or "Team <captain's first name>" */
   name: string;
+  /** False when no name was set and `name` is the default */
+  custom_name: boolean;
   captain_player_id: string;
   captain_round: number | null;
   draft_slot: number | null;

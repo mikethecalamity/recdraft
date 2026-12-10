@@ -90,3 +90,22 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
   refresh();
   return {};
 }
+
+/** Renames a team (blank = back to "Team <captain>"). Admins any team; captains their own. */
+export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId: string, name: string): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data } = ctx;
+  if (season.status === "locked") return { error: "This season is locked." };
+  if (!data.teams.some((t) => t.id === teamId)) return { error: "Team not found." };
+
+  const viewer = await getViewer(league.id, data.teams);
+  if (!viewer.userId) return { error: "Log in to rename your team." };
+  if (!viewer.isAdmin && !viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can rename it." };
+
+  const clean = name.trim().slice(0, 40);
+  const { error } = await db.from("teams").update({ name: clean || null }).eq("id", teamId).eq("season_id", season.id);
+  if (error) return { error: "Couldn't rename the team." };
+  refresh();
+  return {};
+}

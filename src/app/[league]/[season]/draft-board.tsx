@@ -7,7 +7,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { makePick, undoLastPick } from "./actions";
+import { makePick, renameTeam, undoLastPick } from "./actions";
 
 type Tab = "board" | "teams" | "available";
 
@@ -213,9 +213,7 @@ function Grid({
               return (
                 <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
                   <span className="block text-xs font-normal text-neutral-500">{preview ? "\u00a0" : `#${team.slot}`}</span>
-                  <span className="block truncate text-sm font-bold lg:text-base" title={team.name}>
-                    {team.name}
-                  </span>
+                  <TeamName data={data} team={team} className="text-sm font-bold lg:text-base" />
                 </th>
               );
             })}
@@ -309,6 +307,101 @@ function Cell({
   );
 }
 
+type BoardTeam = BoardData["teams"][number];
+
+/** 2025 Fall - 3 (#9) - Ballers - Tyler Holl */
+function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
+  const parts = [h.round ? `${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", h.team, h.captain].filter(Boolean);
+  return (
+    <>
+      <span className="font-medium">{h.season}</span>
+      <span className="text-neutral-500"> - </span>
+      {parts.join(" - ")}
+      {h.wasCaptain && (
+        <span className="ml-1 text-amber-500" title="Captain">
+          ★
+        </span>
+      )}
+      {h.partner && (
+        <span className="ml-1" title={`Package deal with ${h.partner}`}>
+          🔗
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Team name; admins and the team's own captain can click it to rename (blank = default name). */
+function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
+  const canEdit = data.season.status !== "locked" && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(team.customName);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const cancelled = useRef(false);
+
+  if (!canEdit) {
+    return (
+      <span className={`block truncate ${className}`} title={team.name}>
+        {team.name}
+      </span>
+    );
+  }
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setValue(team.customName);
+          setError(null);
+          cancelled.current = false;
+          setEditing(true);
+        }}
+        title="Rename team"
+        className={`group flex max-w-full items-center gap-1 text-left ${className}`}
+      >
+        <span className="truncate">{team.name}</span>
+        <span aria-hidden className="text-xs font-normal text-neutral-400 group-hover:text-emerald-600">
+          ✎
+        </span>
+      </button>
+    );
+  }
+  const save = () => {
+    if (cancelled.current || value.trim() === team.customName) return setEditing(false);
+    start(async () => {
+      const r = await renameTeam(data.league.slug, data.season.slug, team.id, value);
+      if (r.error) return setError(r.error);
+      setEditing(false);
+      router.refresh();
+    });
+  };
+  return (
+    <span className="block">
+      <input
+        autoFocus
+        value={value}
+        maxLength={40}
+        disabled={pending}
+        placeholder={team.defaultName}
+        aria-label="Team name"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            cancelled.current = true;
+            setEditing(false);
+          }
+        }}
+        className={`w-full min-w-0 rounded border border-emerald-500 bg-white px-1 py-0.5 font-sans dark:bg-neutral-900 ${className}`}
+      />
+      {error && <span className="block text-xs font-normal text-red-600 dark:text-red-400">{error}</span>}
+    </span>
+  );
+}
+
 function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
   const { board, teams, players } = data;
   const ordered = board ? board.teamOrder.map((id) => teams.find((t) => t.id === id)!) : [...teams].sort((a, b) => a.name.localeCompare(b.name));
@@ -323,7 +416,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
         return (
           <section key={team.id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
             <h2 className="flex items-baseline justify-between gap-2">
-              <span className="truncate font-bold">{team.name}</span>
+              <TeamName data={data} team={team} className="font-bold" />
               {team.slot && <span className="text-xs text-neutral-500">pick #{team.slot}</span>}
             </h2>
             <ul className="mt-2 space-y-1 text-sm">
@@ -447,36 +540,21 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-neutral-500">Draft history</h3>
           {player.history.length ? (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {player.history.map((h) => {
+            <ul className="space-y-1 text-sm">
+              {player.history.slice(0, 5).map((h) => {
                 const pos = h.positionId ? positionById.get(h.positionId) : undefined;
                 return (
-                  <div
+                  <li
                     key={h.season}
-                    className="w-24 shrink-0 rounded-lg border border-neutral-200 px-2 py-1.5 text-center text-xs dark:border-neutral-800"
-                    style={pos ? { backgroundColor: `${pos.color}26`, borderTop: `3px solid ${pos.color}` } : undefined}
+                    className="border-l-4 border-neutral-200 pl-2 dark:border-neutral-800"
+                    style={pos ? { borderLeftColor: pos.color } : undefined}
+                    title={pos?.name}
                   >
-                    <div className="truncate font-medium" title={h.season}>
-                      {h.season}
-                    </div>
-                    <div className="text-sm font-semibold">
-                      {h.round ? `Round ${h.round}` : "—"}
-                      {h.captain && (
-                        <span className="ml-1 text-amber-500" title="Captain">
-                          ★
-                        </span>
-                      )}
-                      {h.partner && (
-                        <span className="ml-1" title={`Package deal with ${h.partner}`}>
-                          🔗
-                        </span>
-                      )}
-                    </div>
-                    {h.overall && <div className="text-neutral-500">Pick {h.overall}</div>}
-                  </div>
+                    <HistoryLine h={h} />
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           ) : (
             <p className="text-sm text-neutral-500">No past drafts yet.</p>
           )}
