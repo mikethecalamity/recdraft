@@ -71,7 +71,27 @@ export function RosterEditor({
   }
 
   const counted = rows.filter((r) => r.included && !coachIds.includes(r.id));
-  const countOk = exact ? counted.length === required : counted.length >= required;
+  const totalOk = exact ? counted.length === required : counted.length >= required;
+
+  // Per-position check: exact mode needs exactly teams × count of each, at-least mode at least that
+  const byPosition = positionsEnabled
+    ? positions.map((p) => {
+        const have = counted.filter((r) => r.positionId === p.id).length;
+        const need = (limits[p.id] ?? 0) * teamCount;
+        return { p, have, need, ok: exact ? have === need : have >= need };
+      })
+    : [];
+  const missingPosition = positionsEnabled ? counted.filter((r) => !r.positionId).length : 0;
+  const fixes = [
+    ...byPosition
+      .filter((x) => !x.ok)
+      .map((x) =>
+        x.have < x.need ? `add ${x.need - x.have} ${x.p.name}${x.need - x.have === 1 ? "" : "s"}` : `remove ${x.have - x.need} ${x.p.name}${x.have - x.need === 1 ? "" : "s"}`,
+      ),
+    ...(missingPosition ? [`set a position for ${missingPosition} player${missingPosition === 1 ? "" : "s"}`] : []),
+  ];
+  const countOk = totalOk && fixes.length === 0;
+
   const q = query.trim().toLowerCase();
   const visible = q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : rows;
 
@@ -83,23 +103,22 @@ export function RosterEditor({
           {counted.length} of {exact ? "" : "at least "}
           {required} players checked in ({teamCount} teams)
         </p>
-        {positionsEnabled && positions.length > 0 && (
+        {byPosition.length > 0 && (
           <div className="flex flex-wrap gap-3 text-xs">
-            {positions.map((p) => {
-              const have = counted.filter((r) => r.positionId === p.id).length;
-              const need = (limits[p.id] ?? 0) * teamCount;
-              const ok = exact ? have === need : have >= need;
-              return (
-                <span key={p.id} className={`flex items-center gap-1 ${ok ? "text-neutral-500" : "text-amber-700 dark:text-amber-400"}`}>
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
-                  {p.name} {have}/{need}
-                </span>
-              );
-            })}
-            {counted.some((r) => !r.positionId) && (
-              <span className="text-amber-700 dark:text-amber-400">{counted.filter((r) => !r.positionId).length} without a position</span>
-            )}
+            {byPosition.map(({ p, have, need, ok }) => (
+              <span key={p.id} className={`flex items-center gap-1 ${ok ? "text-neutral-500" : "font-medium text-amber-700 dark:text-amber-400"}`}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
+                {p.name} {have}/{exact ? "" : "≥"}
+                {need}
+                {ok && " ✓"}
+              </span>
+            ))}
           </div>
+        )}
+        {fixes.length > 0 && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            To fix: {fixes.join(" · ").replace(/^./, (c) => c.toUpperCase())}
+          </p>
         )}
         <input
           type="search"

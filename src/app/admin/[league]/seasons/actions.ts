@@ -328,3 +328,45 @@ export async function removePackageDeal(leagueSlug: string, seasonSlug: string, 
   const { error } = await db.from("package_deals").delete().eq("team_id", teamId).eq("player_id", playerId);
   return error ? { error: "Couldn't remove it." } : {};
 }
+
+/**
+ * Replaces this season's roster with another season's players (at the
+ * positions they had then). Captains on their own team and package-deal
+ * partners stay checked in.
+ */
+export async function fillRoster(leagueSlug: string, seasonSlug: string, fromSeasonId: string): Promise<{ error?: string; count?: number }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
+
+  const db = createAdminClient();
+  const { data: from } = await db.from("seasons").select("id").eq("id", fromSeasonId).eq("league_id", league.id).maybeSingle();
+  if (!from || fromSeasonId === season.id) return { error: "Pick another season from this league." };
+
+  const data = await loadSeasonData(supabase, season);
+  const keep = new Set([...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
+
+  const { data: source } = await db
+    .from("season_players")
+    .select("player_id, position_id")
+    .eq("season_id", fromSeasonId)
+    .returns<{ player_id: string; position_id: string | null }[]>();
+  if (!source?.length) return { error: "That season has no players checked in." };
+
+  const remove = data.roster.filter((r) => !keep.has(r.player_id)).map((r) => r.player_id);
+  if (remove.length) {
+    const { error } = await db.from("season_players").delete().eq("season_id", season.id).in("player_id", remove);
+    if (error) return { error: "Couldn't clear the roster." };
+  }
+  const keptPositions = new Map(data.roster.filter((r) => keep.has(r.player_id)).map((r) => [r.player_id, r.position_id]));
+  const rows = source.map((r) => ({
+    season_id: season.id,
+    player_id: r.player_id,
+    // Captains/partners already set up this season keep their current position if they have one
+    position_id: keptPositions.get(r.player_id) ?? r.position_id,
+  }));
+  const { error } = await db.from("season_players").upsert(rows);
+  if (error) return { error: "Couldn't fill the roster." };
+  refresh();
+  return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size };
+}

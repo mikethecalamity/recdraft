@@ -4,6 +4,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { requiredPlayerCount } from "@/lib/draft";
 import { compareSeasons, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import type { Season, SeasonPlayerRow } from "@/lib/types";
+import { FillRoster } from "./fill-roster";
 import { RosterEditor, type RosterPlayer } from "./roster-editor";
 
 export default function RosterPage({ params }: PageProps<"/admin/[league]/seasons/[season]/roster">) {
@@ -30,7 +31,12 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
       .not("position_id", "is", null)
       .returns<SeasonPlayerRow[]>(),
   ]);
-  const order = new Map([...(otherSeasons ?? [])].sort(compareSeasons).map((s, i) => [s.id, i]));
+  const sortedOthers = [...(otherSeasons ?? [])].sort(compareSeasons);
+  const order = new Map(sortedOthers.map((s, i) => [s.id, i]));
+  // "Last season": the latest one that starts before this one (or the latest at all if this one has no start)
+  const before = sortedOthers.filter((s) => compareSeasons(s, season) < 0);
+  const last = (before.length ? before : sortedOthers).at(-1);
+  const newestFirst = sortedOthers.slice().reverse().map((s) => ({ id: s.id, name: s.name }));
   const lastPosition = new Map<string, { rank: number; position: string }>();
   for (const h of history ?? []) {
     const rank = order.get(h.season_id);
@@ -59,7 +65,15 @@ async function Roster({ params }: { params: PageProps<"/admin/[league]/seasons/[
       <p className="-mt-2 text-sm text-neutral-500">
         Check in everyone playing this season{season.positions_enabled ? " and set their position for it" : ""}. Changes save as you go.
       </p>
+      <FillRoster
+        leagueSlug={league.slug}
+        seasonSlug={season.slug}
+        last={last ? { id: last.id, name: last.name } : null}
+        others={newestFirst}
+        disabled={season.status !== "setup"}
+      />
       <RosterEditor
+        key={data.roster.map((r) => `${r.player_id}:${r.position_id}`).sort().join()}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         initial={players}
