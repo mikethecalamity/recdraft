@@ -51,10 +51,26 @@ previous season (or the league defaults if it's the first one).
   - short text
   - choice list (enum) with admin-defined options
 
+## Admin console layout
+
+- **Your leagues:** each league shows a summary ("2 active seasons · drafting now").
+  "Create new league" reveals the form.
+- **League dashboard:** Settings, Players and all seasons.
+  - Seasons are split into **Active Seasons** and **Past Seasons**. Archiving a season
+    moves it to Past Seasons.
+  - Sorted by start date, then name as a tiebreak.
+  - Each active season has a **Start Draft** button (asks to confirm). A started draft
+    can be **cancelled**, which clears its picks and returns it to setup.
+- **Players** is its own page: bulk-editable table, CSV import with a downloadable
+  example CSV. Each player has their own page with a pencil icon for admins to edit.
+- **Each season** has its own dashboard, including its **Draft settings** (the
+  season-level overrides of League settings).
+
 ## Season settings
 
 - Everything above (overridable)
 - Season slug, e.g. `2027-spring`
+- Start and end (month and year)
 - **Players included:** checkbox list of league players, prefilled from the previous
   season. Enforces the player count mode
 - **Player's position this season:** defaults to their last one; can change per season

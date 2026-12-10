@@ -22,9 +22,9 @@ async function Leagues() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("league_admins")
-    .select("leagues(*)")
+    .select("leagues(*, seasons(status, archived_at, is_historical))")
     .eq("user_id", user.id)
-    .returns<{ leagues: League }[]>();
+    .returns<{ leagues: League & { seasons: SeasonSummary[] } }[]>();
   const leagues = (data ?? []).map((row) => row.leagues).filter(Boolean);
 
   return (
@@ -38,7 +38,7 @@ async function Leagues() {
                 className="block rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
               >
                 <span className="font-semibold">{league.name}</span>
-                <span className="block text-sm text-neutral-500">recdraft/{league.slug}</span>
+                <span className="block text-sm text-neutral-500">{seasonSummary(league.seasons)}</span>
               </Link>
             </li>
           ))}
@@ -56,4 +56,14 @@ async function Leagues() {
       </form>
     </>
   );
+}
+
+type SeasonSummary = { status: string; archived_at: string | null; is_historical: boolean };
+
+/** "No active seasons", "1 active season", "2 active seasons · drafting now" */
+function seasonSummary(seasons: SeasonSummary[]): string {
+  const active = seasons.filter((s) => !s.archived_at && !s.is_historical);
+  const parts = [active.length ? `${active.length} active season${active.length === 1 ? "" : "s"}` : "No active seasons"];
+  if (active.some((s) => s.status === "drafting")) parts.push("drafting now");
+  return parts.join(" · ");
 }
