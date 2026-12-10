@@ -5,12 +5,12 @@ import {
   AddButton,
   inputClass,
   SaveBar,
-  normalizeHex,
   focusLeft,
   StatusText,
   TrashButton,
   type RowStatus,
 } from "@/components/autosave";
+import { ColorPicker } from "@/components/color-picker";
 import type { Position } from "@/lib/types";
 import { deletePosition, savePosition } from "./actions";
 
@@ -18,8 +18,7 @@ type Row = {
   key: string;
   id?: string;
   name: string;
-  color: string; // always a valid #rrggbb
-  hexText: string; // what's typed in the hex box (may be mid-edit)
+  color: string; // #rrggbb
   count: string;
   dirty: boolean;
   status: RowStatus;
@@ -33,7 +32,6 @@ function toRow(p: Position): Row {
     id: p.id,
     name: p.name,
     color: p.color,
-    hexText: p.color.toUpperCase(),
     count: String(p.roster_count),
     dirty: false,
     status: { state: "idle" },
@@ -63,7 +61,7 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
     const color = PALETTE[rowsRef.current.length % PALETTE.length];
     commitRows([
       ...rowsRef.current,
-      { key, name: "", color, hexText: color.toUpperCase(), count: "1", dirty: true, status: { state: "idle" } },
+      { key, name: "", color, count: "1", dirty: true, status: { state: "idle" } },
     ]);
     setFocusKey(key);
   }
@@ -72,8 +70,6 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
     const row = rowsRef.current.find((r) => r.key === key);
     if (!row) return;
 
-    // Snap an unfinished hex back to the last valid color
-    if (normalizeHex(row.hexText) !== row.color) update(key, { hexText: row.color.toUpperCase() });
     if (!row.dirty || row.status.state === "saving") return;
 
     if (!row.name.trim()) {
@@ -119,8 +115,8 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
       </p>
 
       {rows.length > 0 && (
-        <div className="grid grid-cols-[2.5rem_5.75rem_1fr_3.75rem_2.25rem] items-center gap-2 text-xs font-medium text-neutral-500">
-          <span className="col-span-2" />
+        <div className="grid grid-cols-[2.5rem_1fr_4rem_2.25rem] items-center gap-2 text-xs font-medium text-neutral-500">
+          <span />
           <span>Name</span>
           <span>Per team</span>
           <span />
@@ -130,23 +126,11 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
       <ul className="space-y-2">
         {rows.map((row) => (
           <li key={row.key} onBlur={(e) => focusLeft(e) && commit(row.key)}>
-            <div className="grid grid-cols-[2.5rem_5.75rem_1fr_3.75rem_2.25rem] items-center gap-2">
-              <input
-                type="color"
+            <div className="grid grid-cols-[2.5rem_1fr_4rem_2.25rem] items-center gap-2">
+              <ColorPicker
                 value={row.color}
-                aria-label={`${row.name || "Position"} color`}
-                onChange={(e) => update(row.key, { color: e.target.value, hexText: e.target.value.toUpperCase(), dirty: true })}
-                className="h-10 w-10 cursor-pointer rounded-lg border border-neutral-300 bg-transparent p-0.5 dark:border-neutral-700"
-              />
-              <input
-                value={row.hexText}
-                aria-label="Hex color"
-                spellCheck={false}
-                onChange={(e) => {
-                  const hex = normalizeHex(e.target.value);
-                  update(row.key, { hexText: e.target.value, ...(hex && { color: hex, dirty: true }) });
-                }}
-                className={`${inputClass} w-full font-mono text-sm uppercase`}
+                label={`${row.name || "Position"} color`}
+                onChange={(hex) => update(row.key, { color: hex.toLowerCase(), dirty: true })}
               />
               <input
                 value={row.name}

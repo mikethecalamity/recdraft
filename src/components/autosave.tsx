@@ -4,14 +4,6 @@ import { useState, type FocusEvent, type ReactNode } from "react";
 
 export type RowStatus = { state: "idle" | "saving" | "saved" | "error"; error?: string };
 
-/** "#3B82F6", "3b82f6", "#3bf", " #3BF " → "#3b82f6". Anything else → null. */
-export function normalizeHex(input: string): string | null {
-  const hex = input.trim().replace(/^#/, "").toLowerCase();
-  if (/^[0-9a-f]{6}$/.test(hex)) return `#${hex}`;
-  if (/^[0-9a-f]{3}$/.test(hex)) return `#${[...hex].map((c) => c + c).join("")}`;
-  return null;
-}
-
 /** In an onBlur handler: did focus leave the element (not just move between its own inputs)? */
 export function focusLeft(e: FocusEvent<HTMLElement>): boolean {
   return !e.currentTarget.contains(e.relatedTarget as Node | null);
