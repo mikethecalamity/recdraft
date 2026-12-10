@@ -24,12 +24,14 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 ## Up next: run the draft
 
-- [ ] Admin live-draft console: make a pick for any team, undo, change a pick, lock; draft marked complete after the last pick
+- [x] Picking on the board: captain on the clock (or an admin) drafts from player cards; legal picks only; admin undo; draft completes after the last pick
+- [ ] Admin: change a past pick, lock the draft (writes draft history)
 
 ## Later
 
 - [x] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★ captain and 🔗 package-deal corner markers, pre-draft preview
-- [ ] Captain magic links, captain draft screen (filters, priority list sort), team summary + Text Team
+- [ ] Captain priority list, sort by my list / A–Z, filters on custom fields
+- [ ] Captain team summary + Text Team, rename team, Join draft magic-link page
 - [ ] Admins who captain: same login for both (matching email), "Also a player" on the Admins page
 - [ ] Trades after the draft (N-for-N, admin approval), lock writes draft history
 - [x] League homepage link and season link on public boards

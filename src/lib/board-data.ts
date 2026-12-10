@@ -1,6 +1,8 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
+import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
+import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, loadSeasonData, playerName, seasonDates } from "./seasons";
 import { createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
@@ -31,6 +33,10 @@ export interface BoardData {
   available: string[];
   /** Current team of each drafted player (differs from the drafting team after a trade) */
   currentTeam: Record<string, string>;
+  /** Who's looking: admin and/or captain of which teams */
+  viewer: Omit<Viewer, "email" | "userId"> & { signedIn: boolean };
+  /** Players the team on the clock can legally take right now (position limits applied) */
+  pickable: string[];
 }
 
 /** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
@@ -113,6 +119,10 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       [],
     );
   }
+  const viewer = await getViewer(league.id, data.teams);
+  const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
+  const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
+
   const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
 
   return {
@@ -136,5 +146,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       .filter((id) => !drafted.has(id))
       .sort((a, b) => (players[a]?.name ?? "").localeCompare(players[b]?.name ?? "")),
     currentTeam: Object.fromEntries(data.picks.map((p) => [p.player_id, p.current_team_id])),
+    viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
+    pickable,
   };
 }

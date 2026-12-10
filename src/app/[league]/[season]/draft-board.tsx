@@ -1,12 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { BoardCell } from "@/lib/board";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
+import { makePick, undoLastPick } from "./actions";
 
 type Tab = "board" | "teams" | "available";
 
@@ -20,6 +21,15 @@ export function DraftBoard({ data }: { data: BoardData }) {
   const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
 
   useLiveRefresh(season.id);
+
+  // Picking: the captain on the clock, or any admin, can draft from the board
+  const clock = !preview && season.status === "drafting" ? board?.onClock : null;
+  const canPick = !!clock && (data.viewer.isAdmin || data.viewer.captainOf.includes(clock.teamId));
+  const pick: PickContext = {
+    canPick,
+    teamName: clock ? (teamById.get(clock.teamId)?.name ?? "") : "",
+    pickable: new Set(data.pickable),
+  };
 
   const last = board?.recent[0];
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
@@ -86,6 +96,8 @@ export function DraftBoard({ data }: { data: BoardData }) {
         )}
       </header>
 
+      <ViewerBanner data={data} canPick={canPick} />
+
       <nav className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit" role="tablist">
         {(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[])).map((t) => (
           <button
@@ -116,11 +128,11 @@ export function DraftBoard({ data }: { data: BoardData }) {
       {tab === "board" && board && (
         <>
           <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
-          <UndraftedStrip data={data} onOpen={setOpenPlayer} />
+          <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
         </>
       )}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
-      {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
+      {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} pick={pick} />}
 
       {positions.length > 0 && (
         <footer className="flex flex-wrap gap-4 pt-2 text-xs text-neutral-500">
@@ -136,7 +148,7 @@ export function DraftBoard({ data }: { data: BoardData }) {
       )}
 
       {openPlayer && players[openPlayer] && (
-        <PlayerCard player={players[openPlayer]} data={data} onClose={() => setOpenPlayer(null)} />
+        <PlayerCard player={players[openPlayer]} data={data} pick={pick} onClose={() => setOpenPlayer(null)} />
       )}
     </main>
   );
@@ -207,6 +219,7 @@ function Grid({
                 </th>
               );
             })}
+            <th className="w-5" aria-hidden />
           </tr>
         </thead>
         <tbody>
@@ -227,6 +240,12 @@ function Grid({
                   />
                 </td>
               ))}
+              <td
+                className="w-5 text-center align-middle text-sm text-neutral-400 dark:text-neutral-600"
+                title={row[0].overall < row[row.length - 1].overall ? "Picks go left to right" : "Picks go right to left"}
+              >
+                {preview ? "" : row[0].overall < row[row.length - 1].overall ? "→" : "←"}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -366,7 +385,7 @@ function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
   );
 }
 
-function PlayerCard({ player, data, onClose }: { player: BoardPlayer; data: BoardData; onClose: () => void }) {
+function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data: BoardData; pick: PickContext; onClose: () => void }) {
   const position = data.positions.find((p) => p.id === player.positionId);
   const positionById = new Map(data.positions.map((p) => [p.id, p]));
   useEffect(() => {
@@ -399,6 +418,10 @@ function PlayerCard({ player, data, onClose }: { player: BoardPlayer; data: Boar
             ×
           </button>
         </div>
+
+        {pick.canPick && data.available.includes(player.id) && (
+          <DraftButton player={player} data={data} pick={pick} onDone={onClose} />
+        )}
 
         {player.info.length > 0 && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
@@ -445,7 +468,7 @@ function PlayerCard({ player, data, onClose }: { player: BoardPlayer; data: Boar
  * Every player in the season, split into Undrafted and Drafted, each grouped
  * by position. Captains and package-deal players count as drafted from the start.
  */
-function Players({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void }) {
+function Players({ data, colorOf, onOpen, pick }: { data: BoardData; colorOf: ColorOf; onOpen: (id: string) => void; pick: PickContext }) {
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
@@ -496,7 +519,9 @@ function Players({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf;
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125"
+                      className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125 ${
+                        !showTeam && pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
+                      }`}
                       style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
                     >
                       <Avatar player={p} size="h-8 w-8 text-xs" />
@@ -563,7 +588,7 @@ function Players({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf;
  * Under the board on wide screens (laptops, TVs): who's still available, a
  * column per position. Phones use the Players tab instead.
  */
-function UndraftedStrip({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: string) => void; pick: PickContext }) {
   const list = data.available.map((id) => data.players[id]).filter(Boolean);
   const groups = data.positions.length
     ? [
@@ -573,17 +598,17 @@ function UndraftedStrip({ data, onOpen }: { data: BoardData; onOpen: (id: string
     : [{ key: "all", name: "", color: "", list }];
 
   return (
-    <section className="hidden space-y-3 border-t border-neutral-200 pt-4 lg:block dark:border-neutral-800">
+    <section className="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
       <h2 className="text-lg font-bold">
         Undrafted <span className="font-normal text-neutral-500">({list.length})</span>
       </h2>
       {list.length === 0 ? (
         <p className="text-sm text-neutral-500">Everyone&apos;s been drafted.</p>
       ) : (
-        <div className="flex gap-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
           {groups.map((g) => (
             // Each position gets room in proportion to how many players it has left
-            <div key={g.key} className="min-w-40 space-y-1.5" style={{ flex: `${Math.max(g.list.length, 4)} 1 0` }}>
+            <div key={g.key} className="min-w-40 space-y-1.5 sm:[flex:var(--grow)_1_0]" style={{ "--grow": Math.max(g.list.length, 4) } as React.CSSProperties}>
               {g.name && (
                 <h3 className="flex items-center gap-2 text-sm font-semibold">
                   {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
@@ -596,19 +621,140 @@ function UndraftedStrip({ data, onOpen }: { data: BoardData; onOpen: (id: string
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
-                      className="mb-1 block w-full truncate rounded px-2 py-1 text-left hover:brightness-110"
+                      className={`mb-1 block w-full truncate rounded px-2 py-1 text-left hover:brightness-110 ${
+                        pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
+                      }`}
                       style={g.color ? { backgroundColor: `${g.color}1f`, borderLeft: `3px solid ${g.color}` } : undefined}
                     >
                       {p.name}
                     </button>
                   </li>
                 ))}
-                {g.list.length === 0 && <li className="text-neutral-500">All drafted</li>}
+                {g.list.length === 0 && <li className="text-sm text-neutral-500">All drafted</li>}
               </ul>
             </div>
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+type PickContext = {
+  /** The viewer can make the current pick (captain on the clock, or an admin) */
+  canPick: boolean;
+  /** Team on the clock */
+  teamName: string;
+  /** Players that team can legally take */
+  pickable: Set<string>;
+};
+
+/** "You're on the clock", "3 picks until your turn", or admin controls. */
+function ViewerBanner({ data, canPick }: { data: BoardData; canPick: boolean }) {
+  const { viewer, board, season, teams } = data;
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (!viewer.signedIn || (!viewer.isAdmin && !viewer.captainOf.length)) return null;
+  if (season.status !== "drafting" && season.status !== "complete") {
+    return viewer.captainOf.length ? (
+      <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm dark:bg-neutral-900">
+        You&apos;re captaining <span className="font-semibold">{teams.find((t) => t.id === viewer.captainOf[0])?.name}</span>. You&apos;ll
+        draft from this page once the draft starts.
+      </p>
+    ) : null;
+  }
+
+  const clock = board?.onClock;
+  const mine = clock && viewer.captainOf.includes(clock.teamId);
+  const order = board ? board.grid.flat().sort((a, b) => a.overall - b.overall) : [];
+  const next = clock ? order.find((c) => c.overall > clock.overall && !c.marker && !c.playerId && viewer.captainOf.includes(c.teamId)) : undefined;
+  const picksAway = next && clock ? order.filter((c) => c.overall >= clock.overall && c.overall < next.overall && !c.marker).length : 0;
+  const clockTeam = clock ? teams.find((t) => t.id === clock.teamId)?.name : "";
+
+  const undo = () =>
+    confirm("Undo the last pick?") &&
+    start(async () => {
+      setError(null);
+      const r = await undoLastPick(data.league.slug, season.slug);
+      if (r.error) setError(r.error);
+    });
+
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 ${
+        mine ? "animate-pulse bg-emerald-600 text-white [animation-iteration-count:3]" : "bg-neutral-100 dark:bg-neutral-900"
+      }`}
+    >
+      <p className="text-sm">
+        {mine ? (
+          <span className="text-base font-bold">You&apos;re on the clock! Tap a player to draft them.</span>
+        ) : canPick ? (
+          <>
+            Admin: you can pick for <span className="font-semibold">{clockTeam}</span>. Tap a player to draft them.
+          </>
+        ) : viewer.captainOf.length && clock ? (
+          next ? (
+            <>
+              {picksAway} pick{picksAway === 1 ? "" : "s"} until your turn.
+            </>
+          ) : (
+            "Your roster is full."
+          )
+        ) : season.status === "complete" ? (
+          "The draft is complete."
+        ) : null}
+      </p>
+      <span className="flex items-center gap-2">
+        {error && <span className="text-xs text-red-600 dark:text-red-300">{error}</span>}
+        {viewer.isAdmin && (board?.made ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={undo}
+            disabled={pending}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
+              mine ? "bg-white/20 hover:bg-white/30" : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+            }`}
+          >
+            {pending ? "Undoing…" : "Undo last pick"}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** In the player card: draft this player (or why they can't be drafted right now). */
+function DraftButton({ player, data, pick, onDone }: { player: BoardPlayer; data: BoardData; pick: PickContext; onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const allowed = pick.pickable.has(player.id);
+  const position = data.positions.find((p) => p.id === player.positionId)?.name;
+
+  if (!allowed) {
+    return (
+      <p className="rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+        {pick.teamName} can&apos;t take another {position ?? "player at this position"}: those spots are full.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await makePick(data.league.slug, data.season.slug, player.id);
+            if (r.error) setError(r.error);
+            else onDone();
+          })
+        }
+        className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+      >
+        {pending ? "Drafting…" : `Draft ${player.firstName} to ${pick.teamName}`}
+      </button>
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+    </div>
   );
 }
