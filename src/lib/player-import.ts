@@ -50,8 +50,9 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/[_-]+/g, " ").replac
  * are new players and get a slug made from their name. Blank cells never
  * overwrite existing data, so a file with only some columns is a partial update.
  *
- * `sameAs` maps a line number to an existing slug when the admin has said a
- * row with a similar name is the same person (from the import preview).
+ * `sameAs` maps a line number to the admin's answer for a row whose name looks
+ * like an existing player: "<slug>" (same person, keep their name),
+ * "rename:<slug>" (same person, use the file's name) or "" (new player).
  */
 export function readPlayersCsv(
   text: string,
@@ -120,10 +121,16 @@ export function readPlayersCsv(
       if (player.isNew && !player.first_name) {
         errors.push(`Line ${line}: no player has the slug "${player.slug}", and there's no first name to add them as new.`);
       }
-    } else if (player.first_name && sameAs[line] && existing.has(sameAs[line])) {
-      // Admin confirmed this row is an existing player with a different spelling
-      player.slug = sameAs[line];
+    } else if (player.first_name && sameAs[line] && existing.has(sameAs[line].replace(/^rename:/, ""))) {
+      // Admin confirmed this row is an existing player with a different spelling.
+      // Keep their current name unless they chose to rename them.
+      const rename = sameAs[line].startsWith("rename:");
+      player.slug = sameAs[line].replace(/^rename:/, "");
       player.isNew = false;
+      if (!rename) {
+        delete player.first_name;
+        delete player.last_name;
+      }
     } else if (player.first_name) {
       player.slug = uniqueSlug(slugify(player.first_name, player.last_name ?? ""), taken);
       player.isNew = true;

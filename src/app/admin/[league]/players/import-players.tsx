@@ -158,16 +158,32 @@ export function ImportPlayers({ slug }: { slug: string }) {
                         {d.matches.map((m) => m.name).join(" and ")}.
                       </legend>
                       {d.matches.map((m) => (
-                        <label key={m.slug} className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name={`line-${d.line}`}
-                            checked={sameAs[d.line] === m.slug}
-                            onChange={() => answer(d.line, m.slug)}
-                            className="accent-emerald-600"
-                          />
-                          Same person as {m.name} <span className="text-neutral-500">({m.reason}), update them</span>
-                        </label>
+                        <div key={m.slug} className="space-y-1">
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`line-${d.line}`}
+                              checked={sameAs[d.line] === m.slug}
+                              onChange={() => answer(d.line, m.slug)}
+                              className="accent-emerald-600"
+                            />
+                            <span>
+                              Same person, keep &ldquo;{m.name}&rdquo; <span className="text-neutral-500">({m.reason})</span>
+                            </span>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`line-${d.line}`}
+                              checked={sameAs[d.line] === `rename:${m.slug}`}
+                              onChange={() => answer(d.line, `rename:${m.slug}`)}
+                              className="accent-emerald-600"
+                            />
+                            <span>
+                              Same person, rename {m.name} to &ldquo;{d.name}&rdquo;
+                            </span>
+                          </label>
+                        </div>
                       ))}
                       <label className="flex items-center gap-2">
                         <input
@@ -199,11 +215,11 @@ export function ImportPlayers({ slug }: { slug: string }) {
                               <dt className="text-neutral-500">{c.label}</dt>
                               <dd className="min-w-0 break-words">
                                 {c.before ? (
-                                  <span className="text-red-600 line-through dark:text-red-400">{c.before}</span>
+                                  <span className="rounded bg-red-100 px-1 text-red-700 line-through dark:bg-red-950 dark:text-red-300">{c.before}</span>
                                 ) : (
                                   <span className="text-neutral-400">(blank)</span>
                                 )}{" "}
-                                → <span className="text-emerald-700 dark:text-emerald-400">{c.after}</span>
+                                → <span className="rounded bg-emerald-100 px-1 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{c.after}</span>
                               </dd>
                             </div>
                           ))}

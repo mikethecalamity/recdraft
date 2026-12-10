@@ -117,10 +117,16 @@ describe("possible duplicates", () => {
     expect(players[1].possibleMatches).toEqual([]);
   });
 
-  it("'same person' turns the row into an update of that player", () => {
+  it("'same person' turns the row into an update of that player and keeps their name", () => {
     const { players, errors } = readPlayersCsv("first name,last name,height\nCait,Jones,68", fields, roster, { 2: "caitlin-jones" });
     expect(errors).toEqual([]);
     expect(players[0]).toMatchObject({ slug: "caitlin-jones", isNew: false, field_values: { "f-height": 68 }, possibleMatches: [] });
+    expect(players[0].first_name).toBeUndefined();
+  });
+
+  it("'same person, rename' updates their name to the file's spelling", () => {
+    const { players } = readPlayersCsv("first name,last name\nCait,Jones", fields, roster, { 2: "rename:caitlin-jones" });
+    expect(players[0]).toMatchObject({ slug: "caitlin-jones", isNew: false, first_name: "Cait", last_name: "Jones" });
   });
 
   it("'new person' keeps it new and stops asking", () => {
@@ -157,6 +163,25 @@ describe("importChanges", () => {
       },
       // Bo: email differs only by case (same), phone is new (blank before)
       { slug: "bo-diaz", name: "Bo Diaz", changes: [{ label: "Phone", before: "", after: "555-0101" }] },
+    ]);
+  });
+
+  it("shows just the email when only the email differs", () => {
+    const { players } = readPlayersCsv("slug,first name,last name,email,phone\njen-lee,Jen,Lee,jen@new.com,555 010 0102", fields, current);
+    expect(importChanges(players, current, fields)).toEqual([
+      { slug: "jen-lee", name: "Jen Lee", changes: [{ label: "Email", before: "jen@old.com", after: "jen@new.com" }] },
+    ]);
+  });
+
+  it("a confirmed nickname match keeps the name unless renaming", () => {
+    const roster: CurrentPlayer[] = [{ slug: "jen-lee", first_name: "Jennifer", last_name: "Lee", email: null, phone: null, field_values: {} }];
+    const csv = "first name,last name,phone\nJen,Lee,555-0101";
+    const keep = readPlayersCsv(csv, fields, roster, { 2: "jen-lee" }).players;
+    expect(importChanges(keep, roster, fields)[0].changes.map((c) => c.label)).toEqual(["Phone"]);
+    const rename = readPlayersCsv(csv, fields, roster, { 2: "rename:jen-lee" }).players;
+    expect(importChanges(rename, roster, fields)[0].changes).toEqual([
+      { label: "First name", before: "Jennifer", after: "Jen" },
+      { label: "Phone", before: "", after: "555-0101" },
     ]);
   });
 
