@@ -22,11 +22,19 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 2. First after the MVP
 
-- [ ] Email (priority 1): Resend on recdraft.app, connected in Supabase → Authentication → SMTP Settings
-      (sender noreply@recdraft.app). Needed before anyone besides you gets email (admin invites, captain links)
+- [ ] Email (priority 1): sending through Resend from mail.recdraft.app
+  - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
+  - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
+        open/click tracking off, DMARC TXT `_dmarc` = `v=DMARC1; p=none;`
+  - [ ] Resend API key: Sending access, mail.recdraft.app only ("Supabase SMTP")
+  - [ ] Supabase → Authentication → Emails → SMTP Settings: sender noreply@mail.recdraft.app, name RecDraft,
+        smtp.resend.com:465, user `resend`, password = the key. Then Rate Limits → ~150 emails/hour
+  - [ ] Test: Forgot password to an email outside the Supabase team; check delivery in Resend's logs
   - [ ] League emails from the league: send captain links (and later team emails) ourselves through
-        Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@recdraft.app>", with the login link made by
-        Supabase (generateLink). Account emails (sign up, password reset) stay noreply@recdraft.app
+        Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@mail.recdraft.app>", with the login link made
+        by Supabase (generateLink); needs RESEND_API_KEY in .env.local. Account emails (sign up, password
+        reset) stay noreply@mail.recdraft.app
+  - [ ] Optional: hello@recdraft.app forwarding to Gmail (Cloudflare Email Routing) for the Contact page
   - [ ] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
   - [ ] Update Supabase email templates to the `/auth/confirm` links in the README (may unlock once
@@ -56,7 +64,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] One email per player: once testing is done, don't allow two players in a league to share an email
       (right now it's allowed so one person can test several captains)
 
-- [ ] Deploy (e.g. Vercel) and pick a domain; update Supabase Site URL and redirect URLs; add
+- [ ] Deploy (e.g. Vercel) on recdraft.app (DNS on Cloudflare, records "DNS only"); update Supabase Site URL and redirect URLs; add
       SITE_ADMIN_EMAILS to the hosting settings
 - [ ] Two-step verification (authenticator app) required for site admins
 - [ ] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on (if not already)
