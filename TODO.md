@@ -22,8 +22,11 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 2. First after the MVP
 
-- [ ] Email (priority 1): connect a custom SMTP provider (Resend or Brevo) in Supabase → Authentication →
-      SMTP Settings. Needed before anyone besides you gets email (admin invites, captain login links)
+- [ ] Email (priority 1): Resend on recdraft.app, connected in Supabase → Authentication → SMTP Settings
+      (sender noreply@recdraft.app). Needed before anyone besides you gets email (admin invites, captain links)
+  - [ ] League emails from the league: send captain links (and later team emails) ourselves through
+        Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@recdraft.app>", with the login link made by
+        Supabase (generateLink). Account emails (sign up, password reset) stay noreply@recdraft.app
   - [ ] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
   - [ ] Update Supabase email templates to the `/auth/confirm` links in the README (may unlock once
