@@ -303,6 +303,26 @@ export function TeamSummary({
   const emails = members.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
   if (!team) return null;
 
+  // Everyone but the captain, grouped by position (league order), then by name
+  const teammates = members.filter((id) => id !== team.captainId);
+  const byName = (a: string, b: string) => (data.players[a]?.name ?? "").localeCompare(data.players[b]?.name ?? "");
+  const byPosition = [
+    ...data.positions.map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color as string | null,
+      ids: teammates.filter((id) => data.players[id]?.positionId === p.id),
+    })),
+    {
+      id: "none",
+      name: "No position",
+      color: null,
+      ids: teammates.filter((id) => !data.positions.some((p) => p.id === data.players[id]?.positionId)),
+    },
+  ]
+    .filter((g) => g.ids.length)
+    .map((g) => ({ ...g, ids: [...g.ids].sort(byName) }));
+
   return (
     <section className="space-y-3 rounded-xl border-2 border-emerald-500 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -347,32 +367,43 @@ export function TeamSummary({
         </span>
       </div>
       {!done && <p className="-mt-1 text-sm text-neutral-500">Text team shows up once the draft is locked.</p>}
-      <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
-        {members.map((id) => {
-          const c = contacts[id];
-          return (
-            <li key={id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
-              <span className="font-medium">
-                {data.players[id]?.name}
-                {id === team.captainId && <span className="ml-1 text-amber-500">★</span>}
-              </span>
-              <span className="flex flex-wrap gap-x-3 text-neutral-600 dark:text-neutral-300">
-                {c?.phone && (
-                  <a href={`tel:${c.phone}`} className="hover:underline">
-                    {c.phone}
-                  </a>
-                )}
-                {c?.email && (
-                  <a href={`mailto:${c.email}`} className="hover:underline">
-                    {c.email}
-                  </a>
-                )}
-                {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      {/* Teammates (not the captain themself), by position, then by name; each on two lines so they all line up */}
+      <div className="space-y-3">
+        {byPosition.map((group) => (
+          <section key={group.id} className="space-y-1">
+            {/* No headings when nobody has a position (e.g. positions are off) */}
+            {(group.id !== "none" || byPosition.length > 1) && (
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                {group.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: group.color }} aria-hidden />}
+                {group.name} <span className="font-normal">({group.ids.length})</span>
+              </h3>
+            )}
+            <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+              {group.ids.map((id) => {
+                const c = contacts[id];
+                return (
+                  <li key={id} className="min-w-0 py-1.5">
+                    <p className="font-medium">{data.players[id]?.name}</p>
+                    <p className="flex flex-wrap gap-x-3 text-neutral-600 dark:text-neutral-300">
+                      {c?.phone && (
+                        <a href={`tel:${c.phone}`} className="hover:underline">
+                          {c.phone}
+                        </a>
+                      )}
+                      {c?.email && (
+                        <a href={`mailto:${c.email}`} className="min-w-0 break-all hover:underline">
+                          {c.email}
+                        </a>
+                      )}
+                      {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
       {/* Trades: between "every team is full" and locked */}
       {data.season.status !== "locked" && <CaptainTrades data={data} teamId={teamId} />}
     </section>
