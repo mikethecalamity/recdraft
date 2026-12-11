@@ -209,15 +209,6 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
           onClose={() => setLockDismissed(true)}
         />
       )}
-      {!data.viewer.signedIn && season.status !== "locked" && !season.archived && (
-        <p className="text-sm text-neutral-500">
-          Captain?{" "}
-          <a href={`/${league.slug}/${season.slug}/join`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-            Join the draft
-          </a>{" "}
-          to pick from your phone.
-        </p>
-      )}
 
       {data.isPrivate && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
