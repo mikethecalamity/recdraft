@@ -9,6 +9,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { compareSeasons } from "@/lib/seasons";
 import type { Position, Season } from "@/lib/types";
 import { SeasonsList } from "./seasons/seasons-list";
+import { LeaguePrivacyButton } from "./league-privacy";
 import { displayUrl } from "@/lib/url";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin">): Promise<Metadata> {
@@ -58,16 +59,17 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
 
   return (
     <Page title={league.name} back={{ href: "/admin", label: "Your leagues" }}>
-      {league.homepage_url && (
-        <a
-          href={league.homepage_url}
-          target="_blank"
-          rel="noreferrer"
-          className="-mt-4 block text-sm text-emerald-700 hover:underline dark:text-emerald-400"
-        >
-          {displayUrl(league.homepage_url)} ↗
-        </a>
-      )}
+      <div className="-mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        {league.homepage_url && (
+          <a href={league.homepage_url} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline dark:text-emerald-400">
+            {displayUrl(league.homepage_url)} ↗
+          </a>
+        )}
+        {league.is_private && <span className="text-amber-700 dark:text-amber-400">🔒 Private: only admins can see this league</span>}
+        <span className="ml-auto">
+          <LeaguePrivacyButton slug={league.slug} isPrivate={league.is_private} />
+        </span>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Tile href={`/${league.slug}/admin/admins`} title="Admins" icon="🔑">
           {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}

@@ -25,6 +25,8 @@ export interface League extends DraftSettingsRow {
   homepage_url: string | null;
   /** League logo in the photos bucket */
   logo_path: string | null;
+  /** Only its admins and site admins can see it (not found for anyone else) */
+  is_private: boolean;
   created_at: string;
 }
 

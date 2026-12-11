@@ -179,3 +179,12 @@ export async function setSeasonLogo(slug: string, seasonSlug: string, path: stri
   refresh();
   return {};
 }
+
+/** Private: only this league's admins and site admins can see the league, its seasons and boards. */
+export async function setLeaguePrivate(slug: string, isPrivate: boolean): Promise<{ error?: string }> {
+  const { league } = await requireLeagueAdmin(slug);
+  const { error } = await createAdminClient().from("leagues").update({ is_private: isPrivate }).eq("id", league.id);
+  if (error) return { error: "Couldn't save that." };
+  refresh();
+  return {};
+}

@@ -82,7 +82,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
 
   return (
     <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: "League" }}>
-      <div className="-mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
+      <div className="-mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-neutral-500">
         <StatusBadge season={season} />
         {seasonDates(season) && <span>{seasonDates(season)}</span>}
         {season.link_url && (
@@ -119,18 +119,18 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
               teamNames={Object.fromEntries(data.teams.map((t) => [t.id, t.name]))}
             />
           ))}
-        {season.status === "setup" && !season.archived_at && (
-          <span className="ml-auto">
-            <PrivacyButton leagueSlug={league.slug} seasonSlug={season.slug} isPrivate={season.is_private} />
-          </span>
-        )}
         {data.picks.length > 0 && (
           <a
             href={`/${league.slug}/admin/seasons/${season.slug}/export`}
             className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
           >
-            Export draft
+            Export draft ⤓
           </a>
+        )}
+        {season.status === "setup" && !season.archived_at && (
+          <span className="ml-auto">
+            <PrivacyButton leagueSlug={league.slug} seasonSlug={season.slug} isPrivate={season.is_private} />
+          </span>
         )}
       </div>
 
