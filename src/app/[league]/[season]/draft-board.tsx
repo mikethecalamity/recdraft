@@ -75,7 +75,9 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
 
   // Picking: the captain on the clock, or any admin, can draft from the board
   const clock = !preview && season.status === "drafting" ? board?.onClock : null;
-  const canPick = !!clock && (data.viewer.isAdmin || data.viewer.captainOf.includes(clock.teamId));
+  // While the timer is paused only admins can pick
+  const paused = data.clock.pausedMs != null;
+  const canPick = !!clock && (data.viewer.isAdmin || (!paused && data.viewer.captainOf.includes(clock.teamId)));
   const pick: PickContext = {
     canPick,
     teamName: clock ? (teamById.get(clock.teamId)?.name ?? "") : "",
@@ -1181,7 +1183,10 @@ function ViewerBanner({
   }
 
   const clock = board?.onClock;
-  const mine = clock && viewer.captainOf.includes(clock.teamId);
+  const onClock = clock && viewer.captainOf.includes(clock.teamId);
+  // Paused: captains wait (admins can still pick for them)
+  const paused = !!onClock && data.clock.pausedMs != null && !viewer.isAdmin;
+  const mine = onClock && !paused;
   const order = board ? board.grid.flat().sort((a, b) => a.overall - b.overall) : [];
   const next = clock
     ? order.find((c) => c.overall > clock.overall && !c.marker && !c.playerId && viewer.captainOf.includes(c.teamId))
@@ -1215,7 +1220,9 @@ function ViewerBanner({
       }`}
     >
       <p className="text-sm">
-        {mine ? (
+        {paused ? (
+          <span className="font-semibold">⏸ The draft is paused. You&apos;re up as soon as it resumes.</span>
+        ) : mine ? (
           <span className="text-base font-bold">You&apos;re on the clock! Tap a player to draft them.</span>
         ) : canPick ? (
           <>

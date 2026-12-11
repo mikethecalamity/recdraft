@@ -45,6 +45,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   if (!viewer.isAdmin && !viewer.captainOf.includes(slot.teamId)) {
     return { error: viewer.captainOf.length ? "It isn't your turn yet." : "Only the captain on the clock can make this pick." };
   }
+  if (!viewer.isAdmin && season.clock_paused_ms != null) return { error: "The draft is paused. Try again once it resumes." };
 
   const check = validatePick(data.setup, order, picks, slot.teamId, playerId);
   if (!check.ok) return { error: check.error };
