@@ -9,7 +9,8 @@ export interface CaptainDeal {
   teamId: string;
   captainId: string;
   playerId: string;
-  round: number;
+  /** Null until picked on the Captains page */
+  round: number | null;
 }
 
 /** Package deals shown under each player (and editable with the 🔗 button) */
@@ -114,7 +115,7 @@ export function RosterEditor({
     const c = captainOf.get(captainId);
     const used = new Set([
       ...(c?.round != null ? [c.round] : []),
-      ...captainDeals.filter((d) => d.captainId === captainId).map((d) => d.round),
+      ...captainDeals.filter((d) => d.captainId === captainId && d.round != null).map((d) => d.round!),
     ]);
     return Array.from({ length: initialDeals.rounds }, (_, i) => i + 1).filter((r) => !used.has(r));
   }
@@ -151,8 +152,9 @@ export function RosterEditor({
       if (!o.included || o.id === r.id || mine.has(o.id) || inCaptainDeal(o.id)) return false;
       const otherCaptain = captainOf.has(o.id);
       // Captains pair with regular players who aren't in other deals; regular players with anyone else
-      if (isCaptain) return !otherCaptain && !links[o.id]?.length;
-      if (otherCaptain) return !links[r.id]?.length && freeRounds(o.id).length > 0;
+      // (anyone paired with them comes along as the captain's package deals too)
+      if (isCaptain) return !otherCaptain;
+      if (otherCaptain) return freeRounds(o.id).length > 0;
       return true;
     });
   }
@@ -348,14 +350,14 @@ export function RosterEditor({
                   ))}
                   {captainDeals
                     .filter((d) => d.captainId === r.id || d.playerId === r.id)
-                    .sort((a, b) => a.round - b.round)
+                    .sort((a, b) => (a.round ?? 99) - (b.round ?? 99))
                     .map((d) => (
                       <DealLine
                         key={`${d.captainId}:${d.playerId}`}
                         text={
                           d.captainId === r.id
-                            ? `Package deal with ${nameOf(d.playerId)} (round ${d.round})`
-                            : `Package deal with captain ${nameOf(d.captainId)} (round ${d.round})`
+                            ? `Package deal with ${nameOf(d.playerId)} (${d.round ? `round ${d.round}` : "pick a round on the Captains page"})`
+                            : `Package deal with captain ${nameOf(d.captainId)} (${d.round ? `round ${d.round}` : "pick a round on the Captains page"})`
                         }
                         onRemove={editable ? () => removeCaptainDeal(r.id, d) : undefined}
                       />
@@ -403,7 +405,7 @@ export function RosterEditor({
                         {partnerChoices(r).map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.name}
-                            {captainOf.has(o.id) ? " (captain)" : ""}
+                            {captainOf.has(o.id) ? " (captain)" : links[o.id]?.length ? " 🔗" : ""}
                           </option>
                         ))}
                       </select>

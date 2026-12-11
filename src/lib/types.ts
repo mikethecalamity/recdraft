@@ -118,7 +118,8 @@ export interface Team {
 export interface PackageDealRow {
   team_id: string;
   player_id: string;
-  round: number;
+  /** Null until picked (a player paired with others who became a captain brings them in without one) */
+  round: number | null;
 }
 
 export interface SeasonPlayerRow {

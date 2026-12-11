@@ -126,10 +126,10 @@ export function CaptainsEditor({
   const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
   const onRoster = new Set(rosterIds);
   // Playing captains and package-deal partners come from the roster; coaching captains can be anyone
-  // Players in a package deal with another regular player can't also be a captain or in a captain's deal
+  // Players paired with other players (🔗) bring them along as this captain's package deals
   const linked = new Set(linkedIds);
-  const captainChoices = (captainOnTeam ? players.filter((p) => onRoster.has(p.id)) : players).filter((p) => !linked.has(p.id));
-  const dealChoices = players.filter((p) => onRoster.has(p.id) && !linked.has(p.id));
+  const captainChoices = captainOnTeam ? players.filter((p) => onRoster.has(p.id)) : players;
+  const dealChoices = players.filter((p) => onRoster.has(p.id));
   const options = (list: Option[], current: string) => list.filter((p) => p.id === current || !taken(current).has(p.id));
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? "";
 
@@ -251,6 +251,7 @@ export function CaptainsEditor({
                         .map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
+                            {linked.has(p.id) ? " 🔗" : ""}
                           </option>
                         ))}
                     </select>

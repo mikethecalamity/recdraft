@@ -24,7 +24,8 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
   const { league: leagueSlug, season: seasonSlug } = await params;
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if ((season.status !== "complete" && season.status !== "locked") || season.archived_at || season.is_historical) notFound();
+  // Started drafts (running, done or locked); not while a package deal is waiting to be placed
+  if (season.status === "setup" || season.pending_deal || season.archived_at || season.is_historical) notFound();
   const data = await loadSeasonData(supabase, season);
 
   const teams = [...data.teams].sort((a, b) => (a.draft_slot ?? 0) - (b.draft_slot ?? 0));
@@ -45,7 +46,19 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
   );
 
   return (
-    <Page title="Edit board" back={{ href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }}>
+    <Page
+      title="Edit board"
+      back={
+        season.status === "drafting"
+          ? { href: `/${league.slug}/${season.slug}`, label: "Draft board" }
+          : { href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }
+      }
+    >
+      {season.status === "drafting" && (
+        <p className="-mt-2 text-sm text-amber-700 dark:text-amber-400">
+          The draft is running. Saving puts the board back the way you leave it, and the next open spot goes on the clock.
+        </p>
+      )}
       <EditBoard
         leagueSlug={league.slug}
         seasonSlug={season.slug}

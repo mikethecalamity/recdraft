@@ -4,6 +4,7 @@ import {
   buildPickOrder,
   canTeamTake,
   dealGroup,
+  dealGroupProblem,
   openRounds,
   currentSlot,
   defaultTeamName,
@@ -297,6 +298,33 @@ describe("season setup", () => {
     expect(validateSeasonSetup(setup)).toEqual([]);
     setup.teams[1].packageDeals[1].round = 3;
     expect(validateSeasonSetup(setup).join(" ")).toMatch(/two locked players in the same round/);
+  });
+
+  it("package deals have to fit on one team", () => {
+    // Every team has 2 setters: a captain who's a setter can't bring two more
+    const setup = volleyball();
+    setup.teams[1].packageDeals.push({ playerId: "s1", round: 3 }, { playerId: "s2", round: 4 });
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/Captain c2's package deals: 3 players at one position, but a team only has 2/);
+    expect(dealGroupProblem(volleyball(), ["s1", "s2"])).toBeNull();
+    expect(dealGroupProblem(volleyball(), ["s1", "s2", "s3"])).toMatch(/3 players at one position/);
+    expect(dealGroupProblem(volleyball(), ["h1", "h2", "h3", "h4", "h5", "s1", "s2", "s3"])).toMatch(
+      /8 players, but a team only has 7 spots/,
+    );
+    // A regular chain too
+    const chain = volleyball();
+    chain.links = [
+      ["s1", "s2"],
+      ["s2", "s1"],
+      ["s2", "s3"],
+      ["s3", "s2"],
+    ];
+    expect(validateSeasonSetup(chain).join(" ")).toMatch(/Package deal s1 \+ s2 \+ s3: 3 players at one position/);
+  });
+
+  it("a package deal without a round blocks the draft", () => {
+    const setup = volleyball();
+    setup.teams[1].packageDeals.push({ playerId: "h1", round: null });
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/Package deal for h1 needs a round/);
   });
 
   it("regular players' package deals can't include a captain or a captain's deal", () => {

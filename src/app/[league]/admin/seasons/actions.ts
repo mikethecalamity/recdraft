@@ -5,7 +5,15 @@ import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
-import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
+import {
+  buildPickOrder,
+  dealGroup,
+  dealGroupProblem,
+  initialLockedPicks,
+  shuffleDraftSlots,
+  slugify,
+  validateSeasonSetup,
+} from "@/lib/draft";
 import { PICK_SECONDS } from "@/lib/clock";
 import { randomBytes } from "node:crypto";
 import { leagueSender, mockLinkEmail, sendEmail } from "@/lib/email";
@@ -14,7 +22,7 @@ import { saveLeagueMock } from "@/lib/mock-editor-data";
 import { linkOrigin } from "@/lib/site-url";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { CountMode, DraftFormat, FormState, OrderMode } from "@/lib/types";
+import type { CountMode, DraftFormat, FormState, OrderMode, Season } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
 
 /** Month/year selects ("9" + "2026") → "2026-09-01", or null when blank. */
@@ -291,6 +299,37 @@ async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
   };
 }
 
+/** The season's data with the server key (for package-deal checks). */
+async function seasonData(seasonId: string) {
+  const db = createAdminClient();
+  const { data: season } = await db.from("seasons").select("*").eq("id", seasonId).single<Season>();
+  return loadSeasonData(db, season!);
+}
+
+/** Player and position names, for readable messages. */
+function namesOf(data: Awaited<ReturnType<typeof loadSeasonData>>): Record<string, string> {
+  return {
+    ...Object.fromEntries([...data.players.values()].map((p) => [p.id, playerName(p)])),
+    ...Object.fromEntries(data.positions.map((p) => [p.id, p.name])),
+  };
+}
+
+/**
+ * Players paired with each other join a captain's team: their package deals become
+ * captain deals (each needs a round, picked on the Captains page).
+ */
+async function moveIntoCaptainDeals(seasonId: string, teamId: string, groupIds: string[], dealIds: string[]) {
+  const db = createAdminClient();
+  const ids = groupIds.join(",");
+  await db.from("season_links").delete().eq("season_id", seasonId).or(`player_id.in.(${ids}),partner_id.in.(${ids})`);
+  if (dealIds.length) {
+    await db.from("package_deals").upsert(
+      dealIds.map((player_id) => ({ team_id: teamId, player_id, round: null })),
+      { ignoreDuplicates: true },
+    );
+  }
+}
+
 async function onRoster(seasonId: string, playerId: string): Promise<boolean> {
   const { data } = await createAdminClient()
     .from("season_players")
@@ -340,14 +379,21 @@ export async function saveTeam(
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
   }
+  // Paired with other players: they come along as this captain's package deals
+  let bringAlong: string[] = [];
   if (!renameOnly) {
-    const { data: linked } = await db
-      .from("season_links")
-      .select("player_id")
-      .eq("season_id", ctx.seasonId)
-      .eq("player_id", player.id)
-      .limit(1);
-    if (linked?.length) return { error: "They're in a package deal with another player. Remove it on the Roster page first." };
+    const data = await seasonData(ctx.seasonId);
+    bringAlong = dealGroup(data.setup, player.id);
+    if (bringAlong.length) {
+      const existing = data.deals.filter((d) => d.team_id === input.teamId).map((d) => d.player_id);
+      const names = namesOf(data);
+      const problem = dealGroupProblem(data.setup, [...(ctx.captainOnTeam ? [player.id] : []), ...existing, ...bringAlong], names);
+      if (problem) {
+        return {
+          error: `Their package deals (${bringAlong.map((id) => names[id]).join(", ")}) would join their team, but that's ${problem}.`,
+        };
+      }
+    }
   }
   // No name = "Team <captain's first name>", which follows the captain
   const name = input.name?.trim() || null;
@@ -369,6 +415,10 @@ export async function saveTeam(
       .single<{ id: string }>();
     if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't add the captain." };
     input.teamId = data.id;
+  }
+  if (bringAlong.length) {
+    await moveIntoCaptainDeals(ctx.seasonId, input.teamId, [player.id, ...bringAlong], bringAlong);
+    refresh();
   }
   return { teamId: input.teamId, name: name ?? "" };
 }
@@ -407,19 +457,28 @@ export async function savePackageDeal(
       teams.map((t) => t.id),
     );
   if (other?.some((d) => d.team_id !== input.teamId)) return { error: "They're already in another team's package deal." };
-  const { data: linked } = await db
-    .from("season_links")
-    .select("player_id")
-    .eq("season_id", ctx.seasonId)
-    .eq("player_id", input.playerId)
-    .limit(1);
-  if (linked?.length) return { error: "They're in a package deal with another player. Remove it on the Roster page first." };
+
+  // Everyone on this captain's deals (and anyone paired with the new player) has to fit on one team
+  const data = await seasonData(ctx.seasonId);
+  const group = dealGroup(data.setup, input.playerId);
+  const captain = teams.find((t) => t.id === input.teamId)!.captain_player_id;
+  const existing = data.deals
+    .filter((d) => d.team_id === input.teamId && d.player_id !== input.previousPlayerId && d.player_id !== input.playerId)
+    .map((d) => d.player_id);
+  const names = namesOf(data);
+  const problem = dealGroupProblem(data.setup, [...(ctx.captainOnTeam ? [captain] : []), ...existing, input.playerId, ...group], names);
+  if (problem) return { error: `That's too many package deals for one team: ${problem}.` };
 
   if (input.previousPlayerId && input.previousPlayerId !== input.playerId) {
     await db.from("package_deals").delete().eq("team_id", input.teamId).eq("player_id", input.previousPlayerId);
   }
   const { error } = await db.from("package_deals").upsert({ team_id: input.teamId, player_id: input.playerId, round: input.round });
   if (error) return { error: "Couldn't save the package deal." };
+  // Players they were paired with come along too (rounds still to pick)
+  if (group.length) {
+    await moveIntoCaptainDeals(ctx.seasonId, input.teamId, [input.playerId, ...group], group);
+    refresh();
+  }
   return {};
 }
 
@@ -548,7 +607,7 @@ export async function deleteSeason(leagueSlug: string, seasonSlug: string, backT
 }
 
 /**
- * Saves a rearranged finished draft (admin drag and drop). `placement` maps
+ * Saves a rearranged draft (admin drag and drop, during or after the draft). `placement` maps
  * player id → spot (team column in draft order, round) or null for undrafted.
  * Captains and package deals stay where they are.
  */
@@ -557,7 +616,8 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (season.is_historical) return { error: "Imported seasons can't be rearranged here." };
-  if (season.status !== "complete" && season.status !== "locked") return { error: "Only a finished draft can be rearranged." };
+  if (season.status === "setup") return { error: "The draft hasn't started yet." };
+  if (season.pending_deal) return { error: "Place the package deal first." };
 
   const data = await loadSeasonData(supabase, season);
   const order = buildPickOrder(data.setup);
@@ -585,7 +645,8 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
 
   const { error } = await createAdminClient().rpc("rearrange_picks", { p_season: season.id, p_picks: picks });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't save the board." };
-  redirect(`/${league.slug}/admin/seasons/${season.slug}`);
+  // Mid-draft: back to the live board
+  redirect(season.status === "drafting" ? `/${league.slug}/${season.slug}` : `/${league.slug}/admin/seasons/${season.slug}`);
 }
 
 /** Private seasons are only visible to league admins. Only before the draft starts. */
@@ -710,6 +771,10 @@ export async function setSeasonLink(
     if (withCaptain.has(playerId) || withCaptain.has(partnerId)) {
       return { error: "Captains' package deals need a round. Pick the captain in the list to choose one." };
     }
+    // The joined-up group has to fit on one team
+    const group = [...new Set([playerId, partnerId, ...dealGroup(data.setup, playerId), ...dealGroup(data.setup, partnerId)])];
+    const problem = dealGroupProblem(data.setup, group, namesOf(data));
+    if (problem) return { error: `That package deal can't fit on one team: ${problem}.` };
   }
   const { data: onRoster } = await db
     .from("season_players")

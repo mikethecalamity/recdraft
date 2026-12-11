@@ -1,5 +1,5 @@
 import { lockedPlayers } from "./order";
-import { positionCounts, quotaPositions } from "./rules";
+import { dealGroup, positionCounts, quotaPositions } from "./rules";
 import type { Id, SeasonSetup } from "./types";
 
 /** Players actually up for drafting (coach-captains aren't on rosters). */
@@ -65,7 +65,8 @@ export function validateSeasonSetup(
       if (teams.some((t) => t.captainPlayerId === deal.playerId)) {
         errors.push(`Package deal player ${name(deal.playerId)} is also a captain`);
       }
-      if (!validRound(deal.round, settings.rounds)) errors.push(`Package deal for ${name(deal.playerId)} has a round out of range`);
+      if (deal.round == null) errors.push(`Package deal for ${name(deal.playerId)} needs a round (on the Captains page)`);
+      else if (!validRound(deal.round, settings.rounds)) errors.push(`Package deal for ${name(deal.playerId)} has a round out of range`);
       else rounds.push(deal.round);
     }
 
@@ -76,6 +77,17 @@ export function validateSeasonSetup(
   for (const l of lockedPlayers(setup)) {
     if (lockedByPlayer.has(l.playerId)) errors.push(`${name(l.playerId)} is locked to more than one team`);
     lockedByPlayer.set(l.playerId, l.round);
+  }
+
+  // Everyone tied together by package deals has to fit on one team
+  for (const team of teams) {
+    const group = [...(settings.captainOnTeam ? [team.captainPlayerId] : []), ...team.packageDeals.map((d) => d.playerId)];
+    const problem = dealGroupProblem(setup, group, opts.names);
+    if (problem && team.packageDeals.length) errors.push(`Captain ${name(team.captainPlayerId)}'s package deals: ${problem}`);
+  }
+  for (const group of linkGroups(setup)) {
+    const problem = dealGroupProblem(setup, group, opts.names);
+    if (problem) errors.push(`Package deal ${group.map(name).join(" + ")}: ${problem}`);
   }
 
   // Package deals between regular players: captains and players in a captain's deal use the Captains page instead
@@ -143,4 +155,38 @@ export function validateSeasonSetup(
 
 function validRound(round: number, rounds: number): boolean {
   return Number.isInteger(round) && round >= 1 && round <= rounds;
+}
+
+/** Regular players' package-deal groups (chains joined up), each listed once. */
+export function linkGroups(setup: SeasonSetup): Id[][] {
+  const seen = new Set<Id>();
+  const groups: Id[][] = [];
+  for (const [a] of setup.links ?? []) {
+    if (seen.has(a)) continue;
+    const group = [a, ...dealGroup(setup, a)];
+    group.forEach((id) => seen.add(id));
+    groups.push(group);
+  }
+  return groups;
+}
+
+/**
+ * Why a set of players can't all be on one team (null if they can): more players than
+ * roster spots, more of a counted position than its count, or too many players at
+ * "any number" positions to leave room for the counted ones.
+ */
+export function dealGroupProblem(setup: SeasonSetup, playerIds: Id[], names: Record<Id, string> = {}): string | null {
+  const { rounds, positionsEnabled } = setup.settings;
+  if (playerIds.length > rounds) return `${playerIds.length} players, but a team only has ${rounds} spots`;
+  if (!positionsEnabled) return null;
+  const counts = positionCounts(setup, playerIds);
+  const quotas = quotaPositions(setup);
+  for (const [pos, limit] of quotas) {
+    if ((counts[pos] ?? 0) > limit) return `${counts[pos]} ${names[pos] ?? "players"} at one position, but a team only has ${limit}`;
+  }
+  const counted = new Set(quotas.map(([pos]) => pos));
+  const others = playerIds.filter((id) => !counted.has(setup.playerPositions[id] ?? "")).length;
+  const reserved = quotas.reduce((a, [, n]) => a + n, 0);
+  if (others > rounds - reserved) return "too many players to leave room for the counted positions";
+  return null;
 }

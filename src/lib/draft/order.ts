@@ -8,7 +8,7 @@ export function lockedPlayers(setup: SeasonSetup): { teamId: Id; playerId: Id; r
       locked.push({ teamId: team.id, playerId: team.captainPlayerId, round: team.captainRound });
     }
     for (const deal of team.packageDeals) {
-      locked.push({ teamId: team.id, playerId: deal.playerId, round: deal.round });
+      if (deal.round != null) locked.push({ teamId: team.id, playerId: deal.playerId, round: deal.round });
     }
   }
   return locked;

@@ -5,7 +5,7 @@ import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { overallPick, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import { rearrangeBoard } from "../../actions";
 
-/** Drag-and-drop fixes on a finished draft; saved all at once. */
+/** Drag-and-drop fixes on a started draft; saved all at once. */
 export function EditBoard({
   leagueSlug,
   seasonSlug,

@@ -19,7 +19,8 @@ export interface DraftSettings {
 
 export interface PackageDeal {
   playerId: Id;
-  round: number;
+  /** Null until an admin picks it (the draft can't start until then) */
+  round: number | null;
 }
 
 export interface TeamSetup {

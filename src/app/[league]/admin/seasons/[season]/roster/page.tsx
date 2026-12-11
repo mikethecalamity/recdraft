@@ -112,10 +112,8 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
         disabled={season.status !== "setup" || !!season.archived_at}
       />
       <RosterEditor
-        key={data.roster
-          .map((r) => `${r.player_id}:${r.position_id}`)
-          .sort()
-          .join()}
+        // Remount when the saved roster or package deals change (e.g. paired players joining a captain's deals)
+        key={JSON.stringify([data.roster.map((r) => `${r.player_id}:${r.position_id}`).sort(), data.deals, data.links])}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         initial={players}
