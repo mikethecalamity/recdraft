@@ -80,8 +80,9 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
             </span>
           )}
         </Tile>
-        <Tile href={`/${league.slug}/admin/seasons/new`} title="Seasons" icon="🏐">
-          {seasonCount ? `${activeCount} active · ${seasonCount} total · + New season` : "+ Create your first season"}
+        {/* Just a summary: new seasons are added from "+ New season" in the list below */}
+        <Tile title="Seasons" icon="🏐">
+          {seasonCount ? `${activeCount} active · ${seasonCount} total` : "No seasons yet"}
         </Tile>
       </div>
       <SeasonsList league={league} seasons={allSeasons} supabase={supabase} />
@@ -129,7 +130,9 @@ function Tile({
     <Link href={href} className={`${base} border-neutral-200 hover:border-emerald-500 dark:border-neutral-800`}>
       {body}
     </Link>
-  ) : (
+  ) : soon ? (
     <div className={`${base} border-dashed border-neutral-300 opacity-70 dark:border-neutral-700`}>{body}</div>
+  ) : (
+    <div className={`${base} border-neutral-200 dark:border-neutral-800`}>{body}</div>
   );
 }
