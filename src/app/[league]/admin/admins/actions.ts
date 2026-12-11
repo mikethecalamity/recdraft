@@ -137,3 +137,21 @@ export async function removeAdmin(slug: string, userId: string): Promise<{ error
   refresh();
   return {};
 }
+
+/** "Also a player": links your admin login to your own player record (or unlinks with ""). */
+export async function setMyPlayer(slug: string, playerId: string): Promise<{ error?: string }> {
+  const { league, user, supabase, siteAdmin } = await requireLeagueAdmin(slug);
+  if (siteAdmin) return { error: "You're not an admin of this league." };
+  if (playerId) {
+    const { data: player } = await supabase.from("players").select("id").eq("id", playerId).eq("league_id", league.id).maybeSingle();
+    if (!player) return { error: "Player not found." };
+  }
+  const { error } = await createAdminClient()
+    .from("league_admins")
+    .update({ player_id: playerId || null })
+    .eq("league_id", league.id)
+    .eq("user_id", user.id);
+  if (error) return { error: "Couldn't save that." };
+  refresh();
+  return {};
+}

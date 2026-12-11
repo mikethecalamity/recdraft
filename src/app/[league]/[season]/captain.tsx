@@ -1,0 +1,268 @@
+"use client";
+
+import { DndContext, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useEffect, useRef, useState } from "react";
+import type { BoardData, BoardPlayer } from "@/lib/board-data";
+import { savePriorityList } from "./actions";
+
+/** A captain's private priority list for one of their teams, saved as it changes. */
+export interface MyList {
+  teamId: string;
+  /** Ranked player ids, best first */
+  ids: string[];
+  rank: (playerId: string) => number | null;
+  toggle: (playerId: string) => void;
+  remove: (playerId: string) => void;
+  reorder: (ids: string[]) => void;
+  saving: boolean;
+  error: string | null;
+}
+
+export function useMyList(data: BoardData): MyList | null {
+  const teamId = data.viewer.captainOf[0] ?? null;
+  const fromServer = (teamId && data.captain?.lists[teamId]) || [];
+  const [ids, setIds] = useState<string[]>(fromServer);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editable = data.season.status !== "locked" && !data.season.archived;
+
+  // Save shortly after the last change, so dragging around doesn't send a request per move
+  function update(next: string[]) {
+    setIds(next);
+    if (!teamId || !editable) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      setSaving(true);
+      const r = await savePriorityList(data.league.slug, data.season.slug, teamId, next);
+      setSaving(false);
+      setError(r.error ?? null);
+    }, 600);
+  }
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  if (!teamId) return null;
+  return {
+    teamId,
+    ids,
+    rank: (id) => {
+      const i = ids.indexOf(id);
+      return i === -1 ? null : i + 1;
+    },
+    toggle: (id) => update(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]),
+    remove: (id) => update(ids.filter((x) => x !== id)),
+    reorder: update,
+    saving,
+    error,
+  };
+}
+
+/** "+ List" / "#3" button on a player row. */
+export function ListToggle({ list, playerId }: { list: MyList; playerId: string }) {
+  const rank = list.rank(playerId);
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        list.toggle(playerId);
+      }}
+      title={rank ? "Remove from my list" : "Add to my list"}
+      aria-label={rank ? `Remove from my list (#${rank})` : "Add to my list"}
+      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+        rank
+          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+          : "border border-neutral-300 text-neutral-500 hover:border-emerald-500 hover:text-emerald-700 dark:border-neutral-700"
+      }`}
+    >
+      {rank ? `#${rank}` : "+ List"}
+    </button>
+  );
+}
+
+/** My list, in order: drag to rearrange (mouse, touch or keyboard). Taken players are greyed out. */
+export function MyListView({
+  list,
+  data,
+  colorOf,
+  onOpen,
+  takenBy,
+}: {
+  list: MyList;
+  data: BoardData;
+  colorOf: (id: string | null) => string | undefined;
+  onOpen: (id: string) => void;
+  /** Team name for players already drafted */
+  takenBy: (id: string) => string | undefined;
+}) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = list.ids.filter((id) => data.players[id]);
+
+  function onDragEnd(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return;
+    list.reorder(arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))));
+  }
+
+  if (!ids.length) {
+    return (
+      <p className="rounded-xl border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
+        Your list is empty. Tap <span className="font-semibold">+ List</span> next to players to rank who you want. Only you can see it.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-neutral-500">
+        Drag to reorder. Only you can see this list.
+        {list.saving ? " Saving…" : ""}
+        {list.error && <span className="text-red-600"> {list.error}</span>}
+      </p>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <ol className="space-y-1.5">
+            {ids.map((id, i) => (
+              <SortableRow key={id} id={id} index={i} player={data.players[id]} color={colorOf(id)} taken={takenBy(id)} onOpen={onOpen} onRemove={() => list.remove(id)} />
+            ))}
+          </ol>
+        </SortableContext>
+      </DndContext>
+    </div>
+  );
+}
+
+function SortableRow({
+  id,
+  index,
+  player,
+  color,
+  taken,
+  onOpen,
+  onRemove,
+}: {
+  id: string;
+  index: number;
+  player: BoardPlayer;
+  color?: string;
+  taken?: string;
+  onOpen: (id: string) => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, ...(color ? { backgroundColor: `${color}1a` } : {}) }}
+      className={`flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-950 ${
+        isDragging ? "relative z-10 shadow-lg" : ""
+      } ${taken ? "opacity-45" : ""}`}
+    >
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={`Move ${player.name}`}
+        className="cursor-grab touch-none px-1 text-lg leading-none text-neutral-400 active:cursor-grabbing"
+      >
+        ⠿
+      </button>
+      <span className="w-6 text-right text-sm font-semibold text-neutral-500">{index + 1}</span>
+      <button type="button" onClick={() => onOpen(id)} className="min-w-0 flex-1 text-left">
+        <span className={`block truncate ${taken ? "line-through" : ""}`}>{player.name}</span>
+        {taken && <span className="block text-xs text-neutral-500">Taken by {taken}</span>}
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${player.name} from my list`}
+        title="Remove from my list"
+        className="rounded-full px-2 text-neutral-400 hover:text-red-600"
+      >
+        ✕
+      </button>
+    </li>
+  );
+}
+
+/** Opens a group text to these numbers (iPhone and Android write the address list differently). */
+function groupText(phones: string[]) {
+  const clean = phones.map((p) => p.replace(/[^\d+]/g, "")).filter(Boolean);
+  const ios = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
+  window.location.href = ios ? `sms://open?addresses=${clean.join(",")}` : `sms:${clean.join(",")}`;
+}
+
+/** The captain's own team: everyone's contact info, plus Text team / Email team once the draft is done. */
+export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId: string; members: string[] }) {
+  const team = data.teams.find((t) => t.id === teamId);
+  const contacts = data.captain?.contacts ?? {};
+  const done = data.season.status === "complete" || data.season.status === "locked";
+  const phones = members.map((id) => contacts[id]?.phone).filter((p): p is string => !!p);
+  const emails = members.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
+  if (!team) return null;
+
+  return (
+    <section className="space-y-3 rounded-xl border-2 border-emerald-500 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">
+          Your team: {team.name} <span className="font-normal text-neutral-500">({members.length})</span>
+        </h2>
+        {done ? (
+          <span className="flex flex-wrap gap-2">
+            {phones.length > 0 && (
+              <button
+                type="button"
+                onClick={() => groupText(phones)}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                Text team
+              </button>
+            )}
+            {emails.length > 0 && (
+              <a
+                href={`mailto:?bcc=${emails.join(",")}&subject=${encodeURIComponent(`${team.name} · ${data.season.name}`)}`}
+                className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              >
+                Email team
+              </a>
+            )}
+          </span>
+        ) : (
+          <span className="text-sm text-neutral-500">Text team shows up when the draft is done.</span>
+        )}
+      </div>
+      <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+        {members.map((id) => {
+          const c = contacts[id];
+          return (
+            <li key={id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
+              <span className="font-medium">
+                {data.players[id]?.name}
+                {id === team.captainId && <span className="ml-1 text-amber-500">★</span>}
+              </span>
+              <span className="flex flex-wrap gap-x-3 text-neutral-600 dark:text-neutral-300">
+                {c?.phone && (
+                  <a href={`tel:${c.phone}`} className="hover:underline">
+                    {c.phone}
+                  </a>
+                )}
+                {c?.email && (
+                  <a href={`mailto:${c.email}`} className="hover:underline">
+                    {c.email}
+                  </a>
+                )}
+                {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

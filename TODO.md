@@ -7,20 +7,25 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 1. Finish the MVP
 
-- [ ] Captain priority list: add players to My list, drag to reorder, sort by position / A–Z / My list,
-      filters on custom fields, "Draft #1 on my list" when it's your turn (no auto-pick; only that captain sees it)
-- [ ] Captain team summary: contacts, Text Team (after the draft, whole team), Email team
-- [ ] Join draft page: captain enters their email, gets a login link if it matches a captain
-- [ ] Admins who captain: "Also a player" on the Admins page (link your login to your player)
+- [x] Captain priority list: + List on players, drag to reorder, sort by position / A–Z / My list, filters on
+      choice fields, "Draft #1 on my list" when it's your turn (no auto-pick; only that captain sees it)
+- [x] Captain team summary: contacts, Text team and Email team (after the draft, whole team)
+- [x] Join draft page: captain enters their email, gets a login link if it matches a captain
+- [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
 - [ ] Trades after the draft (N-for-N, admin approval), before lock
 - [ ] Link package deals from the player page (past seasons)
 
 ## 2. First after the MVP
 
-- [ ] Sponsor links (league setting): upload a sponsor logo + link; tapping the logo opens the link.
+- [ ] Timer (priority 1): a clock on the board counting how long the team on the clock has been picking.
+      Display only: it doesn't skip or pick for anyone
+- [ ] Sponsor links (priority 2) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
+- [ ] Auto-drafting (priority 3): when a captain's time runs out (or they're marked away), draft the top
+      available player from their priority list. Can be turned off in League settings, and per season
+      in Draft settings
 - [ ] Mock drafts: practice boards (admins and captains) that don't touch the real draft or history. Reuse the
       drag-and-drop board editor (`src/components/board-editor.tsx`, rules in `src/lib/board-edit.ts`) to place
       players by hand, plus "auto-pick by priority list" to simulate the rest

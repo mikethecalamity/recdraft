@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { AdminRole } from "@/lib/types";
 import { inviteAdmin } from "./actions";
 import { AdminRowControls, InviteRowControls } from "./admin-controls";
+import { MyPlayer } from "./my-player";
 
 export default function AdminsPage({ params }: PageProps<"/[league]/admin/admins">) {
   return (
@@ -20,19 +21,28 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
   const { league, supabase, user, role } = await requireLeagueAdmin(slug);
   const isOwner = role === "owner";
 
-  const [{ data: rows }, { data: invites }] = await Promise.all([
+  const [{ data: rows }, { data: invites }, { data: players }] = await Promise.all([
     supabase
       .from("league_admins")
-      .select("user_id, role")
+      .select("user_id, role, player_id")
       .eq("league_id", league.id)
-      .returns<{ user_id: string; role: AdminRole }[]>(),
+      .returns<{ user_id: string; role: AdminRole; player_id: string | null }[]>(),
     supabase
       .from("league_invites")
       .select("email, created_at")
       .eq("league_id", league.id)
       .order("created_at")
       .returns<{ email: string; created_at: string }[]>(),
+    supabase
+      .from("players")
+      .select("id, first_name, last_name")
+      .eq("league_id", league.id)
+      .order("first_name")
+      .order("last_name")
+      .returns<{ id: string; first_name: string; last_name: string }[]>(),
   ]);
+  const playerList = (players ?? []).map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`.trim() }));
+  const playerName = new Map(playerList.map((p) => [p.id, p.name]));
 
   // Emails live in Supabase Auth, which only the server key can read
   const db = createAdminClient();
@@ -48,7 +58,7 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
   return (
     <Page title="Admins" back={{ href: `/${league.slug}/admin`, label: league.name }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins.
+        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins. If you also play, pick yourself under &ldquo;Also a player&rdquo; so you can captain with this login.
       </p>
 
       <Card>
@@ -65,6 +75,11 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
                 >
                   {a.role}
                 </span>
+                {a.user_id === user.id ? (
+                  <MyPlayer slug={league.slug} playerId={a.player_id ?? ""} players={playerList} />
+                ) : (
+                  a.player_id && <span className="block text-sm text-neutral-500">Also a player: {playerName.get(a.player_id)}</span>
+                )}
               </span>
               {isOwner && (
                 <AdminRowControls slug={league.slug} userId={a.user_id} name={a.email} role={a.role} isYou={a.user_id === user.id} lastOwner={a.role === "owner" && owners === 1} />

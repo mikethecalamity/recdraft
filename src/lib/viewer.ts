@@ -22,10 +22,10 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
   const supabase = await createClient();
   const { data: admin } = await supabase
     .from("league_admins")
-    .select("user_id")
+    .select("user_id, player_id")
     .eq("league_id", leagueId)
     .eq("user_id", user.id)
-    .maybeSingle();
+    .maybeSingle<{ user_id: string; player_id: string | null }>();
 
   let captainOf: string[] = [];
   const email = user.email?.toLowerCase() ?? null;
@@ -38,6 +38,10 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
       .returns<{ player_id: string; email: string | null }[]>();
     const mine = new Set((contacts ?? []).filter((c) => c.email?.toLowerCase() === email).map((c) => c.player_id));
     captainOf = teams.filter((t) => mine.has(t.captain_player_id)).map((t) => t.id);
+  }
+  // Admins who linked their login to their player record ("Also a player")
+  if (admin?.player_id) {
+    for (const t of teams) if (t.captain_player_id === admin.player_id && !captainOf.includes(t.id)) captainOf.push(t.id);
   }
 
   const { isSiteAdmin } = await import("./site-admin");

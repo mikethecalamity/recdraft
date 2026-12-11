@@ -5,7 +5,7 @@ import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
-import { createClient } from "./supabase/server";
+import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 
 export interface BoardPlayer {
@@ -51,6 +51,15 @@ export interface BoardData {
   viewer: Omit<Viewer, "email" | "userId"> & { signedIn: boolean };
   /** Players the team on the clock can legally take right now (position limits applied) */
   pickable: string[];
+  /** Only for a captain viewing their own season: their private priority lists and team contacts */
+  captain: CaptainData | null;
+}
+
+export interface CaptainData {
+  /** Team id → ranked player ids (best first) */
+  lists: Record<string, string[]>;
+  /** Phone/email of everyone on the captain's team(s), for the team summary */
+  contacts: Record<string, { phone: string | null; email: string | null }>;
 }
 
 /** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
@@ -156,6 +165,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
 
+  const captain = viewer.captainOf.length ? await loadCaptainData(viewer.captainOf, data) : null;
+
   const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
 
   return {
@@ -189,5 +200,41 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     currentTeam: Object.fromEntries(data.picks.map((p) => [p.player_id, p.current_team_id])),
     viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
     pickable,
+    captain,
+  };
+}
+
+/**
+ * A captain's private extras. Read with the server key after getViewer has
+ * confirmed who they captain; never part of the public board.
+ */
+async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeof loadSeasonData>>): Promise<CaptainData> {
+  const db = createAdminClient();
+  // Everyone on the captain's team(s): captain, package deals, picks (after trades)
+  const members = new Set<string>();
+  for (const t of data.teams) if (teamIds.includes(t.id)) members.add(t.captain_player_id);
+  for (const d of data.deals) if (teamIds.includes(d.team_id)) members.add(d.player_id);
+  for (const p of data.picks) if (teamIds.includes(p.current_team_id)) members.add(p.player_id);
+
+  const [{ data: ranks }, { data: contacts }] = await Promise.all([
+    db
+      .from("priority_lists")
+      .select("team_id, player_id, rank")
+      .in("team_id", teamIds)
+      .order("rank")
+      .returns<{ team_id: string; player_id: string; rank: number }[]>(),
+    members.size
+      ? db
+          .from("player_contacts")
+          .select("player_id, phone, email")
+          .in("player_id", [...members])
+          .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
+      : Promise.resolve({ data: [] as { player_id: string; phone: string | null; email: string | null }[] }),
+  ]);
+  const lists: Record<string, string[]> = Object.fromEntries(teamIds.map((id) => [id, []]));
+  for (const r of ranks ?? []) lists[r.team_id]?.push(r.player_id);
+  return {
+    lists,
+    contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, { phone: c.phone, email: c.email }])),
   };
 }

@@ -109,3 +109,23 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
   refresh();
   return {};
 }
+
+/** Saves a captain's private priority list (ranked player ids, best first). */
+export async function savePriorityList(leagueSlug: string, seasonSlug: string, teamId: string, playerIds: string[]): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data } = ctx;
+  if (season.status === "locked" || season.archived_at) return { error: "This season is finished." };
+  const viewer = await getViewer(league.id, data.teams);
+  if (!viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can change its list." };
+
+  const roster = new Set(data.roster.map((r) => r.player_id));
+  const ids = [...new Set(playerIds)].filter((id) => roster.has(id)).slice(0, 300);
+  const { error: clearError } = await db.from("priority_lists").delete().eq("team_id", teamId);
+  if (clearError) return { error: "Couldn't save your list." };
+  if (ids.length) {
+    const { error } = await db.from("priority_lists").insert(ids.map((player_id, i) => ({ team_id: teamId, player_id, rank: i + 1 })));
+    if (error) return { error: "Couldn't save your list." };
+  }
+  return {};
+}
