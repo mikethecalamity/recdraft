@@ -56,7 +56,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
   const link = "font-medium text-emerald-700 hover:underline dark:text-emerald-400";
 
   return (
-    <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: league.name }}>
+    <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: "League" }}>
       <div className="-mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500">
         <StatusBadge season={season} />
         {seasonDates(season) && <span>{seasonDates(season)}</span>}

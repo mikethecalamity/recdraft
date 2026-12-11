@@ -32,6 +32,13 @@ function teamFull(data: BoardData, teamId: string): boolean {
   return data.board.grid.every((row) => row.every((c) => c.teamId !== teamId || !!c.playerId));
 }
 
+/** "Package deal with Tyler Holl": package deals go with their team's captain. */
+function dealTitle(data: BoardData, teamId: string | undefined): string {
+  const captain = data.teams.find((t) => t.id === teamId)?.captainId;
+  const name = captain ? data.players[captain]?.name : undefined;
+  return name ? `Package deal with ${name}` : "Package deal";
+}
+
 /** Public draft board: live grid, team rosters, available players and player cards. */
 export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; askToSendLinks?: boolean }) {
   const { board, players, positions, teams, season, league, preview } = data;
@@ -91,26 +98,22 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
       <header className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
-            <p className="text-sm text-neutral-500">
-              {league.homepageUrl ? (
-                <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                  {league.name} ↗
-                </a>
-              ) : (
-                league.name
-              )}
-              {data.viewer.isAdmin && (
-                <>
-                  {" · "}
-                  <a
-                    href={`/${league.slug}/admin/seasons/${season.slug}`}
-                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    Manage season
+            {data.viewer.isAdmin ? (
+              // Same back link as the admin pages
+              <a href={`/${league.slug}/admin/seasons/${season.slug}`} className="text-sm text-neutral-500 hover:underline">
+                ← Season
+              </a>
+            ) : (
+              <p className="text-sm text-neutral-500">
+                {league.homepageUrl ? (
+                  <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
+                    {league.name} ↗
                   </a>
-                </>
-              )}
-            </p>
+                ) : (
+                  league.name
+                )}
+              </p>
+            )}
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
               {season.name}
               {season.status === "drafting" && (
@@ -350,8 +353,16 @@ function Grid({
         <thead>
           <tr>
             <th className="sticky left-0 z-10 w-10 bg-white dark:bg-neutral-950" />
-            {board.teamOrder.map((id) => {
+            {board.teamOrder.map((id, i) => {
               const team = teamById.get(id)!;
+              if (preview) {
+                // No draft order yet: columns aren't anyone's until it's set
+                return (
+                  <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
+                    <span className="block text-sm font-bold text-neutral-400 lg:text-base">Team {i + 1}</span>
+                  </th>
+                );
+              }
               return (
                 <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
                   <span className="block text-xs font-normal text-neutral-500">
@@ -382,6 +393,7 @@ function Grid({
                     traded={!!cell.playerId && !!data.currentTeam[cell.playerId] && data.currentTeam[cell.playerId] !== cell.teamId}
                     onOpen={onOpen}
                     preview={preview}
+                    dealWith={dealTitle(data, cell.teamId)}
                   />
                 </td>
               ))}
@@ -407,7 +419,10 @@ function Cell({
   traded,
   onOpen,
   preview,
+  dealWith,
 }: {
+  /** Tooltip for a package deal ("Package deal with …") */
+  dealWith: string;
   cell: BoardCell;
   player?: BoardPlayer;
   color?: string;
@@ -440,7 +455,7 @@ function Cell({
       {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number */}
       <span className="absolute right-1 top-0.5 flex items-center gap-1 text-[11px] leading-tight">
         {cell.marker ? (
-          <span title={cell.marker === "captain" ? "Captain" : "Package deal"} className="text-xs">
+          <span title={cell.marker === "captain" ? "Captain" : dealWith} className="text-xs">
             {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
           </span>
         ) : (
@@ -601,7 +616,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                             </span>
                           )}
                           {c.marker && (
-                            <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
+                            <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : dealTitle(data, c.teamId)}>
                               {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
                             </span>
                           )}
@@ -647,7 +662,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                         <button type="button" onClick={() => onOpen(l.playerId)} className="min-w-0 truncate text-left hover:underline">
                           {players[l.playerId]?.name ?? "Captain"}
                         </button>
-                        <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : "Package deal"}>
+                        <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : dealTitle(data, l.teamId)}>
                           {l.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
                         </span>
                       </li>
@@ -850,7 +865,7 @@ function Players({
                       {now !== c.teamId && <span className="text-xs text-neutral-500"> · traded from {teamName.get(c.teamId)}</span>}
                     </span>
                     {c.marker && (
-                      <span className="text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
+                      <span className="text-xs" title={c.marker === "captain" ? "Captain" : dealTitle(data, c.teamId)}>
                         {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
                       </span>
                     )}
@@ -933,7 +948,15 @@ function Players({
                             </span>
                           )}
                           {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
-                            <span title={p.partner ? `Package deal with ${p.partner}` : "Package deal"}>🔗</span>
+                            <span
+                              title={
+                                p.partner
+                                  ? `Package deal with ${p.partner}`
+                                  : dealTitle(data, teamOf.get(p.id) ?? data.locked.find((l) => l.playerId === p.id)?.teamId)
+                              }
+                            >
+                              🔗
+                            </span>
                           )}
                         </span>
                         {showTeam && teamOf.get(p.id) && (
@@ -1086,7 +1109,7 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
                               ★
                             </span>
                           ) : (
-                            <span className="text-xs" title="Package deal">
+                            <span className="text-xs" title={dealTitle(data, lockedIn.get(p.id)!.teamId)}>
                               🔗
                             </span>
                           )}
