@@ -39,7 +39,7 @@ export interface SeasonSetup {
   playerIds: Id[];
   /** This season's position per player (when positions are enabled). */
   playerPositions: Record<Id, Id | null>;
-  /** Exact count of each position per roster. */
+  /** Exact count of each position per roster; 0 or missing = any number (no quota). */
   positionLimits: Record<Id, number>;
 }
 

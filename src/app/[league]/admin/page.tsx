@@ -43,7 +43,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
     league.format === "snake" ? "Snake" : "Linear",
     league.reverse_final_round && "final round reversed",
     league.positions_enabled && positions?.length
-      ? positions.map((p) => `${p.roster_count} ${p.name}`).join(", ")
+      ? positions.map((p) => `${p.roster_count || "any"} ${p.name}`).join(", ")
       : null,
   ]
     .filter(Boolean)

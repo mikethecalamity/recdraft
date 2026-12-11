@@ -21,16 +21,18 @@ export function positionCounts(setup: SeasonSetup, playerIds: Id[]): Record<Id, 
   return counts;
 }
 
+/** Positions with a count per team. 0 or missing means "any number" (no quota). */
+export function quotaPositions(setup: SeasonSetup): [Id, number][] {
+  return Object.entries(setup.positionLimits).filter(([, limit]) => limit > 0);
+}
+
 /**
- * Positions still needed. Limits are exact and add up to the number of rounds, so a
- * team can take a player only if that position still has room. That alone guarantees
- * the remaining picks can be filled (e.g. last pick + no 2nd setter → setters only).
+ * Spots still needed at each counted position (positions without a count aren't listed).
+ * Counted positions are exact: every team ends with exactly that many.
  */
 export function positionNeeds(setup: SeasonSetup, roster: Id[]): Record<Id, number> {
   const counts = positionCounts(setup, roster);
-  return Object.fromEntries(
-    Object.entries(setup.positionLimits).map(([pos, limit]) => [pos, limit - (counts[pos] ?? 0)]),
-  );
+  return Object.fromEntries(quotaPositions(setup).map(([pos, limit]) => [pos, limit - (counts[pos] ?? 0)]));
 }
 
 export function draftedPlayerIds(setup: SeasonSetup, picks: Pick[]): Set<Id> {
@@ -47,8 +49,17 @@ export function canTeamTake(setup: SeasonSetup, picks: Pick[], teamId: Id, playe
   if (setup.settings.positionsEnabled) {
     const pos = setup.playerPositions[playerId];
     if (!pos) return fail("That player has no position this season");
-    const need = positionNeeds(setup, teamRoster(setup, picks, teamId))[pos] ?? 0;
-    if (need <= 0) return fail("This team's roster is already full at that position");
+    const roster = teamRoster(setup, picks, teamId);
+    const needs = positionNeeds(setup, roster);
+    if (pos in needs) {
+      // Counted position: only while it has room
+      if (needs[pos] <= 0) return fail("This team's roster is already full at that position");
+    } else {
+      // Any-number position: only if the team still has enough picks left for its counted positions
+      const spotsLeft = setup.settings.rounds - roster.length;
+      const stillNeeded = Object.values(needs).reduce((a, n) => a + Math.max(0, n), 0);
+      if (spotsLeft - 1 < stillNeeded) return fail("This team's remaining picks are needed for other positions");
+    }
   }
   return { ok: true };
 }

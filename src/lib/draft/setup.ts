@@ -1,5 +1,5 @@
 import { lockedPlayers } from "./order";
-import { positionCounts } from "./rules";
+import { positionCounts, quotaPositions } from "./rules";
 import type { Id, SeasonSetup } from "./types";
 
 /** Players actually up for drafting (coach-captains aren't on rosters). */
@@ -78,9 +78,15 @@ export function validateSeasonSetup(
 
   // Positions
   if (settings.positionsEnabled) {
-    const total = Object.values(setup.positionLimits).reduce((a, b) => a + b, 0);
-    if (total !== settings.rounds) {
-      errors.push(`Position counts add up to ${total}, but there are ${settings.rounds} rounds`);
+    // Counted positions must fit in the rounds; if every position is counted they must fill them exactly
+    const quotas = quotaPositions(setup);
+    const total = quotas.reduce((a, [, n]) => a + n, 0);
+    // Every position in use has a count (the old, fully exact setup)
+    const allCounted = quotas.length > 0 && pool.every((id) => (setup.positionLimits[setup.playerPositions[id] ?? ""] ?? 0) > 0);
+    if (total > settings.rounds) {
+      errors.push(`Position counts add up to ${total}, but there are only ${settings.rounds} rounds`);
+    } else if (allCounted && total !== settings.rounds) {
+      errors.push(`Position counts add up to ${total}, but there are ${settings.rounds} rounds (leave a position blank for "any number")`);
     }
     const missing = pool.filter((id) => !setup.playerPositions[id]);
     if (missing.length) errors.push(`${missing.length} player(s) need a position this season`);
@@ -89,7 +95,8 @@ export function validateSeasonSetup(
       const locked = lockedPlayers(setup).filter((l) => l.teamId === team.id).map((l) => l.playerId);
       const counts = positionCounts(setup, locked);
       for (const [pos, n] of Object.entries(counts)) {
-        if (n > (setup.positionLimits[pos] ?? 0)) {
+        const limit = setup.positionLimits[pos] ?? 0;
+        if (limit > 0 && n > limit) {
           errors.push(`Captain ${name(team.captainPlayerId)}'s locked players are more than the ${name(pos)} limit`);
         }
       }
@@ -97,10 +104,11 @@ export function validateSeasonSetup(
 
     // Enough players at each position for every team to fill it
     const poolCounts = positionCounts(setup, pool);
-    for (const [pos, limit] of Object.entries(setup.positionLimits)) {
+    for (const [pos, limit] of quotas) {
       const needed = limit * settings.teamCount;
       const have = poolCounts[pos] ?? 0;
-      if (settings.countMode === "exact" ? have !== needed : have < needed) {
+      // Exact only when every position is counted (otherwise extras can go to any-number positions)
+      if (settings.countMode === "exact" && allCounted ? have !== needed : have < needed) {
         errors.push(`${name(pos)}: ${needed} needed across all teams, ${have} checked in`);
       }
     }

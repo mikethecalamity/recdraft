@@ -62,6 +62,8 @@ export interface BoardData {
 export interface CaptainData {
   /** Team id → ranked player ids (best first) */
   lists: Record<string, string[]>;
+  /** Team id → players that team can still take (position counts), for their list */
+  eligible: Record<string, string[]>;
   /** Phone/email of everyone on the captain's team(s), for the team summary */
   contacts: Record<string, { phone: string | null; email: string | null }>;
 }
@@ -269,8 +271,10 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
   ]);
   const lists: Record<string, string[]> = Object.fromEntries(teamIds.map((id) => [id, []]));
   for (const r of ranks ?? []) lists[r.team_id]?.push(r.player_id);
+  const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.current_team_id, playerId: p.player_id }));
   return {
     lists,
+    eligible: Object.fromEntries(teamIds.map((id) => [id, availablePlayers(data.setup, picks, id)])),
     contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, { phone: c.phone, email: c.email }])),
   };
 }

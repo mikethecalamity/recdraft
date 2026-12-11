@@ -1,5 +1,5 @@
 import { lockedPlayers } from "./order";
-import { positionCounts } from "./rules";
+import { positionCounts, quotaPositions } from "./rules";
 import type { Id, Result, SeasonSetup } from "./types";
 
 /** Current rosters: teamId → playerIds (after earlier trades). */
@@ -37,7 +37,7 @@ export function validateTrade(
     const newTo = [...to.filter((id) => !receive.includes(id)), ...give];
     for (const roster of [newFrom, newTo]) {
       const counts = positionCounts(setup, roster);
-      for (const [pos, limit] of Object.entries(setup.positionLimits)) {
+      for (const [pos, limit] of quotaPositions(setup)) {
         if ((counts[pos] ?? 0) !== limit) return fail("This trade would break a team's position counts");
       }
     }

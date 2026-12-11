@@ -102,3 +102,18 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
 
   redirect(`/${slug}/admin`);
 }
+
+/**
+ * "Forgot password?": emails a login link that opens the Account page, where
+ * they set a new password. (Passwords are stored one-way, so this is the reset.)
+ */
+export async function sendPasswordReset(_: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!email) return { error: "Enter your email." };
+  const origin = (await headers()).get("origin") ?? "";
+  const { error } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
+    auth: { persistSession: false },
+  }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/account?reset=1` } });
+  if (error && error.status === 429) return { error: "Too many emails were sent recently. Try again in a bit." };
+  return { message: "If that email has an account, a link is on its way. Open it, then choose a new password." };
+}

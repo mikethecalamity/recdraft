@@ -54,6 +54,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] Deploy (e.g. Vercel) and pick a domain; update Supabase Site URL and redirect URLs; add
       SITE_ADMIN_EMAILS to the hosting settings
 - [ ] Two-step verification (authenticator app) required for site admins
+- [ ] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on (if not already)
 - [ ] Suspend a league; turn new-league sign-ups on/off
 
 ## 4. Before opening it up to other leagues

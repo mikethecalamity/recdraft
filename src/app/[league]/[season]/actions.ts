@@ -4,7 +4,7 @@ import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { refresh } from "next/cache";
-import { buildPickOrder, currentSlot, lastUndoablePick, validatePick } from "@/lib/draft";
+import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick } from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
@@ -67,8 +67,20 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     return { error: error.code === "23505" ? "That pick was just made by someone else. The board has been updated." : "Couldn't save the pick." };
   }
 
+  // This team's priority list drops players it can no longer take (e.g. its Setter spots are full)
+  const after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
+  const stillOk = new Set(availablePlayers(data.setup, after, slot.teamId));
+  const { data: listed } = await db.from("priority_lists").select("player_id, rank").eq("team_id", slot.teamId).order("rank").returns<{ player_id: string; rank: number }[]>();
+  // Taken players stay (crossed out); ones this team can't take anymore come off
+  const drafted = new Set(after.map((p) => p.playerId));
+  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id) || drafted.has(l.player_id)).map((l) => l.player_id);
+  if (listed && keep.length !== listed.length) {
+    await db.from("priority_lists").delete().eq("team_id", slot.teamId);
+    if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: slot.teamId, player_id, rank: i + 1 })));
+  }
+
   // Last pick in: the draft is complete
-  if (!currentSlot(order, [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }])) {
+  if (!currentSlot(order, after)) {
     await db.from("seasons").update({ status: "complete" }).eq("id", season.id);
   }
   refresh();

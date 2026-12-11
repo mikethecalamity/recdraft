@@ -120,7 +120,9 @@ export function MyListView({
   );
   const undo = useUndoToast();
   const [selected, setSelected] = useState<string | null>(null);
-  const ids = list.ids.filter((id) => data.players[id]);
+  // Players the team can no longer take drop off (taken players stay, crossed out)
+  const eligible = new Set(data.captain?.eligible[list.teamId] ?? []);
+  const ids = list.ids.filter((id) => data.players[id] && (eligible.has(id) || takenBy(id)));
 
   function onDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;

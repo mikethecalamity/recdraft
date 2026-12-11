@@ -6,20 +6,26 @@ import { setPassword } from "./actions";
 
 export const metadata = { title: "Account · RecDraft" };
 
-export default function AccountPage() {
+export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
     <Page title="Account" back={{ href: "/admin", label: "Your leagues" }}>
       <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
-        <Account />
+        <Account searchParams={searchParams} />
       </Suspense>
     </Page>
   );
 }
 
-async function Account() {
+async function Account({ searchParams }: { searchParams: PageProps<"/account">["searchParams"] }) {
   const user = await requireUser();
+  const { reset } = await searchParams;
   return (
     <>
+      {reset === "1" && (
+        <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+          You&apos;re logged in. Choose a new password below.
+        </p>
+      )}
       <Card title="Email">
         <p>{user.email}</p>
       </Card>

@@ -31,7 +31,7 @@ function toRow(p: Position): Row {
     id: p.id,
     name: p.name,
     color: p.color,
-    count: String(p.roster_count),
+    count: p.roster_count ? String(p.roster_count) : "", // blank = any number
     dirty: false,
     status: { state: "idle" },
   };
@@ -60,7 +60,7 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
     const color = PALETTE[rowsRef.current.length % PALETTE.length];
     commitRows([
       ...rowsRef.current,
-      { key, name: "", color, count: "1", dirty: true, status: { state: "idle" } },
+      { key, name: "", color, count: "", dirty: true, status: { state: "idle" } },
     ]);
     setFocusKey(key);
   }
@@ -108,9 +108,10 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
 
   return (
     <div className="space-y-3">
-      <p className={`text-sm ${total === rounds ? "text-neutral-500" : "text-amber-600 dark:text-amber-400"}`}>
-        Each team gets exactly this many of each position. Total: {total} of {rounds} roster spots
-        {total !== rounds && " (these need to add up before a season can start)"}.
+      <p className={`text-sm ${total <= rounds ? "text-neutral-500" : "text-amber-600 dark:text-amber-400"}`}>
+        Set &ldquo;Per team&rdquo; to give every team exactly that many of a position, or leave it blank for any number.
+        {total > 0 && ` Counted spots: ${total} of ${rounds}.`}
+        {total > rounds && " That's more than the rounds, so lower a count or add rounds."}
       </p>
 
       {rows.length > 0 && (
@@ -145,7 +146,8 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
                 type="number"
                 min={0}
                 value={row.count}
-                aria-label="Players per team"
+                placeholder="Any"
+                aria-label="Players per team (blank for any number)"
                 onChange={(e) => update(row.key, { count: e.target.value, dirty: true })}
                 className={`${inputClass} w-full`}
               />

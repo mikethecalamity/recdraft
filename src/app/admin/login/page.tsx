@@ -17,7 +17,12 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
         <Field label="Password">
           <Input name="password" type="password" autoComplete="current-password" required />
         </Field>
-        <SubmitButton>Log in</SubmitButton>
+        <div className="flex items-center justify-between gap-3">
+          <SubmitButton>Log in</SubmitButton>
+          <Link href="/admin/forgot" className="text-sm text-emerald-700 hover:underline dark:text-emerald-400">
+            Forgot password?
+          </Link>
+        </div>
       </ActionForm>
       <details className="text-sm">
         <summary className="cursor-pointer text-emerald-700 dark:text-emerald-400">Email me a login link instead</summary>

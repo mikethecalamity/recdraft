@@ -307,3 +307,40 @@ describe("utilities", () => {
     expect(smsGroupLink([null], "other")).toBeNull();
   });
 });
+
+describe("positions without a count (any number)", () => {
+  // Setters counted (2 per team), hitters any number; extra hitters in the pool are fine
+  function anyHitters(): SeasonSetup {
+    const s = volleyball({ countMode: "at_least" });
+    s.positionLimits = { [S]: 2, [H]: 0 };
+    for (let i = 18; i <= 25; i++) {
+      s.playerIds.push(`h${i}`);
+      s.playerPositions[`h${i}`] = H;
+    }
+    return s;
+  }
+
+  it("setup is valid when counted positions fit in the rounds", () => {
+    expect(validateSeasonSetup(anyHitters())).toEqual([]);
+  });
+
+  it("flags counted positions that don't fit", () => {
+    const s = anyHitters();
+    s.positionLimits = { [S]: 8, [H]: 0 };
+    expect(validateSeasonSetup(s).some((e) => e.includes("only 7 rounds"))).toBe(true);
+  });
+
+  it("allows any-number players until the remaining picks are needed for counted positions", () => {
+    const s = anyHitters();
+    // t3: captain c3 (H, round 2). Give it 4 more hitters: 5 of 7 spots used, 2 setters still needed
+    const picks: Pick[] = ["h1", "h2", "h3", "h4"].map((id, i) => ({ overall: 100 + i, round: i + 3, teamId: "t3", playerId: id }));
+    const open = availablePlayers(s, picks, "t3");
+    expect(open).toContain("s1");
+    expect(open).not.toContain("h5"); // both remaining spots must be setters
+  });
+
+  it("still lets a team take hitters while there's room", () => {
+    const s = anyHitters();
+    expect(availablePlayers(s, [], "t3")).toContain("h5");
+  });
+});

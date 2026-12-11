@@ -114,14 +114,17 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                         type="number"
                         min={0}
                         name={`limit:${p.id}`}
-                        defaultValue={limits[p.id] ?? p.roster_count}
+                        placeholder="Any"
+                        aria-label={`${p.name} per team (blank for any number)`}
+                        defaultValue={(limits[p.id] ?? p.roster_count) || ""}
                         className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
                       />
                     </label>
                   ))}
                 </div>
-                <p className={`text-xs ${total === season.rounds ? "text-neutral-500" : "text-amber-600 dark:text-amber-400"}`}>
-                  Total {total} of {season.rounds} roster spots. Positions are added on League settings.
+                <p className={`text-xs ${total <= season.rounds ? "text-neutral-500" : "text-amber-600 dark:text-amber-400"}`}>
+                  Blank means any number of that position.{total > 0 && ` Counted spots: ${total} of ${season.rounds}.`}
+                  {total > season.rounds && " That's more than the rounds."} Positions are added on League settings.
                 </p>
               </fieldset>
             )}

@@ -75,12 +75,14 @@ export function RosterEditor({
   const counted = rows.filter((r) => r.included && !coachIds.includes(r.id));
   const totalOk = exact ? counted.length === required : counted.length >= required;
 
-  // Per-position check: exact mode needs exactly teams × count of each, at-least mode at least that
+  // Per-position check for counted positions: exactly teams × count (at least, if some positions are "any number")
+  const allCounted = positions.length > 0 && positions.every((p) => (limits[p.id] ?? 0) > 0);
   const byPosition = positionsEnabled
     ? positions.map((p) => {
         const have = counted.filter((r) => r.positionId === p.id).length;
         const need = (limits[p.id] ?? 0) * teamCount;
-        return { p, have, need, ok: exact ? have === need : have >= need };
+        const any = need === 0;
+        return { p, have, need, any, ok: any || (exact && allCounted ? have === need : have >= need) };
       })
     : [];
   const missingPosition = positionsEnabled ? counted.filter((r) => !r.positionId).length : 0;
@@ -107,12 +109,18 @@ export function RosterEditor({
         </p>
         {byPosition.length > 0 && (
           <div className="flex flex-wrap gap-3 text-xs">
-            {byPosition.map(({ p, have, need, ok }) => (
+            {byPosition.map(({ p, have, need, any, ok }) => (
               <span key={p.id} className={`flex items-center gap-1 ${ok ? "text-neutral-500" : "font-medium text-amber-700 dark:text-amber-400"}`}>
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
-                {p.name} {have}/{exact ? "" : "≥"}
-                {need}
-                {ok && " ✓"}
+                {any ? (
+                  `${p.name} ${have} (any number)`
+                ) : (
+                  <>
+                    {p.name} {have}/{exact && allCounted ? "" : "≥"}
+                    {need}
+                    {ok && " ✓"}
+                  </>
+                )}
               </span>
             ))}
           </div>

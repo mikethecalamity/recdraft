@@ -49,7 +49,7 @@ export function EditBoard({
         const pos = players[id].note;
         if (spot?.team === i && pos) counts[pos] = (counts[pos] ?? 0) + 1;
       }
-      const off = Object.entries(limits).filter(([p, n]) => (counts[p] ?? 0) !== n);
+      const off = Object.entries(limits).filter(([p, n]) => n > 0 && (counts[p] ?? 0) !== n); // blank = any number
       if (off.length) uneven.push(`${name}: ${off.map(([p]) => `${counts[p] ?? 0} ${p}`).join(", ")}`);
     });
   }

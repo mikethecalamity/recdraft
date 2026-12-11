@@ -709,6 +709,9 @@ function Players({
   const q = query.trim().toLowerCase();
   const choiceFields = data.fields.filter((f) => f.type === "choice" && f.options.length);
   const canList = !!myList && data.season.status !== "locked" && !data.season.archived;
+  // Only players the captain's team can still take (position counts) can go on the list
+  const eligible = new Set(myList ? (data.captain?.eligible[myList.teamId] ?? []) : []);
+  const canAdd = (id: string) => eligible.has(id) || !!myList?.rank(id);
 
   // Who's on which team: board cells (incl. captains/package deals), then trades
   const teamOf = new Map<string, string>();
@@ -863,7 +866,7 @@ function Players({
                         )}
                       </span>
                     </button>
-                    {!showTeam && canList && <ListToggle list={myList!} playerId={p.id} />}
+                    {!showTeam && canList && canAdd(p.id) && <ListToggle list={myList!} playerId={p.id} />}
                   </li>
                 ))}
               </ul>
