@@ -239,7 +239,15 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
                 mock: "Mock draft",
                 mymock: "My mock draft",
                 teams: "Teams",
-                available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)`,
+                available:
+                  season.status === "locked"
+                    ? "Players"
+                    : `Players (${
+                        // Captains don't count other captains or package deals as available
+                        data.viewer.captainOf.length && !data.viewer.isAdmin
+                          ? data.available.filter((id) => !data.locked.some((l) => l.playerId === id)).length
+                          : data.available.length
+                      } left)`,
               }[t]
             }
           </button>
@@ -882,7 +890,9 @@ function Players({
         Object.entries(fieldFilter).every(([name, v]) => !v || fieldValue(p, name) === v),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
-  const undrafted = everyone.filter((p) => undraftedIds.has(p.id));
+  // Captains can't pick other captains or package deals, so their list leaves them out
+  const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
+  const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));
   // Coaching captains aren't on a team's roster, so they're in neither list
   const drafted = everyone.filter((p) => !undraftedIds.has(p.id) && teamOf.has(p.id));
 

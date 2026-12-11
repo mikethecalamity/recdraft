@@ -1,10 +1,18 @@
 "use client";
 
-import { DndContext, KeyboardSensor, MouseSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
-import { SelectedTouchSensor, mergeHandlers, useHold } from "@/components/hold-select";
 import { useUndoToast } from "@/components/undo-toast";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { savePriorityList } from "./actions";
@@ -90,7 +98,7 @@ export function ListToggle({ list, playerId }: { list: MyList; playerId: string 
   );
 }
 
-/** My list, in order: drag to rearrange (mouse, touch or keyboard). Taken players are greyed out. */
+/** My list, in order: drag rows up and down (on a phone, hold a row for a moment first). Taken players are greyed out. */
 export function MyListView({
   list,
   data,
@@ -107,19 +115,17 @@ export function MyListView({
 }) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    // Phones: hold ⠿ to select a row, then press again and drag (swiping never moves anything)
-    useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
+    // Phones: hold a row ~0.3s, then drag it up or down (a quick swipe still scrolls)
+    useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const undo = useUndoToast();
-  const [selected, setSelected] = useState<string | null>(null);
   // Players the team can no longer take drop off (taken players stay, crossed out)
   const eligible = new Set(data.captain?.eligible[list.teamId] ?? []);
   const ids = list.ids.filter((id) => data.players[id] && (eligible.has(id) || takenBy(id)));
 
   function onDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
-    setSelected(null);
     const before = list.ids;
     const from = ids.indexOf(String(e.active.id));
     const to = ids.indexOf(String(e.over.id));
@@ -143,11 +149,17 @@ export function MyListView({
   return (
     <div className="space-y-2">
       <p className="text-sm text-neutral-500">
-        Drag ⠿ to reorder (on a phone, hold ⠿ first to select the row). Only you can see this list.
+        Drag players up or down to set your order (on a phone, hold a row for a moment, then drag). Only you can see this list.
         {list.saving ? " Saving…" : ""}
         {list.error && <span className="text-red-600"> {list.error}</span>}
       </p>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        // A little buzz when a held row lifts
+        onDragStart={() => typeof navigator !== "undefined" && "vibrate" in navigator && navigator.vibrate?.(25)}
+        onDragEnd={onDragEnd}
+      >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ol className="space-y-1.5">
             {ids.map((id, i) => (
@@ -160,9 +172,6 @@ export function MyListView({
                 taken={takenBy(id)}
                 onOpen={onOpen}
                 onRemove={() => remove(id)}
-                selected={selected === id}
-                onSelect={() => setSelected(id)}
-                onUnselect={() => setSelected(null)}
               />
             ))}
           </ol>
@@ -181,9 +190,6 @@ function SortableRow({
   taken,
   onOpen,
   onRemove,
-  selected,
-  onSelect,
-  onUnselect,
 }: {
   id: string;
   index: number;
@@ -192,44 +198,22 @@ function SortableRow({
   taken?: string;
   onOpen: (id: string) => void;
   onRemove: () => void;
-  selected: boolean;
-  onSelect: () => void;
-  onUnselect: () => void;
 }) {
+  // The whole row drags (after a short hold on a phone)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
-  const hold = useHold(onSelect);
   return (
     <li
       ref={setNodeRef}
+      {...attributes}
+      {...listeners}
       style={{ transform: CSS.Transform.toString(transform), transition, ...(color ? { backgroundColor: `${color}1a` } : {}) }}
-      className={`flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-950 ${
-        isDragging || selected ? "relative z-10 scale-[1.02] shadow-lg ring-2 ring-emerald-500" : ""
-      } ${taken && !selected ? "opacity-45" : ""}`}
+      // No text selection or iPhone copy menu while holding
+      className={`flex cursor-grab select-none items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 [-webkit-touch-callout:none] active:cursor-grabbing dark:border-neutral-800 dark:bg-neutral-950 ${
+        isDragging ? "relative z-10 scale-[1.02] shadow-lg ring-2 ring-emerald-500" : ""
+      } ${taken && !isDragging ? "opacity-45" : ""}`}
     >
-      <span className="relative">
-        <button
-          type="button"
-          data-selected={selected ? "true" : "false"}
-          {...attributes}
-          {...mergeHandlers(listeners, hold)}
-          aria-label={`Move ${player.name}`}
-          // Selected: the finger drags instead of scrolling
-          className={`cursor-grab select-none px-1 text-lg leading-none [-webkit-touch-callout:none] active:cursor-grabbing ${
-            selected ? "touch-none text-emerald-600" : "text-neutral-400"
-          }`}
-        >
-          ⠿
-        </button>
-        {selected && (
-          <button
-            type="button"
-            aria-label={`Unselect ${player.name}`}
-            onClick={onUnselect}
-            className="absolute -left-3 -top-3 flex h-5 w-5 items-center justify-center rounded-full bg-neutral-800 text-[10px] text-white shadow"
-          >
-            ✕
-          </button>
-        )}
+      <span aria-hidden className="px-1 text-lg leading-none text-neutral-400">
+        ⠿
       </span>
       <span className="w-6 text-right text-sm font-semibold text-neutral-500">{index + 1}</span>
       <button type="button" onClick={() => onOpen(id)} className="min-w-0 flex-1 text-left">

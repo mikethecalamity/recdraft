@@ -74,7 +74,7 @@ export function BoardEditor({
     if (problem) {
       // Not allowed: the player snaps back where they were (and stays selected to try elsewhere)
       setRefused(problem);
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([40, 40, 40]);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([60, 50, 60]);
       return;
     }
     setRefused(null);
@@ -112,13 +112,14 @@ export function BoardEditor({
   /** Tapping an empty spot or the Undrafted box with someone selected. */
   const tapTarget = (to: Spot | null) => selected && !justDragged.current && move(selected, to);
 
-  const chip = (id: string) => (
+  const chip = (id: string, pick?: number) => (
     <Chip
       id={id}
       player={players[id]}
       hidden={dragging === id}
       selected={selected === id}
       target={!!selected && selected !== id}
+      pick={pick}
       onTap={() => tapPlayer(id)}
     />
   );
@@ -177,7 +178,7 @@ export function BoardEditor({
                           waiting={!!selected}
                           onTap={() => tapTarget(spot)}
                         >
-                          {id && chip(id)}
+                          {id && chip(id, overallPick(shape, spot))}
                         </SpotCell>
                       </td>
                     );
@@ -290,6 +291,7 @@ function Chip({
   hidden,
   selected,
   target,
+  pick,
   onTap,
 }: {
   id: string;
@@ -298,6 +300,8 @@ function Chip({
   selected: boolean;
   /** Someone else is selected: tapping this one swaps them */
   target: boolean;
+  /** Overall pick number when on the board */
+  pick?: number;
   onTap: () => void;
 }) {
   // Mouse drag still works; taps (and clicks) select and place
@@ -316,12 +320,12 @@ function Chip({
         player.locked ? (target ? "cursor-not-allowed" : "cursor-default") : "cursor-pointer"
       } ${hidden ? "opacity-30" : ""} ${target && !player.locked ? "rounded-md ring-1 ring-emerald-400/60" : ""}`}
     >
-      <ChipBody player={player} selected={selected} />
+      <ChipBody player={player} selected={selected} pick={pick} />
     </div>
   );
 }
 
-function ChipBody({ player, selected = false }: { player: EditorPlayer; selected?: boolean }) {
+function ChipBody({ player, selected = false, pick }: { player: EditorPlayer; selected?: boolean; pick?: number }) {
   const c = player.color;
   return (
     <div
@@ -341,7 +345,9 @@ function ChipBody({ player, selected = false }: { player: EditorPlayer; selected
           {player.marker === "deal" ? "🔗" : "★"}
         </span>
       )}
-      <span className="truncate pr-3 text-sm font-semibold leading-tight">{player.name}</span>
+      {/* Pick number in the corner once they're on the board (like the live board) */}
+      {!player.locked && pick && <span className="absolute right-1 top-0.5 text-[11px] leading-tight text-neutral-500">#{pick}</span>}
+      <span className="truncate pr-6 text-sm font-semibold leading-tight">{player.name}</span>
       {player.note && <span className="truncate text-[11px] text-neutral-500">{player.note}</span>}
     </div>
   );
