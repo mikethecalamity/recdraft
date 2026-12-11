@@ -1,8 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
 import { refresh } from "next/cache";
 import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
+import { linkOrigin } from "@/lib/site-url";
 import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
 import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
 import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick, validateTrade } from "@/lib/draft";
@@ -179,7 +179,8 @@ async function captainsForLinks(leagueSlug: string, seasonSlug: string) {
     )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
   const by = new Map((contacts ?? []).map((c) => [c.player_id, c]));
-  const origin = (await headers()).get("origin") ?? "";
+  // Links get opened on other phones, so not "localhost" (SITE_URL)
+  const origin = await linkOrigin();
   return {
     ctx,
     origin,

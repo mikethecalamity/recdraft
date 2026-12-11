@@ -8,3 +8,13 @@ export async function siteOrigin(): Promise<string> {
   const proto = h.get("x-forwarded-proto") ?? (/^(localhost|127\.|192\.168\.|10\.)/.test(host) ? "http" : "https");
   return `${proto}://${host}`;
 }
+
+/**
+ * Address for links that get opened on other devices (captain links in emails and
+ * texts). SITE_URL when set (e.g. your computer's network address while testing,
+ * https://recdraft.app once live), otherwise the address the admin is using.
+ */
+export async function linkOrigin(): Promise<string> {
+  const configured = process.env.SITE_URL?.trim().replace(/\/+$/, "");
+  return configured || siteOrigin();
+}
