@@ -486,7 +486,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
               {team.slot && <span className="text-xs text-neutral-500">pick #{team.slot}</span>}
             </h2>
             <ul className="mt-2 space-y-1 text-sm">
-              {board ? (
+              {board && !data.preview ? (
                 <>
                   {cells.map((c) => {
                     const p = c.playerId ? players[c.playerId] : undefined;

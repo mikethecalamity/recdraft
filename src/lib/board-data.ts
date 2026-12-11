@@ -158,10 +158,13 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   } else if (data.teams.length) {
     // Preview before the draft: teams alphabetically, no picks yet
     const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.id);
-    board = buildBoard(
+    const shape = buildBoard(
       { ...data.setup, teams: data.setup.teams.map((t) => ({ ...t, draftSlot: byName.indexOf(t.id) + 1 })) },
       [],
     );
+    // No draft order yet, so nobody has a spot: the board stays empty (captains and
+    // package deals land in their rounds once the draft starts and the order is set)
+    board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
   const viewer = await getViewer(league.id, data.teams);
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
