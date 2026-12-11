@@ -37,8 +37,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [ ] Optional: hello@recdraft.app forwarding to Gmail (Cloudflare Email Routing) for the Contact page
   - [ ] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
-  - [ ] Update Supabase email templates to the `/auth/confirm` links in the README (may unlock once
-        custom SMTP is connected). Until then, email links only work in the same browser that requested them
+  - [ ] Paste the RecDraft email templates (`supabase/email-templates/`, see README) into Supabase.
+        Until then, email links only log in the browser itself, so whoever was logged in stays logged in
 - [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
       service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
       "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)

@@ -32,7 +32,10 @@ async function ownerCount(leagueId: string): Promise<number> {
 async function sendInviteEmail(email: string, leagueSlug: string): Promise<string | null> {
   const origin = (await headers()).get("origin") ?? "";
   const redirectTo = `${origin}/${leagueSlug}/admin`;
-  const { error } = await createAdminClient().auth.admin.inviteUserByEmail(email, { redirectTo });
+  // New people land on their account page first to set a password, then go on to the league
+  const { error } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
+    redirectTo: `${origin}/account?welcome=${encodeURIComponent(leagueSlug)}`,
+  });
   if (!error) return null;
   if (error.code === "email_exists" || /already.*registered/i.test(error.message)) {
     const { error: linkError } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {

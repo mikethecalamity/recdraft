@@ -27,15 +27,22 @@ See [SPEC.md](SPEC.md) for the full feature spec and [TODO.md](TODO.md) for the 
 - Site URL: `http://localhost:3000` (your real domain once deployed)
 - Redirect URLs: add `http://localhost:3000/**`
 
-**2. Email templates:** Authentication → Email Templates. So links work on any
-device (not just the browser that asked for them), change the link in these three
-templates to point at `/auth/confirm`:
+**2. Email templates:** Authentication → Emails → Templates (editable once custom
+SMTP is on). Paste each file from `supabase/email-templates/` into its template, and
+set the subject from the comment at the top of the file:
 
-| Template | Link `href` |
+| Template | File |
 |---|---|
-| Confirm signup | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next={{ .RedirectTo }}` |
-| Magic link | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next={{ .RedirectTo }}` |
-| Invite user | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next={{ .RedirectTo }}` |
+| Confirm signup | `confirm-signup.html` |
+| Invite user | `invite.html` |
+| Magic link | `magic-link.html` |
+| Change email address | `change-email.html` |
+| Reset password | `reset-password.html` |
+
+Their links go to `/auth/confirm`, which logs the right person in on the server. That
+makes links work on any device, and opening one switches accounts if someone else
+was logged in. (Supabase's default links log in only in the browser, which RecDraft
+never sees, so whoever was already logged in stays logged in.)
 
 **3. Custom SMTP (needed to email anyone):** Supabase's built-in email only
 delivers to members of your Supabase organization and is capped at a few emails an
