@@ -1,0 +1,75 @@
+"use server";
+
+import { createClient as createStatelessClient } from "@supabase/supabase-js";
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { requireSiteAdmin, settingsSiteAdmins } from "@/lib/site-admin";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
+import { createAdminClient } from "@/lib/supabase/server";
+import type { FormState } from "@/lib/types";
+
+/** Adds a site admin and emails them a login link to the Site admin dashboard. */
+export async function addSiteAdmin(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireSiteAdmin();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+
+  const db = createAdminClient();
+  const { error } = await db.from("site_admins").insert({ email, added_by: me.email?.toLowerCase() ?? null });
+  if (error?.code === "23505") return { error: `${email} is already a site admin.` };
+  if (error) return { error: "Couldn't add them." };
+
+  const origin = (await headers()).get("origin") ?? "";
+  const redirectTo = `${origin}/system`;
+  let problem: string | null = null;
+  const invite = await db.auth.admin.inviteUserByEmail(email, { redirectTo });
+  if (invite.error) {
+    if (invite.error.code === "email_exists" || /already.*registered/i.test(invite.error.message)) {
+      const { error: linkError } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
+        auth: { persistSession: false },
+      }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: redirectTo } });
+      problem = linkError?.message ?? null;
+    } else {
+      problem = invite.error.message;
+    }
+  }
+  refresh();
+  if (problem) {
+    const why = /rate limit/i.test(problem)
+      ? "too many emails were sent in the last hour"
+      : /not authorized/i.test(problem)
+        ? "Supabase's built-in email only reaches your Supabase team until custom email (SMTP) is set up"
+        : problem;
+    return { message: `Added ${email}, but the login email didn't send (${why}). They can log in at /admin/login with that email.` };
+  }
+  return { message: `Added ${email} and emailed them a login link.` };
+}
+
+/** Removes an invited site admin (people in the SITE_ADMIN_EMAILS setting can't be removed here). */
+export async function removeSiteAdmin(email: string): Promise<{ error?: string }> {
+  await requireSiteAdmin();
+  if (settingsSiteAdmins().includes(email)) return { error: "That email is in the SITE_ADMIN_EMAILS setting. Remove it there." };
+  const db = createAdminClient();
+  const { count } = await db.from("site_admins").select("email", { count: "exact", head: true });
+  if ((count ?? 0) <= 1) return { error: "There has to be at least one site admin." };
+  const { error } = await db.from("site_admins").delete().eq("email", email).eq("from_settings", false);
+  if (error) return { error: "Couldn't remove them." };
+  refresh();
+  return {};
+}
+
+/** Marks a contact message resolved, or reopens it. */
+export async function setMessageStatus(id: string, resolved: boolean): Promise<{ error?: string }> {
+  const me = await requireSiteAdmin();
+  const { error } = await createAdminClient()
+    .from("contact_messages")
+    .update(
+      resolved
+        ? { status: "resolved", resolved_at: new Date().toISOString(), resolved_by: me.email ?? null }
+        : { status: "open", resolved_at: null, resolved_by: null },
+    )
+    .eq("id", id);
+  if (error) return { error: "Couldn't update it." };
+  refresh();
+  return {};
+}

@@ -4,6 +4,7 @@ import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { claimInvites } from "@/lib/invites";
 import { photoUrl } from "@/lib/photos";
+import { isSiteAdmin, openMessageCount } from "@/lib/site-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
 import { signOut } from "./actions";
@@ -22,6 +23,8 @@ export default function AdminHome() {
 async function Leagues() {
   const user = await requireUser();
   await claimInvites(user); // invited while already logged in
+  const siteAdmin = await isSiteAdmin(user);
+  const openMessages = siteAdmin ? await openMessageCount() : 0;
   const supabase = await createClient();
   const { data } = await supabase
     .from("league_admins")
@@ -57,11 +60,29 @@ async function Leagues() {
       {leagues.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
       <CreateLeague />
 
-      <form action={signOut} className="flex items-center justify-between text-sm text-neutral-500">
+      <form action={signOut} className="flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
         <span>Signed in as {user.email}</span>
-        <button type="submit" className="underline">
-          Sign out
-        </button>
+        <span className="flex items-center gap-4">
+          {siteAdmin && (
+            <Link href="/system" className="flex items-center gap-1.5 font-medium text-violet-700 hover:underline dark:text-violet-400">
+              Site admin
+              {openMessages > 0 && (
+                <span
+                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white"
+                  title={`${openMessages} open message${openMessages === 1 ? "" : "s"}`}
+                >
+                  {openMessages}
+                </span>
+              )}
+            </Link>
+          )}
+          <Link href="/account" className="hover:underline">
+            Account
+          </Link>
+          <button type="submit" className="underline">
+            Sign out
+          </button>
+        </span>
       </form>
     </>
   );

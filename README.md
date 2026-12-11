@@ -45,6 +45,23 @@ hour. To invite admins and send captains their links, connect an email provider
 Invites still work without email: an invited address is added as an admin the
 first time that person signs up or logs in with it.
 
+## Site admin (you, running the site)
+
+Add your email to `.env.local` (and to the hosting settings once deployed), then
+restart the server:
+
+```
+SITE_ADMIN_EMAILS=you@example.com
+```
+
+Several emails can be separated by commas. Log in as usual: a **Site admin** link
+appears on Your leagues, going to `/system`. From there you can see every league,
+open any of them as an owner would (a purple banner shows, and it's logged), read
+contact-form messages, and invite more site admins. People in the setting can't be
+removed from inside the app.
+
+Haven't set a password yet? Log in with a login link, then go to **Account**.
+
 ## Testing on your phone (same Wi-Fi)
 
 1. `npm run dev:lan`

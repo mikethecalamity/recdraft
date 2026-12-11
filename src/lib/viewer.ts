@@ -40,5 +40,6 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
     captainOf = teams.filter((t) => mine.has(t.captain_player_id)).map((t) => t.id);
   }
 
-  return { userId: user.id, email, isAdmin: !!admin, captainOf };
+  const { isSiteAdmin } = await import("./site-admin");
+  return { userId: user.id, email, isAdmin: !!admin || (await isSiteAdmin(user)), captainOf };
 }

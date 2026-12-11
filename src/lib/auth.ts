@@ -33,9 +33,15 @@ export const requireLeagueAdmin = cache(async (slug: string) => {
     .eq("league_id", league.id)
     .eq("user_id", user.id)
     .maybeSingle<{ role: AdminRole }>();
-  if (!admin) notFound(); // don't reveal admin pages of other people's leagues
+  if (!admin) {
+    // Site admins can open any league, as an owner would (and it's logged)
+    const { isSiteAdmin, logSiteAdminVisit } = await import("./site-admin");
+    if (!(await isSiteAdmin(user))) notFound(); // don't reveal admin pages of other people's leagues
+    await logSiteAdminVisit(user.email!, league);
+    return { user, league, supabase, role: "owner" as AdminRole, siteAdmin: true };
+  }
 
-  return { user, league, supabase, role: admin.role };
+  return { user, league, supabase, role: admin.role, siteAdmin: false };
 });
 
 /** Like requireLeagueAdmin, but only owners (who manage the admin list) pass. */

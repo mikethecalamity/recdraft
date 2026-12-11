@@ -6,6 +6,8 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 - [ ] Connect a custom SMTP provider (Resend or Brevo) in Supabase → Authentication → SMTP Settings.
       Needed before anyone besides you gets email (admin invites, captain magic links)
+- [ ] With the same email provider: email the site admins when a contact message comes in
+      (the inbox and red count already work without it)
 - [ ] Update Supabase email templates to the `/auth/confirm` links in the README
       (needs Pro, or may unlock once custom SMTP is connected). Until then, email
       links only work in the same browser that requested them
@@ -56,7 +58,20 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [x] League homepage link
 - [x] Multiple admins with owners, invites, login links
 
+## Site admin
+
+- [x] SITE_ADMIN_EMAILS setting + invited site admins; /system dashboard with every league, open any league (banner, logged)
+- [x] Account page to set/change a password
+- [x] Footer: About, Contact, Report a problem; contact messages land in the Site admin inbox with a red count
+- [ ] Two-step verification (authenticator app) required for site admins
+- [ ] Privacy policy and Terms pages (before charging or going public)
+- [ ] Suspend a league; turn new-league sign-ups on/off
+
 ## Future
+
+- [ ] Payments: after the MVP. Lean toward a one-time flat fee per league (maybe by number of teams or
+      players) rather than monthly subscriptions. Decide what's free vs paid, then add a payment
+      service (e.g. Stripe) and a plan field per league that the Site admin dashboard can change
 
 - [ ] Mock drafts: practice boards (admins and captains) that don't touch the real draft or history. Reuse the
       drag-and-drop board editor (`src/components/board-editor.tsx`, rules in `src/lib/board-edit.ts`) to place
