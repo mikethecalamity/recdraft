@@ -10,6 +10,7 @@ import { DEFAULT_ABOUT, siteContent } from "@/lib/site-content";
 import { AboutEditor } from "./about-editor";
 import { Accounts, type AccountRow } from "./accounts";
 import { deleteBlocker } from "@/lib/accounts";
+import { Beta } from "@/components/beta";
 
 export default function SystemPage() {
   return (
@@ -107,7 +108,10 @@ async function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-sm font-medium text-violet-600 dark:text-violet-400">Site admin</p>
-          <h1 className="text-2xl font-bold">RecDraft</h1>
+          <h1 className="text-2xl font-bold">
+            RecDraft
+            <Beta className="text-[0.6em]" />
+          </h1>
         </div>
         <Link href="/admin" className="text-sm text-neutral-500 hover:underline">
           ← Your leagues

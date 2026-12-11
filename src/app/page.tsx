@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Beta } from "@/components/beta";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-10">
       <header className="space-y-2">
-        <h1 className="text-4xl font-extrabold tracking-tight">RecDraft</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">
+          RecDraft
+          <Beta />
+        </h1>
         <p className="text-neutral-500">Live draft boards for rec leagues.</p>
       </header>
 
@@ -33,7 +37,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
         <Suspense fallback={null}>
           <NotFound searchParams={searchParams} />
         </Suspense>
-        <p className="text-sm text-neutral-500">Your league admin can tell you the address. It&apos;s usually short, like the league&apos;s initials.</p>
+        <p className="text-sm text-neutral-500">
+          Your league admin can tell you the address. It&apos;s usually short, like the league&apos;s initials.
+        </p>
       </section>
 
       <section className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
@@ -62,5 +68,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
 
 async function NotFound({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const { notfound } = await searchParams;
-  return notfound ? <p className="text-sm text-red-600 dark:text-red-400">That isn&apos;t a league address. Check the spelling and try again.</p> : null;
+  return notfound ? (
+    <p className="text-sm text-red-600 dark:text-red-400">That isn&apos;t a league address. Check the spelling and try again.</p>
+  ) : null;
 }
