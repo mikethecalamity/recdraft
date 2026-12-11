@@ -1010,6 +1010,8 @@ function Players({
  */
 function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: string) => void; pick: PickContext }) {
   const list = data.available.map((id) => data.players[id]).filter(Boolean);
+  // Before the draft: captains and package deals, with the round they're locked into
+  const lockedIn = new Map(data.locked.map((l) => [l.playerId, l]));
   const groups = data.positions.length
     ? [
         ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: list.filter((x) => x.positionId === p.id) })),
@@ -1050,7 +1052,23 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
                       }`}
                       style={g.color ? { backgroundColor: `${g.color}1f`, borderLeft: `3px solid ${g.color}` } : undefined}
                     >
-                      {p.name}
+                      {lockedIn.has(p.id) ? (
+                        <span className="flex items-center gap-1">
+                          <span className="truncate">{p.name}</span>
+                          {lockedIn.get(p.id)!.marker === "captain" ? (
+                            <span className="text-amber-500" title="Captain">
+                              ★
+                            </span>
+                          ) : (
+                            <span className="text-xs" title="Package deal">
+                              🔗
+                            </span>
+                          )}
+                          <span className="ml-auto shrink-0 pl-1 text-xs text-neutral-500">(Round {lockedIn.get(p.id)!.round})</span>
+                        </span>
+                      ) : (
+                        p.name
+                      )}
                     </button>
                   </li>
                 ))}

@@ -25,7 +25,14 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
 
   const problems =
     season.status === "setup"
-      ? [...seasonProblems(data), ...(await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players))]
+      ? [
+          ...seasonProblems(data),
+          ...(await captainContactProblems(
+            supabase,
+            data.teams.map((t) => t.captain_player_id),
+            data.players,
+          )),
+        ]
       : [];
   const pool = draftPool(data.setup).length;
   const required = requiredPlayerCount(data.setup);
@@ -33,7 +40,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
   const draftable = data.teams.length * season.rounds - data.picks.filter((p) => p.is_locked).length;
   const onClock =
     season.status === "drafting" && data.teams.every((t) => t.draft_slot)
-      ? currentSlot(buildPickOrder(data.setup), data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id })))
+      ? currentSlot(
+          buildPickOrder(data.setup),
+          data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id })),
+        )
       : null;
   const teamName = (id: string) => data.teams.find((t) => t.id === id)?.name ?? "";
 
@@ -48,16 +58,26 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           </a>
         )}
         {season.archived_at && <span>Archived</span>}
-        <a
-          href={`/${league.slug}/${season.slug}`}
-          target="_blank"
-          rel="noreferrer"
-          className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-        >
-          View draft board ↗
-        </a>
+        {problems.length ? (
+          // The board would be wrong or empty until setup is fixed
+          <span className="cursor-not-allowed font-medium text-neutral-400 dark:text-neutral-600" title="Fix the problems below first">
+            View draft board ↗
+          </span>
+        ) : (
+          <a
+            href={`/${league.slug}/${season.slug}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            View draft board ↗
+          </a>
+        )}
         {data.picks.length > 0 && (
-          <a href={`/${league.slug}/admin/seasons/${season.slug}/export`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+          <a
+            href={`/${league.slug}/admin/seasons/${season.slug}/export`}
+            className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             Export draft
           </a>
         )}
@@ -151,7 +171,13 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             <ArchiveButton leagueSlug={league.slug} seasonSlug={season.slug} archived={!!season.archived_at} status={season.status} />
           )}
           {!season.archived_at && (
-            <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={season.slug} seasonName={season.name} status={season.status} backToLeague />
+            <DeleteSeasonButton
+              leagueSlug={league.slug}
+              seasonSlug={season.slug}
+              seasonName={season.name}
+              status={season.status}
+              backToLeague
+            />
           )}
         </div>
       </Card>
@@ -167,7 +193,8 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         </Tile>
         <Tile href={`${base}/captains`} title="Captains">
           {data.teams.length} of {season.team_count}
-          {data.teams.length > 0 && `: ${data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ")}`}
+          {data.teams.length > 0 &&
+            `: ${data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ")}`}
         </Tile>
       </div>
     </Page>
@@ -176,7 +203,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
 
 function Tile({ href, title, children }: { href: string; title: string; children: ReactNode }) {
   return (
-    <Link href={href} className="block rounded-xl border border-neutral-200 p-4 transition hover:border-emerald-500 dark:border-neutral-800">
+    <Link
+      href={href}
+      className="block rounded-xl border border-neutral-200 p-4 transition hover:border-emerald-500 dark:border-neutral-800"
+    >
       <span className="font-semibold">{title}</span>
       <span className="mt-1 block text-sm text-neutral-500">{children}</span>
     </Link>
