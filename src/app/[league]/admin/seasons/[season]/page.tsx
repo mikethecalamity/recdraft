@@ -81,11 +81,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           !season.archived_at &&
           (problems.length || season.is_private ? (
             <span className={greyLink} title={season.is_private ? "Make the season public first" : "Fix the problems below first"}>
-              Send captain links
+              Send captain links ✉
             </span>
           ) : (
             <a href={`/${league.slug}/${season.slug}?links=1`} className={link}>
-              Send captain links
+              Send captain links ✉
             </a>
           ))}
         {season.status === "setup" && !season.archived_at && (

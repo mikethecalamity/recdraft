@@ -52,7 +52,7 @@ export function DraftClock({ data }: { data: BoardData }) {
           onClick={() => run(() => startClock(l, s))}
           className="rounded-xl bg-emerald-600 px-5 py-2.5 text-base font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
         >
-          ▶ Start draft
+          ▶ Start
         </button>
         <span className="text-xs text-neutral-500">Starts the {pickSecondsLabel(clock.pickSeconds)} pick timer</span>
         {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
@@ -60,12 +60,14 @@ export function DraftClock({ data }: { data: BoardData }) {
     );
   }
 
-  const paused = clock.pausedMs != null;
+  // Stopped at 0:00 (after undoing the final pick): no glow, admin starts it again
+  const stopped = clock.pausedMs === 0;
+  const paused = clock.pausedMs != null && !stopped;
   const urgent = remaining <= 10_000;
-  // The captain on the clock and anyone just watching get the glow; other captains don't
+  // Glow only for the captain on the clock and anyone just watching (not admins or other captains)
   const onClockTeam = data.board?.onClock?.teamId;
-  const otherCaptain = viewer.captainOf.length > 0 && !viewer.isAdmin && !viewer.captainOf.includes(onClockTeam ?? "");
-  const glow = urgent && !paused && !otherCaptain;
+  const otherCaptain = viewer.captainOf.length > 0 && !viewer.captainOf.includes(onClockTeam ?? "");
+  const glow = urgent && clock.pausedMs == null && !viewer.isAdmin && !otherCaptain;
 
   return (
     <div className="flex flex-col items-center gap-1">
@@ -79,7 +81,7 @@ export function DraftClock({ data }: { data: BoardData }) {
         role="timer"
         aria-label="Time left for this pick"
         className={`font-mono text-4xl font-extrabold tabular-nums tracking-tight sm:text-5xl ${
-          paused ? "text-neutral-400" : urgent ? "text-red-600 dark:text-red-500" : ""
+          paused || stopped ? "text-neutral-400" : urgent ? "text-red-600 dark:text-red-500" : ""
         }`}
       >
         {formatClock(remaining)}
@@ -90,10 +92,10 @@ export function DraftClock({ data }: { data: BoardData }) {
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(() => pauseClock(l, s, !paused))}
+            onClick={() => run(() => (stopped ? startClock(l, s) : pauseClock(l, s, !paused)))}
             className="rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            {paused ? "▶ Resume" : "⏸ Pause"}
+            {stopped ? "▶ Start" : paused ? "▶ Resume" : "⏸ Pause"}
           </button>
           <select
             aria-label="Pick timer"

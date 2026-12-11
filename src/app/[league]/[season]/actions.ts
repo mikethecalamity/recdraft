@@ -45,7 +45,8 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   if (!viewer.isAdmin && !viewer.captainOf.includes(slot.teamId)) {
     return { error: viewer.captainOf.length ? "It isn't your turn yet." : "Only the captain on the clock can make this pick." };
   }
-  if (!viewer.isAdmin && season.clock_paused_ms != null) return { error: "The draft is paused. Try again once it resumes." };
+  // Paused (stopped at 0:00 after an undo doesn't count)
+  if (!viewer.isAdmin && season.clock_paused_ms) return { error: "The draft is paused. Try again once it resumes." };
 
   const check = validatePick(data.setup, order, picks, slot.teamId, playerId);
   if (!check.ok) return { error: check.error };
@@ -107,7 +108,9 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
   if (!last) return { error: "There's no pick to undo." };
   const { error } = await db.from("picks").delete().eq("season_id", season.id).eq("overall", last.overall);
   if (error) return { error: "Couldn't undo the pick." };
-  if (season.status === "complete") await db.from("seasons").update({ status: "drafting" }).eq("id", season.id);
+  // Undoing the final pick: the timer comes back stopped at 0:00 (no glow); the admin can start it again
+  if (season.status === "complete")
+    await db.from("seasons").update({ status: "drafting", clock_deadline: null, clock_paused_ms: 0 }).eq("id", season.id);
   else await resetClock(db, season);
   refresh();
   return {};
@@ -392,10 +395,16 @@ async function resetClock(db: Db, season: Season) {
       .from("seasons")
       .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString() })
       .eq("id", season.id);
-  } else if (season.clock_paused_ms != null) {
+  } else if (season.clock_paused_ms) {
     await db
       .from("seasons")
       .update({ clock_paused_ms: season.pick_seconds * 1000 })
+      .eq("id", season.id);
+  } else if (season.clock_paused_ms === 0) {
+    // Stopped at 0:00: the next team gets a running clock
+    await db
+      .from("seasons")
+      .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null })
       .eq("id", season.id);
   }
 }
