@@ -8,6 +8,8 @@ import { SiteAdmins } from "./site-admins";
 import { TOPICS } from "@/lib/contact";
 import { DEFAULT_ABOUT, siteContent } from "@/lib/site-content";
 import { AboutEditor } from "./about-editor";
+import { Accounts, type AccountRow } from "./accounts";
+import { deleteBlocker } from "@/lib/accounts";
 
 export default function SystemPage() {
   return (
@@ -25,16 +27,23 @@ async function Dashboard() {
   const me = await requireSiteAdmin();
   const db = createAdminClient();
   const [leagues, seasons, players, admins, users, siteAdmins, open, log] = await Promise.all([
-    db.from("leagues").select("id, name, slug, created_at").order("name").returns<{ id: string; name: string; slug: string; created_at: string }[]>(),
-    db.from("seasons").select("league_id, status, archived_at, is_historical").returns<
-      { league_id: string; status: string; archived_at: string | null; is_historical: boolean }[]
-    >(),
+    db
+      .from("leagues")
+      .select("id, name, slug, created_at")
+      .order("name")
+      .returns<{ id: string; name: string; slug: string; created_at: string }[]>(),
+    db
+      .from("seasons")
+      .select("league_id, status, archived_at, is_historical")
+      .returns<{ league_id: string; status: string; archived_at: string | null; is_historical: boolean }[]>(),
     db.from("players").select("league_id").returns<{ league_id: string }[]>(),
     db.from("league_admins").select("league_id, user_id, role").returns<{ league_id: string; user_id: string; role: string }[]>(),
     db.auth.admin.listUsers({ perPage: 1000 }),
-    db.from("site_admins").select("email, from_settings, added_by, created_at").order("created_at").returns<
-      { email: string; from_settings: boolean; added_by: string | null; created_at: string }[]
-    >(),
+    db
+      .from("site_admins")
+      .select("email, from_settings, added_by, created_at")
+      .order("created_at")
+      .returns<{ email: string; from_settings: boolean; added_by: string | null; created_at: string }[]>(),
     db
       .from("contact_messages")
       .select("id, created_at, topic, name, email, message", { count: "exact" })
@@ -42,9 +51,12 @@ async function Dashboard() {
       .order("created_at", { ascending: false })
       .limit(5)
       .returns<{ id: string; created_at: string; topic: string; name: string | null; email: string; message: string }[]>(),
-    db.from("site_admin_log").select("at, email, league_name, action, path").order("at", { ascending: false }).limit(20).returns<
-      { at: string; email: string; league_name: string | null; action: string; path: string | null }[]
-    >(),
+    db
+      .from("site_admin_log")
+      .select("at, email, league_name, action, path")
+      .order("at", { ascending: false })
+      .limit(20)
+      .returns<{ at: string; email: string; league_name: string | null; action: string; path: string | null }[]>(),
   ]);
 
   const about = await siteContent("about");
@@ -73,6 +85,20 @@ async function Dashboard() {
       players: playerCount.get(l.id) ?? 0,
     };
   });
+  const owners = new Map<string, string[]>();
+  for (const a of admins.data ?? []) if (a.role === "owner") owners.set(a.league_id, [...(owners.get(a.league_id) ?? []), a.user_id]);
+  const leagueNames = new Map((leagues.data ?? []).map((l) => [l.id, l.name]));
+  const siteAdminEmails = new Set([...(siteAdmins.data ?? []).map((a) => a.email.toLowerCase()), ...settingsSiteAdmins()]);
+  const accounts: AccountRow[] = (users.data?.users ?? [])
+    .map((u) => ({
+      id: u.id,
+      email: u.email ?? "",
+      created: u.created_at,
+      lastSignIn: u.last_sign_in_at ?? null,
+      leagues: (admins.data ?? []).filter((a) => a.user_id === u.id).map((a) => `${leagueNames.get(a.league_id) ?? "?"} (${a.role})`),
+      blocker: deleteBlocker({ id: u.id, email: u.email ?? "" }, { me: me.id, siteAdminEmails, owners, leagueNames }),
+    }))
+    .sort((a, b) => a.email.localeCompare(b.email));
   const openCount = open.count ?? 0;
   const topicLabel = new Map<string, string>(TOPICS.map((t) => [t.value, t.label]));
 
@@ -100,7 +126,9 @@ async function Dashboard() {
           <h2 className="flex items-center gap-2 text-lg font-semibold">
             Messages
             {openCount > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{openCount}</span>
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
+                {openCount}
+              </span>
             )}
           </h2>
           <Link href="/system/messages" className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
@@ -141,6 +169,10 @@ async function Dashboard() {
         )}
       </Card>
 
+      <Card title={`Accounts (${accounts.length})`}>
+        <Accounts rows={accounts} />
+      </Card>
+
       <Card title="Site admins">
         <SiteAdmins
           me={me.email?.toLowerCase() ?? ""}
@@ -156,7 +188,10 @@ async function Dashboard() {
               <li key={i} className="flex flex-wrap gap-x-2">
                 <span className="text-neutral-500">{when(l.at)}</span>
                 <span>
-                  {l.email} {l.action} <span className="font-medium">{l.league_name ?? "a deleted league"}</span>
+                  {l.email} {l.action}
+                  {!l.action.startsWith("deleted the account") && (
+                    <span className="font-medium"> {l.league_name ?? "a deleted league"}</span>
+                  )}
                   {l.path && <span className="text-neutral-500"> ({l.path})</span>}
                 </span>
               </li>

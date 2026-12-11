@@ -3,6 +3,7 @@
 import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
+import { deleteBlocker } from "@/lib/accounts";
 import { requireSiteAdmin, settingsSiteAdmins } from "@/lib/site-admin";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -11,7 +12,9 @@ import type { FormState } from "@/lib/types";
 /** Adds a site admin and emails them a login link to the Site admin dashboard. */
 export async function addSiteAdmin(_: FormState, formData: FormData): Promise<FormState> {
   const me = await requireSiteAdmin();
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
 
   const db = createAdminClient();
@@ -86,4 +89,36 @@ export async function saveAbout(_: FormState, formData: FormData): Promise<FormS
   if (error) return { error: "Couldn't save the About page." };
   refresh();
   return { message: body ? "Saved. The About page is updated." : "Back to the built-in About text." };
+}
+
+/** Deletes an account, unless it's yours, a site admin's, or the only owner of a league. */
+export async function deleteAccount(userId: string): Promise<{ error?: string }> {
+  const me = await requireSiteAdmin();
+  const db = createAdminClient();
+  const [{ data: target }, { data: owners }, { data: leagues }, { data: siteAdmins }] = await Promise.all([
+    db.auth.admin.getUserById(userId),
+    db.from("league_admins").select("league_id, user_id").eq("role", "owner").returns<{ league_id: string; user_id: string }[]>(),
+    db.from("leagues").select("id, name").returns<{ id: string; name: string }[]>(),
+    db.from("site_admins").select("email").returns<{ email: string }[]>(),
+  ]);
+  const user = target?.user;
+  if (!user) return { error: "That account doesn't exist anymore." };
+  const ownerMap = new Map<string, string[]>();
+  for (const o of owners ?? []) ownerMap.set(o.league_id, [...(ownerMap.get(o.league_id) ?? []), o.user_id]);
+  const blocked = deleteBlocker(
+    { id: user.id, email: user.email ?? "" },
+    {
+      me: me.id,
+      siteAdminEmails: new Set([...(siteAdmins ?? []).map((s) => s.email.toLowerCase()), ...settingsSiteAdmins()]),
+      owners: ownerMap,
+      leagueNames: new Map((leagues ?? []).map((l) => [l.id, l.name])),
+    },
+  );
+  if (blocked) return { error: blocked };
+
+  const { error } = await db.auth.admin.deleteUser(user.id);
+  if (error) return { error: `Couldn't delete it: ${error.message}` };
+  await db.from("site_admin_log").insert({ email: me.email ?? "", action: `deleted the account ${user.email ?? user.id}` });
+  refresh();
+  return {};
 }

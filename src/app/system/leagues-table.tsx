@@ -19,9 +19,7 @@ export type LeagueRow = {
 export function LeaguesTable({ rows }: { rows: LeagueRow[] }) {
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
-  const shown = term
-    ? rows.filter((r) => [r.name, r.slug, ...r.owners].some((v) => v.toLowerCase().includes(term)))
-    : rows;
+  const shown = term ? rows.filter((r) => [r.name, r.slug, ...r.owners].some((v) => v.toLowerCase().includes(term))) : rows;
   return (
     <div className="space-y-3">
       <input
@@ -46,9 +44,9 @@ export function LeaguesTable({ rows }: { rows: LeagueRow[] }) {
                   )}
                 </p>
                 <p className="text-sm text-neutral-500">
-                  {r.owners.length ? `Owner: ${r.owners.join(", ")}` : "No owner"} · {r.admins} admin{r.admins === 1 ? "" : "s"} · {r.players}{" "}
-                  player{r.players === 1 ? "" : "s"} · {r.active} active of {r.seasons} season{r.seasons === 1 ? "" : "s"} · since{" "}
-                  {new Date(r.created).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                  {r.owners.length ? `Owner: ${r.owners.join(", ")}` : "No owner"} · {r.admins} admin{r.admins === 1 ? "" : "s"} ·{" "}
+                  {r.players} player{r.players === 1 ? "" : "s"} · {r.active} active of {r.seasons} season{r.seasons === 1 ? "" : "s"} ·
+                  since {new Date(r.created).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
                 </p>
               </div>
               <div className="flex gap-3 text-sm">
