@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "./theme-toggle";
 
 /** Small links at the bottom of every page. */
 export function SiteFooter() {
@@ -27,6 +28,9 @@ export function SiteFooter() {
           Admin
         </Link>
       </nav>
+      <div className="mt-3 flex justify-center">
+        <ThemeToggle />
+      </div>
       <p className="mt-3 text-center text-xs text-neutral-400">
         By using RecDraft you agree to the{" "}
         <Link href="/terms" className="underline">
