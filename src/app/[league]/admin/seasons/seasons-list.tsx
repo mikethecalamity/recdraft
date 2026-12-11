@@ -30,14 +30,18 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
   );
 
   const row = (s: Season, actions: React.ReactNode) => (
-    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
-      <Link href={`/${league.slug}/admin/seasons/${s.slug}`} className="min-w-0 hover:underline">
+    // Each season is its own box: hovering it highlights the outline, and the whole box opens the season
+    <li
+      key={s.id}
+      className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-4 transition hover:border-emerald-500 dark:border-neutral-800 dark:hover:border-emerald-500"
+    >
+      <Link href={`/${league.slug}/admin/seasons/${s.slug}`} className="min-w-0 after:absolute after:inset-0 after:rounded-xl">
         <span className="flex items-center gap-2 font-semibold">
           {s.name} <StatusBadge season={s} />
         </span>
         <span className="block text-sm text-neutral-500">{seasonDates(s) || "No dates set"}</span>
       </Link>
-      <span className="flex items-center gap-1">{actions}</span>
+      <span className="relative z-10 flex items-center gap-1">{actions}</span>
     </li>
   );
 
@@ -54,7 +58,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
           </Link>
         </div>
         {active.length ? (
-          <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
+          <ul className="space-y-2">
             {active.map((s) =>
               row(
                 s,
@@ -110,7 +114,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
           </Link>
         </div>
         {past.length > 0 ? (
-          <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
+          <ul className="space-y-2">
             {past.map((s) =>
               row(
                 s,
