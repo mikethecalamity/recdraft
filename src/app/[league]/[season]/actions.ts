@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
+import { fitMock, type MockPick } from "@/lib/mock";
 import { linkOrigin } from "@/lib/site-url";
 import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
 import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
@@ -458,6 +459,55 @@ export async function setPickSeconds(leagueSlug: string, seasonSlug: string, sec
   if (season.clock_deadline) update.clock_deadline = new Date(Date.now() + left).toISOString();
   else if (season.clock_paused_ms != null) update.clock_paused_ms = Math.round(left);
   await db.from("seasons").update(update).eq("id", season.id);
+  refresh();
+  return {};
+}
+
+// ---- Captains' own mock drafts (before the draft, private to the captain) ----
+
+export async function saveCaptainMock(
+  leagueSlug: string,
+  seasonSlug: string,
+  teamId: string,
+  order: string[],
+  picks: MockPick[],
+): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data } = ctx;
+  if (season.status !== "setup") return { error: "Mock drafts close when the real draft starts." };
+  const viewer = await getViewer(league.id, data.teams);
+  if (!viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can save its mock draft." };
+  const teamIds = data.teams.map((t) => t.id);
+  if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
+    return { error: "The order must include every team exactly once." };
+  }
+  const fitted = fitMock(data.setup, { order, picks });
+  const row = {
+    season_id: season.id,
+    team_id: teamId,
+    team_order: fitted.order,
+    picks: fitted.picks,
+    updated_at: new Date().toISOString(),
+    updated_by: viewer.userId,
+  };
+  const { data: existing } = await db
+    .from("mock_drafts")
+    .select("id")
+    .eq("season_id", season.id)
+    .eq("team_id", teamId)
+    .maybeSingle<{ id: string }>();
+  const { error } = existing ? await db.from("mock_drafts").update(row).eq("id", existing.id) : await db.from("mock_drafts").insert(row);
+  return error ? { error: "Couldn't save your mock draft." } : {};
+}
+
+export async function deleteCaptainMock(leagueSlug: string, seasonSlug: string, teamId: string): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  if (!viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can delete its mock draft." };
+  const { error } = await ctx.db.from("mock_drafts").delete().eq("season_id", ctx.season.id).eq("team_id", teamId);
+  if (error) return { error: "Couldn't delete it." };
   refresh();
   return {};
 }

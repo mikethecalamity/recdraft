@@ -1,8 +1,8 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
-import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
-import { mockBoard, type MockPick } from "./mock";
+import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers } from "./draft";
+import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
@@ -70,6 +70,8 @@ export interface BoardData {
   locked: { teamId: string; playerId: string; round: number; marker: "captain" | "deal" }[];
   /** The league admins' saved mock draft, laid out like the board */
   mock: { board: Board; updatedAt: string } | null;
+  /** A captain's own private mock draft (before the draft only) */
+  captainMock: CaptainMockData | null;
   /** Pick timer: off until an admin starts it */
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** Only league admins ever see a private season */
@@ -88,6 +90,19 @@ export interface TradeView {
   /** Players coming back to → from */
   receive: string[];
   createdAt: string;
+}
+
+export interface CaptainMockData {
+  teamId: string;
+  /** Their saved mock, if any */
+  initial: MockDraft | null;
+  /** The league admins' mock, offered as a starting point */
+  leagueMock: MockDraft | null;
+  teams: { id: string; name: string }[];
+  shape: { rounds: number; format: "snake" | "linear"; reverseFinalRound: boolean };
+  players: Record<string, { name: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
+  locked: { teamId: string; round: number; playerId: string }[];
+  limits: Record<string, number>;
 }
 
 export interface CaptainData {
@@ -215,6 +230,43 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;
+
+  // Captains before the draft: their own private mock draft
+  let captainMock: CaptainMockData | null = null;
+  if (viewer.captainOf.length && season.status === "setup" && !season.archived_at && data.teams.length) {
+    const teamId = viewer.captainOf[0];
+    const { data: mine } = await createAdminClient()
+      .from("mock_drafts")
+      .select("team_order, picks")
+      .eq("season_id", season.id)
+      .eq("team_id", teamId)
+      .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
+    const locked = lockedPlayers(data.setup);
+    const lockedIds = new Set(locked.map((l) => l.playerId));
+    const captainIds = new Set(data.teams.map((t) => t.captain_player_id));
+    const positionById = new Map(data.positions.map((p) => [p.id, p]));
+    const editorPlayers: CaptainMockData["players"] = {};
+    for (const id of new Set([...draftPool(data.setup), ...lockedIds])) {
+      const pos = season.positions_enabled ? positionById.get(positionOf.get(id) ?? "") : undefined;
+      editorPlayers[id] = {
+        name: nameOf(id),
+        color: pos?.color,
+        note: pos?.name,
+        locked: lockedIds.has(id),
+        marker: captainIds.has(id) ? "captain" : "deal",
+      };
+    }
+    captainMock = {
+      teamId,
+      initial: mine ? fitMock(data.setup, { order: mine.team_order, picks: mine.picks }) : null,
+      leagueMock: mockRow ? fitMock(data.setup, { order: mockRow.team_order, picks: mockRow.picks }) : null,
+      teams: data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name)),
+      shape: { rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round },
+      players: editorPlayers,
+      locked,
+      limits: season.positions_enabled ? Object.fromEntries(data.positions.map((p) => [p.name, data.limits[p.id] ?? 0])) : {},
+    };
+  }
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
 
@@ -314,6 +366,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     locked,
     trades,
     mock,
+    captainMock,
     isPrivate: season.is_private,
     // Server time, so every screen counts down the same even if a phone's clock is off
     clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },

@@ -13,8 +13,9 @@ import { CaptainLinks } from "./captain-links";
 import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
+import { CaptainMock } from "./captain-mock";
 
-type Tab = "summary" | "board" | "mock" | "teams" | "available";
+type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
 
 /** Everyone currently on a team: draft picks (after trades), plus the captain. */
 function teamMembers(data: BoardData, teamId: string): string[] {
@@ -53,7 +54,9 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
   }
   const tabs: Tab[] = [
     ...(mineFull ? (["summary"] as Tab[]) : []),
-    ...(board ? (["board", ...(data.mock ? ["mock"] : []), "teams", "available"] as Tab[]) : (["available"] as Tab[])),
+    ...(board
+      ? (["board", ...(data.mock ? ["mock"] : []), ...(data.captainMock ? ["mymock"] : []), "teams", "available"] as Tab[])
+      : (["available"] as Tab[])),
   ];
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
@@ -232,8 +235,9 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
             {
               {
                 summary: "Summary",
-                board: data.mock ? "Draft board" : "Board",
+                board: data.mock || data.captainMock ? "Draft board" : "Board",
                 mock: "Mock draft",
+                mymock: "My mock",
                 teams: "Teams",
                 available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)`,
               }[t]
@@ -242,6 +246,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
         ))}
       </nav>
 
+      {tab === "mymock" && data.captainMock && <CaptainMock leagueSlug={league.slug} seasonSlug={season.slug} mock={data.captainMock} />}
       {tab === "mock" && data.mock && (
         <>
           <p className="rounded-lg bg-violet-50 px-4 py-2 text-sm text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">

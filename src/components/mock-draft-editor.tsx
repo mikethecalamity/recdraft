@@ -51,6 +51,8 @@ export function MockDraftEditor({
   initial,
   onSave,
   onDelete,
+  savedMessage = "Saved: it's on the draft board for everyone to see.",
+  startFrom,
 }: {
   teams: { id: string; name: string }[];
   shape: Omit<BoardShape, "teamCount">;
@@ -62,6 +64,10 @@ export function MockDraftEditor({
   initial: MockDraft | null;
   onSave: (mock: MockDraft) => Promise<{ error?: string } | void>;
   onDelete?: () => Promise<{ error?: string } | void>;
+  /** Shown after saving */
+  savedMessage?: string;
+  /** e.g. the league's mock, offered as a starting point */
+  startFrom?: { label: string; mock: MockDraft };
 }) {
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
   const [placement, setPlacement] = useState<Placement | null>(
@@ -73,13 +79,20 @@ export function MockDraftEditor({
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  function begin(next: string[]) {
+  function begin(next: string[], picks: MockPick[] = []) {
     setOrder(next);
-    setPlacement(placementFor(next, [], players, locked));
+    setPlacement(placementFor(next, picks, players, locked));
     setNotice(null);
   }
 
-  if (!order || !placement) return <OrderStep teams={teams} onDone={begin} />;
+  if (!order || !placement)
+    return (
+      <OrderStep
+        teams={teams}
+        onDone={begin}
+        startFrom={startFrom && { label: startFrom.label, use: () => begin(startFrom.mock.order, startFrom.mock.picks) }}
+      />
+    );
 
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const current: MockDraft = { order, picks: picksFrom(order, placement, locked) };
@@ -156,7 +169,7 @@ export function MockDraftEditor({
               const r = await onSave(current);
               if (r?.error) return setError(r.error);
               setSaved(JSON.stringify(current));
-              setNotice("Saved: it's on the draft board for everyone to see.");
+              setNotice(savedMessage);
             })
           }
           className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
@@ -216,7 +229,15 @@ export function MockDraftEditor({
 }
 
 /** Shuffle, or tap teams in order. Only for this mock: the real draft's order is set when it starts. */
-function OrderStep({ teams, onDone }: { teams: { id: string; name: string }[]; onDone: (order: string[]) => void }) {
+function OrderStep({
+  teams,
+  onDone,
+  startFrom,
+}: {
+  teams: { id: string; name: string }[];
+  onDone: (order: string[]) => void;
+  startFrom?: { label: string; use: () => void };
+}) {
   const [mode, setMode] = useState<"ask" | "fixed">("ask");
   const [order, setOrder] = useState<string[]>([]);
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
@@ -226,9 +247,19 @@ function OrderStep({ teams, onDone }: { teams: { id: string; name: string }[]; o
       <div className="space-y-4">
         <div className="space-y-1">
           <h2 className="font-semibold">Draft order for this mock</h2>
-          <p className="text-sm text-neutral-500">Only for the mock draft: the real draft order is still set when you start the draft.</p>
+          <p className="text-sm text-neutral-500">Only for this mock: the real draft order is set when the draft starts.</p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
+          {startFrom && (
+            <button
+              type="button"
+              onClick={startFrom.use}
+              className="rounded-xl border border-emerald-500 p-4 text-left hover:bg-emerald-50 sm:col-span-2 dark:hover:bg-emerald-950/40"
+            >
+              <span className="block font-semibold">📋 {startFrom.label}</span>
+              <span className="text-sm text-neutral-500">Same order and picks, then change whatever you like</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onDone(shuffled(teams.map((t) => t.id)))}

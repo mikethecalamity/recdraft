@@ -53,8 +53,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
-- [ ] Captains' own mock drafts: reuse `src/components/mock-draft-editor.tsx` (`mock_drafts.team_id` is ready
-      for it), plus "auto-pick by priority list" to simulate the rest
+- [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)
+- [ ] Mock drafts: "auto-pick by priority list" to simulate the rest
 - [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
       RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
       maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
