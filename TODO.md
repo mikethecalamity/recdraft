@@ -77,7 +77,10 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       people with access: admins, captains, and invited viewers or a share code, e.g. parents).
       Private and names-only pages also ask search engines not to list them. Check what applies to
       storing kids' info (parents as contacts, photos) before marketing to youth leagues
-- [ ] Check with a lawyer about the Terms and Privacy pages (or use a terms service)
+- [ ] Check with a lawyer about the Terms and Privacy pages (or use a terms service). Fill in `src/lib/legal.ts`
+      (business name, governing state, notice email). Ask about: the $50 liability cap, arbitration/class-action
+      waiver, age rules (18+ admins, 13+ captains), youth leagues and parental consent (COPPA), text-message
+      consent once RecDraft sends texts itself (TCPA), and state privacy laws once paid
 
 ## 5. Business
 

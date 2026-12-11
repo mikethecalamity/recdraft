@@ -1,76 +1,151 @@
 import Link from "next/link";
 import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
+import { LEGAL, operatorName } from "@/lib/legal";
 
 export const metadata = { title: "Privacy · RecDraft" };
+
+const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 
 export default function PrivacyPage() {
   return (
     <Page title="Privacy policy">
       <div className="space-y-6 text-neutral-700 dark:text-neutral-300">
-        <p className="text-sm text-neutral-500">Last updated December 2026</p>
-        <p>This explains what RecDraft stores, who can see it, and how to get it changed or removed.</p>
+        <p className="text-sm text-neutral-500">Last updated {LEGAL.updated}</p>
+        <p>This explains what {operatorName()} stores, why, who can see it, how long we keep it, and how to get it changed or removed.</p>
+
+        <LegalSection title="Who's responsible for what">
+          <p>
+            Each league&apos;s admins decide what goes into their league and are responsible for it. We store and process league information
+            on their behalf, to run RecDraft. For your account, contact messages and how the site itself works, we&apos;re responsible.
+          </p>
+        </LegalSection>
 
         <LegalSection title="What we store">
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              <span className="font-medium">Accounts:</span> your email address, and a password if you set one
+              <span className="font-medium">Accounts:</span> your email address, a password if you set one (stored scrambled, never in plain
+              text), and settings like your light or dark theme
             </li>
             <li>
               <span className="font-medium">League information</span> that admins add: player names, photos, phone numbers and emails, any
-              extra fields the league tracks, and draft results across seasons
+              extra fields the league tracks, positions, teams, draft picks, trades and draft history across seasons
             </li>
             <li>
-              <span className="font-medium">Messages</span> you send through the contact form
+              <span className="font-medium">Activity in the app:</span> who made a pick or a trade, captains&apos; private draft lists, and
+              when RecDraft staff open a league that isn&apos;t theirs
             </li>
             <li>
-              <span className="font-medium">Basic technical information</span> needed to run the site, such as login cookies, and a scrambled
-              version of your IP address to stop contact-form spam
+              <span className="font-medium">Messages</span> you send us through the contact or request-access forms
+            </li>
+            <li>
+              <span className="font-medium">Technical information</span> needed to run and protect the site: login cookies, a scrambled
+              version of your IP address to stop form spam, and standard server logs (like IP address, browser and time) kept by our
+              providers for security
             </li>
           </ul>
+        </LegalSection>
+
+        <LegalSection title="How we use it">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>To run RecDraft: show draft boards, let admins and captains do their jobs, and send login links and account emails</li>
+            <li>To keep it secure, prevent abuse and fix problems</li>
+            <li>To answer your messages and requests</li>
+            <li>To meet legal obligations</li>
+          </ul>
+          <p>
+            We don&apos;t sell or rent your information, share it for advertising, show ads, or use it to build profiles. We don&apos;t send
+            marketing emails.
+          </p>
         </LegalSection>
 
         <LegalSection title="Who can see what">
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              <span className="font-medium">Anyone</span> can see a league&apos;s public draft boards: player names, photos, positions, teams
-              and draft history.
+              <span className="font-medium">Anyone</span> can see a public season&apos;s draft board: player names, photos, positions, teams
+              and draft history. Private seasons are only visible to that league&apos;s admins.
             </li>
             <li>
-              <span className="font-medium">Phone numbers and emails</span> are never public. Only that league&apos;s admins and captains can
-              see them.
+              <span className="font-medium">Phone numbers and emails</span> are never public. Only that league&apos;s admins and captains
+              can see them.
             </li>
             <li>
-              <span className="font-medium">The people who run RecDraft</span> can see any league&apos;s information to help with problems.
-              When they open a league that isn&apos;t theirs, it&apos;s logged.
+              <span className="font-medium">RecDraft staff</span> can see any league&apos;s information when needed to help or keep the site
+              safe. When they open a league that isn&apos;t theirs, it&apos;s logged.
+            </li>
+            <li>
+              <span className="font-medium">If the law requires it</span> (for example a valid court order), or to protect someone&apos;s
+              safety, we may share information with authorities.
+            </li>
+            <li>
+              <span className="font-medium">If RecDraft is sold or merged,</span> information may move to the new owner, who must follow
+              this policy.
             </li>
           </ul>
         </LegalSection>
 
-        <LegalSection title="What we don't do">
-          <p>We don&apos;t sell your information, and we don&apos;t show ads.</p>
-        </LegalSection>
-
         <LegalSection title="Services we use">
           <p>
-            RecDraft stores its data and photos with Supabase, our database and login provider. Login emails are sent through an email
-            service. They only process data to run RecDraft for us.
+            We use a few providers who process data only to run RecDraft for us: Supabase (database, logins and photo storage), Resend
+            (sending email) and our web host. Data is stored in the United States. If you use RecDraft from outside the US, your information
+            is processed there.
           </p>
         </LegalSection>
 
-        <LegalSection title="Changing or removing information">
+        <LegalSection title="Cookies">
           <p>
-            League admins can edit or remove players, photos and contact details at any time. If you&apos;re in a league and want your
-            information changed or removed, ask that league&apos;s admins, or{" "}
-            <Link href="/contact?topic=privacy" className="text-emerald-700 hover:underline dark:text-emerald-400">
-              send us a privacy request
+            We only use cookies needed for logging in, and your browser&apos;s storage for things like your theme. No advertising or
+            tracking cookies, and no cross-site tracking.
+          </p>
+        </LegalSection>
+
+        <LegalSection title="How long we keep it">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>League information stays as long as the league keeps it. When an admin deletes something, it&apos;s removed.</li>
+            <li>Accounts stay until you ask us to delete them, or until we close an inactive or rule-breaking account.</li>
+            <li>Contact messages are kept as long as needed to deal with them.</li>
+            <li>Deleted information can stay in our providers&apos; backups and logs for a limited time before it&apos;s cleared.</li>
+          </ul>
+        </LegalSection>
+
+        <LegalSection title="Security">
+          <p>
+            Everything is sent over an encrypted connection, passwords are stored scrambled, and access is limited by role (for example,
+            only admins and captains see contact details). No system is perfectly secure, though. If a breach affects your information,
+            we&apos;ll tell you as the law requires.
+          </p>
+        </LegalSection>
+
+        <LegalSection title="Children">
+          <p>
+            RecDraft isn&apos;t meant for children to use on their own. Accounts are for adults, and captains must be at least 13. Leagues
+            with players under 18 must have a parent or guardian&apos;s permission before adding them. If we learn a child under 13&apos;s
+            information was added without that permission,{" "}
+            <Link href="/contact?topic=privacy" className={link}>
+              tell us
             </Link>{" "}
-            and we&apos;ll help.
+            and we&apos;ll remove it.
+          </p>
+        </LegalSection>
+
+        <LegalSection title="Your choices and rights">
+          <p>
+            You can ask to see, correct, export or delete your information. If you&apos;re in a league, start with that league&apos;s
+            admins: they can edit or remove players, photos and contact details at any time. You can also{" "}
+            <Link href="/contact?topic=privacy" className={link}>
+              send us a privacy request
+            </Link>
+            {LEGAL.noticeEmail ? ` or email ${LEGAL.noticeEmail}` : ""}, and we&apos;ll help, usually within 30 days. We may need to confirm
+            it&apos;s really you first. Depending on where you live (for example California or the EU), you may have more rights under local
+            law, and we&apos;ll honor them. We won&apos;t treat you differently for using them.
           </p>
         </LegalSection>
 
         <LegalSection title="Changes">
-          <p>If we change how we handle information, we&apos;ll update this page and tell league admins about significant changes.</p>
+          <p>
+            If we change how we handle information, we&apos;ll update this page and its date, and tell league admins about significant
+            changes before they take effect.
+          </p>
         </LegalSection>
       </div>
     </Page>
