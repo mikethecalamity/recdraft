@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Field } from "@/components/ui";
-import { TOPICS } from "@/lib/contact";
+import { CONTACT_TOPICS } from "@/lib/contact";
 import { sendContactMessage } from "./actions";
 
 const input = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900";
@@ -26,7 +26,7 @@ export function ContactForm({ email, leagues, topic, page }: { email: string; le
           <option value="" disabled>
             Choose one
           </option>
-          {TOPICS.map((t) => (
+          {CONTACT_TOPICS.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>

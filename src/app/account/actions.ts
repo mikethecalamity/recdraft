@@ -22,6 +22,7 @@ export async function setPassword(_: FormState, formData: FormData): Promise<For
   }
   // Just accepted an admin invite: on to the league's admin home
   const league = String(formData.get("league") ?? "");
+  if (league === "admin") redirect("/admin"); // approved to start a league
   if (/^[a-z0-9-]+$/.test(league)) redirect(`/${league}/admin`);
   return { message: "Password saved. You can now log in with your email and password." };
 }

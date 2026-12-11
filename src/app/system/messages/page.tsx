@@ -48,7 +48,8 @@ async function Messages({ searchParams }: { searchParams: PageProps<"/system/mes
     db.from("contact_messages").select("id", { count: "exact", head: true }).eq("status", "open"),
   ]);
   const label = new Map<string, string>(TOPICS.map((t) => [t.value, t.label]));
-  const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
   return (
     <>
@@ -60,7 +61,9 @@ async function Messages({ searchParams }: { searchParams: PageProps<"/system/mes
         >
           Open
           {(openCount ?? 0) > 0 && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{openCount}</span>
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
+              {openCount}
+            </span>
           )}
         </Link>
         <Link
@@ -89,10 +92,13 @@ async function Messages({ searchParams }: { searchParams: PageProps<"/system/mes
               <p className="whitespace-pre-wrap text-sm">{m.message}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-800">
                 <span className="text-xs text-neutral-500">
-                  {m.status === "resolved" && m.resolved_at && `Resolved ${when(m.resolved_at)}${m.resolved_by ? ` by ${m.resolved_by}` : ""}`}
+                  {m.status === "resolved" &&
+                    m.resolved_at &&
+                    `Resolved ${when(m.resolved_at)}${m.resolved_by ? ` by ${m.resolved_by}` : ""}`}
                 </span>
                 <MessageActions
                   id={m.id}
+                  access={m.topic === "access"}
                   resolved={m.status === "resolved"}
                   replyHref={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${label.get(m.topic) ?? "Your message"} (RecDraft)`)}&body=${encodeURIComponent(
                     `\n\n---\nOn ${when(m.created_at)} you wrote:\n${m.message}`,

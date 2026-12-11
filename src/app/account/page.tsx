@@ -28,11 +28,15 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
         <div className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
           <p className="font-semibold">Welcome to RecDraft!</p>
           <p>
-            You&apos;re signed in as <span className="font-medium">{user.email}</span>. Set a password below so you can log in again
-            later without waiting for an email.
+            You&apos;re signed in as <span className="font-medium">{user.email}</span>. Set a password below so you can log in again later
+            without waiting for an email.
           </p>
-          <a href={`/${league}/admin`} className="inline-block font-medium text-emerald-700 underline dark:text-emerald-300">
-            Go to your league →
+          {/* "admin": approved to start a league (no league yet) */}
+          <a
+            href={league === "admin" ? "/admin" : `/${league}/admin`}
+            className="inline-block font-medium text-emerald-700 underline dark:text-emerald-300"
+          >
+            {league === "admin" ? "Create your league →" : "Go to your league →"}
           </a>
         </div>
       )}

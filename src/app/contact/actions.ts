@@ -15,10 +15,19 @@ export async function sendContactMessage(_: FormState, formData: FormData): Prom
   if (String(formData.get("website") ?? "")) return { message: "Thanks! We got your message." };
 
   const topic = String(formData.get("topic") ?? "");
-  const name = String(formData.get("name") ?? "").trim().slice(0, 100);
-  const email = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 200);
-  const league = String(formData.get("league") ?? "").trim().slice(0, 200);
-  const page = String(formData.get("page") ?? "").trim().slice(0, 500);
+  const name = String(formData.get("name") ?? "")
+    .trim()
+    .slice(0, 100);
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase()
+    .slice(0, 200);
+  const league = String(formData.get("league") ?? "")
+    .trim()
+    .slice(0, 200);
+  const page = String(formData.get("page") ?? "")
+    .trim()
+    .slice(0, 500);
   const message = String(formData.get("message") ?? "").trim();
 
   if (!isTopic(topic)) return { error: "Pick what it's about." };
@@ -49,5 +58,10 @@ export async function sendContactMessage(_: FormState, formData: FormData): Prom
     sender_key: senderKey,
   });
   if (error) return { error: "Couldn't send that. Try again in a minute." };
-  return { message: "Thanks! We got your message and will reply by email." };
+  return {
+    message:
+      topic === "access"
+        ? "Thanks! We'll take a look and email you a link to set up your league."
+        : "Thanks! We got your message and will reply by email.",
+  };
 }

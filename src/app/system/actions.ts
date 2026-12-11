@@ -149,3 +149,52 @@ export async function sendAccountPasswordReset(userId: string): Promise<{ error?
   await db.from("site_admin_log").insert({ email: me.email ?? "", action: `sent a password reset to ${email}` });
   return { message: `Reset link sent to ${email}.` };
 }
+
+/**
+ * Approves a "Request access" message: the person may create leagues, and gets
+ * an email to sign up (or a login link if they already have an account). The
+ * message is marked resolved.
+ */
+export async function approveAccessRequest(messageId: string): Promise<{ error?: string; message?: string }> {
+  const me = await requireSiteAdmin();
+  const db = createAdminClient();
+  const { data: msg } = await db
+    .from("contact_messages")
+    .select("id, email, topic")
+    .eq("id", messageId)
+    .maybeSingle<{ id: string; email: string; topic: string }>();
+  if (!msg || msg.topic !== "access") return { error: "That isn't an access request." };
+  const email = msg.email.toLowerCase();
+
+  const { error: approveError } = await db
+    .from("league_creators")
+    .upsert({ email, approved_by: me.email?.toLowerCase() ?? null, approved_at: new Date().toISOString() });
+  if (approveError) return { error: "Couldn't approve them." };
+
+  // New people: set a password first, then create their league. Existing accounts: straight to their leagues.
+  const origin = (await headers()).get("origin") ?? "";
+  let problem: string | null = null;
+  const invite = await db.auth.admin.inviteUserByEmail(email, { redirectTo: `${origin}/account?welcome=admin` });
+  if (invite.error) {
+    if (invite.error.code === "email_exists" || /already.*registered/i.test(invite.error.message)) {
+      const { error } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
+        auth: { persistSession: false },
+      }).auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: `${origin}/admin` },
+      });
+      problem = error?.message ?? null;
+    } else {
+      problem = invite.error.message;
+    }
+  }
+  await db
+    .from("contact_messages")
+    .update({ status: "resolved", resolved_at: new Date().toISOString(), resolved_by: me.email ?? null })
+    .eq("id", msg.id);
+  await db.from("site_admin_log").insert({ email: me.email ?? "", action: `approved league access for ${email}` });
+  refresh();
+  if (problem)
+    return { message: `Approved ${email}, but the email didn't send (${problem}). They can log in at /admin/login with that email.` };
+  return { message: `Approved and emailed ${email}.` };
+}

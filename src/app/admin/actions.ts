@@ -1,5 +1,6 @@
 "use server";
 
+import { canCreateLeague } from "@/lib/league-creators";
 import { RESERVED_LEAGUE_SLUGS } from "@/lib/reserved";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -78,6 +79,7 @@ export async function signOut() {
 
 export async function createLeague(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  if (!(await canCreateLeague(user))) return { error: "RecDraft is invite-only during the beta. Request access from the home page." };
   const name = String(formData.get("name") ?? "").trim();
   const slug = slugify(String(formData.get("slug") || name));
 

@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
 import { signOut } from "./actions";
 import { CreateLeague } from "./create-league";
+import { canCreateLeague } from "@/lib/league-creators";
 
 export default function AdminHome() {
   return (
@@ -58,7 +59,16 @@ async function Leagues() {
       )}
 
       {leagues.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
-      <CreateLeague />
+      {(await canCreateLeague(user)) ? (
+        <CreateLeague />
+      ) : (
+        <p className="text-sm text-neutral-500">
+          Want to run your own league?{" "}
+          <Link href="/request-access" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            Request access
+          </Link>
+        </p>
+      )}
 
       <form action={signOut} className="flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-500">
         <span>Signed in as {user.email}</span>

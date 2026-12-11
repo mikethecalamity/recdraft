@@ -37,9 +37,9 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
         </ActionForm>
       </details>
       <p className="text-sm text-neutral-500">
-        New league?{" "}
-        <Link href="/admin/signup" className="text-emerald-700 underline dark:text-emerald-400">
-          Create an admin account
+        Want to run a league?{" "}
+        <Link href="/request-access" className="text-emerald-700 underline dark:text-emerald-400">
+          Request access
         </Link>
       </p>
       <Suspense>

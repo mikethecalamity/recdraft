@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Beta } from "@/components/beta";
+import { getUser } from "@/lib/auth";
+import { canCreateLeague } from "@/lib/league-creators";
+import { createAdminClient } from "@/lib/supabase/server";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -42,25 +45,11 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </p>
       </section>
 
-      <section className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <h2 className="text-lg font-semibold">Captains</h2>
-        <p className="text-sm text-neutral-500">
-          Open the login link your league sent you by text or email. No link? Go to your league&apos;s draft board and tap{" "}
-          <span className="font-medium">Join the draft</span>.
-        </p>
-      </section>
-
-      <section className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+      <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
         <h2 className="text-lg font-semibold">Run a league</h2>
-        <p className="text-sm text-neutral-500">Set up your league, players and seasons, then run the draft live.</p>
-        <p className="flex gap-4 text-sm">
-          <Link href="/admin/login" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-            Log in
-          </Link>
-          <Link href="/admin/signup" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-            Create an account
-          </Link>
-        </p>
+        <Suspense fallback={<RunLeague signedIn={false} />}>
+          <RunLeagueForViewer />
+        </Suspense>
       </section>
     </main>
   );
@@ -71,4 +60,48 @@ async function NotFound({ searchParams }: { searchParams: PageProps<"/">["search
   return notfound ? (
     <p className="text-sm text-red-600 dark:text-red-400">That isn&apos;t a league address. Check the spelling and try again.</p>
   ) : null;
+}
+
+/** League admins (and people approved to start one) go to their leagues; everyone else requests access. */
+async function RunLeagueForViewer() {
+  const user = await getUser();
+  if (!user) return <RunLeague signedIn={false} />;
+  const [creator, { count }] = await Promise.all([
+    canCreateLeague(user),
+    createAdminClient().from("league_admins").select("league_id", { count: "exact", head: true }).eq("user_id", user.id),
+  ]);
+  return <RunLeague signedIn admin={creator || !!count} />;
+}
+
+function RunLeague({ signedIn, admin = false }: { signedIn: boolean; admin?: boolean }) {
+  if (admin) {
+    return (
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <Link href="/admin" className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
+          Go to your leagues
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm text-neutral-500">
+        Set up your league, players and seasons, then run the draft live. RecDraft is invite-only during the beta: request access and
+        we&apos;ll email you a link to get started.
+      </p>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <Link href="/request-access" className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
+          Request access
+        </Link>
+        {!signedIn && (
+          <span className="text-neutral-500">
+            Already have an account?{" "}
+            <Link href="/admin/login" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Log in
+            </Link>
+          </span>
+        )}
+      </div>
+    </>
+  );
 }
