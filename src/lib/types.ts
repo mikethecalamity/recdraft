@@ -88,6 +88,8 @@ export interface Season extends DraftSettingsRow {
   clock_deadline: string | null;
   /** Paused timer: time left */
   clock_paused_ms: number | null;
+  /** Logo behind the draft board (starts as the league's logo) */
+  logo_path: string | null;
   /** Only league admins can see it (new seasons start private; made public before captains get links) */
   is_private: boolean;
   /** Unarchived by hand: don't auto-archive when the end month passes */

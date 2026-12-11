@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { usePager } from "@/components/pager";
 import { deleteAccount, sendAccountPasswordReset } from "./actions";
 
 export interface AccountRow {
@@ -23,14 +24,18 @@ export function Accounts({ rows }: { rows: AccountRow[] }) {
   const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const [pending, start] = useTransition();
   const q = query.trim().toLowerCase();
-  const shown = rows.filter((r) => !q || r.email.toLowerCase().includes(q) || r.leagues.some((l) => l.toLowerCase().includes(q)));
+  const matches = rows.filter((r) => !q || r.email.toLowerCase().includes(q) || r.leagues.some((l) => l.toLowerCase().includes(q)));
+  const { shown, controls, resetPage } = usePager(matches, rows.length);
 
   return (
     <div className="space-y-3">
       <input
         type="search"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          resetPage();
+        }}
         placeholder="Search by email or league"
         className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
       />
@@ -87,6 +92,7 @@ export function Accounts({ rows }: { rows: AccountRow[] }) {
         ))}
         {shown.length === 0 && <li className="py-2 text-neutral-500">No accounts match.</li>}
       </ul>
+      {matches.length > 0 && controls}
     </div>
   );
 }

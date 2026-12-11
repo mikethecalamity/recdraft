@@ -227,5 +227,7 @@ export async function importSeason(
             : "The import failed; nothing was saved.",
     };
   }
+  // Starts with the league's logo; an old season's own logo can be set in its Draft settings
+  await createAdminClient().from("seasons").update({ logo_path: league.logo_path }).eq("league_id", league.id).eq("slug", slug);
   redirect(`/${league.slug}/admin/seasons/${slug}`);
 }

@@ -134,15 +134,47 @@ export async function createLogoUpload(slug: string): Promise<{ path: string; to
   return { path, token: data.token };
 }
 
-/** Sets (or with null, removes) the league logo, deleting the old file. */
+/** Deletes a logo file once neither the league nor any season uses it. */
+async function removeLogoIfUnused(leagueId: string, path: string | null) {
+  if (!path) return;
+  const db = createAdminClient();
+  const [{ count: leagues }, { count: seasons }] = await Promise.all([
+    db.from("leagues").select("id", { count: "exact", head: true }).eq("logo_path", path),
+    db.from("seasons").select("id", { count: "exact", head: true }).eq("league_id", leagueId).eq("logo_path", path),
+  ]);
+  if (!leagues && !seasons) await db.storage.from(PHOTO_BUCKET).remove([path]);
+}
+
+/** Sets (or with null, removes) the league logo. Seasons keep the logo they have; new seasons get this one. */
 export async function setLeagueLogo(slug: string, path: string | null): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(slug);
   if (path && !path.startsWith(`${league.id}/logo-`)) return { error: "Invalid logo." };
   const { error } = await supabase.from("leagues").update({ logo_path: path }).eq("id", league.id);
   if (error) return { error: "Couldn't save the logo." };
-  if (league.logo_path && league.logo_path !== path) {
-    await createAdminClient().storage.from(PHOTO_BUCKET).remove([league.logo_path]);
-  }
+  if (league.logo_path !== path) await removeLogoIfUnused(league.id, league.logo_path);
+  refresh();
+  return {};
+}
+
+/**
+ * Sets a season's logo: an uploaded one, "league" for the league's current
+ * logo, or null for none.
+ */
+export async function setSeasonLogo(slug: string, seasonSlug: string, path: string | "league" | null): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { data: season } = await supabase
+    .from("seasons")
+    .select("id, logo_path, archived_at")
+    .eq("league_id", league.id)
+    .eq("slug", seasonSlug)
+    .maybeSingle<{ id: string; logo_path: string | null; archived_at: string | null }>();
+  if (!season) return { error: "Season not found." };
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  const next = path === "league" ? league.logo_path : path;
+  if (next && !next.startsWith(`${league.id}/logo-`)) return { error: "Invalid logo." };
+  const { error } = await supabase.from("seasons").update({ logo_path: next }).eq("id", season.id);
+  if (error) return { error: "Couldn't save the logo." };
+  if (season.logo_path !== next) await removeLogoIfUnused(league.id, season.logo_path);
   refresh();
   return {};
 }

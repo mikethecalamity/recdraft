@@ -61,7 +61,8 @@ export async function createSeason(leagueSlug: string, _: FormState, formData: F
     };
   }
   // New seasons start private: only league admins see them until made public
-  await db.from("seasons").update({ is_private: true }).eq("league_id", league.id).eq("slug", slug);
+  // and with the league's current logo
+  await db.from("seasons").update({ is_private: true, logo_path: league.logo_path }).eq("league_id", league.id).eq("slug", slug);
   redirect(`/${league.slug}/admin/seasons/${slug}`);
 }
 

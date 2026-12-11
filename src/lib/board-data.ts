@@ -33,6 +33,7 @@ export interface BoardPlayer {
 }
 
 export interface BoardData {
+  /** logoUrl is the season's logo (behind the board) */
   league: { name: string; slug: string; homepageUrl: string | null; logoUrl: string | null };
   season: {
     id: string;
@@ -277,7 +278,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     : new Set<string>();
 
   return {
-    league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(league.logo_path) },
+    league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(season.logo_path) },
     season: {
       id: season.id,
       name: season.name,

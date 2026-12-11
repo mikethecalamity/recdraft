@@ -8,6 +8,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
 import { saveSeasonSettings } from "../../actions";
+import { LogoEditor } from "../../../logo-editor";
 
 export default function SeasonSettingsPage({ params }: PageProps<"/[league]/admin/seasons/[season]/settings">) {
   return (
@@ -32,6 +33,11 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
         <p className="-mt-2 text-sm text-amber-700 dark:text-amber-400">
           This season is archived, so it&apos;s read-only. Unarchive it to make changes.
         </p>
+      )}
+      {!season.archived_at && (
+        <Card title="Logo">
+          <LogoEditor slug={league.slug} logoPath={season.logo_path} season={{ slug: season.slug, leagueLogoPath: league.logo_path }} />
+        </Card>
       )}
       <ActionForm action={saveSeasonSettings.bind(null, league.slug, season.slug)} className="space-y-6">
         <fieldset disabled={!!season.archived_at} className="contents">
