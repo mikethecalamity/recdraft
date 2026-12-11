@@ -286,7 +286,6 @@ export async function saveTeam(
 ): Promise<{ teamId?: string; name?: string; error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (ctx.status === "locked") return { error: "This season is locked." };
   const db = createAdminClient();
 
   const renameOnly = ctx.status !== "setup";
@@ -480,7 +479,8 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (season.status !== "complete") return { error: "Only a finished draft that isn't locked can be rearranged." };
+  if (season.is_historical) return { error: "Imported seasons can't be rearranged here." };
+  if (season.status !== "complete" && season.status !== "locked") return { error: "Only a finished draft can be rearranged." };
 
   const data = await loadSeasonData(supabase, season);
   const order = buildPickOrder(data.setup);

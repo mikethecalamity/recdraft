@@ -10,6 +10,7 @@ import { displayUrl } from "@/lib/url";
 import { makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
+import { LockPrompt } from "./lock-prompt";
 
 type Tab = "board" | "teams" | "available";
 
@@ -27,6 +28,9 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
   const myList = useMyList(data);
   // Admins: "Send login links to captains?" (right after starting, or from the admin bar)
   const [linksOpen, setLinksOpen] = useState(askToSendLinks && !!data.captainContacts);
+  // Admins: when the board fills up, offer to lock the results ("Not now" hides it until the page reloads)
+  const [lockDismissed, setLockDismissed] = useState(false);
+  const askToLock = data.viewer.isAdmin && season.status === "complete" && !season.archived && !lockDismissed && !linksOpen;
   const closeLinks = () => {
     setLinksOpen(false);
     if (askToSendLinks) window.history.replaceState(null, "", window.location.pathname);
@@ -116,7 +120,18 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
                 </span>
               </p>
             ) : (
-              <p className="font-semibold text-emerald-700 dark:text-emerald-400">Draft complete</p>
+              <p className="flex items-center gap-2 font-semibold text-emerald-700 sm:justify-end dark:text-emerald-400">
+                {season.status === "locked" ? "🔒 Results locked" : "Draft complete"}
+                {data.viewer.isAdmin && season.status === "complete" && !season.archived && (
+                  <button
+                    type="button"
+                    onClick={() => setLockDismissed(false)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-700"
+                  >
+                    🔒 Lock results
+                  </button>
+                )}
+              </p>
             )}
             {last && (
               <p className="text-neutral-500">
@@ -133,6 +148,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
 
       <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
       {linksOpen && <CaptainLinks data={data} onClose={closeLinks} />}
+      {askToLock && <LockPrompt leagueSlug={league.slug} seasonSlug={season.slug} onClose={() => setLockDismissed(true)} />}
       {!data.viewer.signedIn && season.status !== "locked" && !season.archived && (
         <p className="text-sm text-neutral-500">
           Captain?{" "}
@@ -154,7 +170,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
               tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
             }`}
           >
-            {{ board: "Board", teams: "Teams", available: `Players (${data.available.length} left)` }[t]}
+            {{ board: "Board", teams: "Teams", available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)` }[t]}
           </button>
         ))}
       </nav>
@@ -384,8 +400,9 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
 
 /** Team name; admins and the team's own captain can click it to rename (blank = default name). */
 function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
+  // Admins until archived; captains (their own team) until locked
   const canEdit =
-    data.season.status !== "locked" && !data.season.archived && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
+    !data.season.archived && (data.viewer.isAdmin || (data.season.status !== "locked" && data.viewer.captainOf.includes(team.id)));
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(team.customName);
   const [error, setError] = useState<string | null>(null);
@@ -718,6 +735,75 @@ function Players({
   // Coaching captains aren't on a team's roster, so they're in neither list
   const drafted = everyone.filter((p) => !undraftedIds.has(p.id) && teamOf.has(p.id));
 
+  // Locked: the final results, in draft order ("#1 Bob Hansen (Team Tyler)")
+  if (data.season.status === "locked" && data.board) {
+    const results = data.board.grid
+      .flat()
+      .filter((c) => c.playerId && (!q || data.players[c.playerId]?.name.toLowerCase().includes(q)))
+      .sort((a, b) => a.overall - b.overall);
+    const leftOver = undrafted;
+    return (
+      <div className="space-y-4">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search players"
+          aria-label="Search players"
+          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
+        />
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">Draft results</h2>
+          <ol className="space-y-1">
+            {results.map((c) => {
+              const p = data.players[c.playerId!];
+              const now = data.currentTeam[c.playerId!] ?? c.teamId;
+              return (
+                <li key={c.overall}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(p.id)}
+                    className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125"
+                    style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
+                  >
+                    <span className="w-9 shrink-0 text-right text-sm font-semibold text-neutral-500">#{c.overall}</span>
+                    <Avatar player={p} size="h-8 w-8 text-xs" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {p.name} <span className="text-neutral-500">({teamName.get(now)})</span>
+                      {now !== c.teamId && <span className="text-xs text-neutral-500"> · traded from {teamName.get(c.teamId)}</span>}
+                    </span>
+                    {c.marker && (
+                      <span className="text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
+                        {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+        {leftOver.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-lg font-bold">
+              Undrafted <span className="font-normal text-neutral-500">({leftOver.length})</span>
+            </h2>
+            <ul className="space-y-1">
+              {leftOver.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left">
+                    <Avatar player={p} size="h-8 w-8 text-xs" />
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    );
+  }
+
   const byPosition = (list: BoardPlayer[]) =>
     sort === "position" && data.positions.length
       ? [
@@ -948,6 +1034,21 @@ function ViewerBanner({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   if (!viewer.signedIn || (!viewer.isAdmin && !viewer.captainOf.length)) return null;
+  if (season.status === "locked" && !season.historical) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-neutral-100 px-4 py-3 dark:bg-neutral-900">
+        <p className="text-sm">The draft is locked: these are the final results.</p>
+        {viewer.isAdmin && !season.archived && (
+          <a
+            href={`/${data.league.slug}/admin/seasons/${season.slug}/board`}
+            className="flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            <span aria-hidden>✎</span> Edit board
+          </a>
+        )}
+      </div>
+    );
+  }
   if (season.status !== "drafting" && season.status !== "complete") {
     return viewer.captainOf.length ? (
       <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm dark:bg-neutral-900">
@@ -1038,7 +1139,7 @@ function ViewerBanner({
             href={`/${data.league.slug}/admin/seasons/${season.slug}/board`}
             className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            Edit board
+            <span aria-hidden>✎</span> Edit board
           </a>
         )}
         {viewer.isAdmin && (board?.made ?? 0) > 0 && (

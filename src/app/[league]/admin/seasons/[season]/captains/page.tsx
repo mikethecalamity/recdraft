@@ -54,9 +54,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         readOnlyReason={
           season.archived_at
             ? "This season is archived, so it's read-only. Unarchive it to make changes."
-            : season.status === "locked"
-              ? "This draft is locked."
-              : undefined
+            : undefined
         }
         initial={teams}
         players={players}

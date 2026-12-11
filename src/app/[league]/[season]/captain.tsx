@@ -265,7 +265,8 @@ function groupText(phones: string[]) {
 export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId: string; members: string[] }) {
   const team = data.teams.find((t) => t.id === teamId);
   const contacts = data.captain?.contacts ?? {};
-  const done = data.season.status === "complete" || data.season.status === "locked";
+  // Text/Email team once the results are final (locked); trades happen between "draft done" and locked
+  const done = data.season.status === "locked";
   const phones = members.map((id) => contacts[id]?.phone).filter((p): p is string => !!p);
   const emails = members.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
   if (!team) return null;
@@ -297,7 +298,7 @@ export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId
             )}
           </span>
         ) : (
-          <span className="text-sm text-neutral-500">Text team shows up when the draft is done.</span>
+          <span className="text-sm text-neutral-500">Text team shows up once the draft is locked.</span>
         )}
       </div>
       <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">

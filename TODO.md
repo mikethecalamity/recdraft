@@ -14,7 +14,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
       one); captains need a phone and email
 - [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
-- [ ] Trades after the draft (N-for-N, admin approval), before lock
+- [ ] Trades after the draft (N-for-N, admin approval): a Trade button on the captain's team summary while the
+      draft is done but not locked (it goes away once locked; Text team appears then)
 - [ ] Link package deals from the player page (past seasons)
 
 ## 2. First after the MVP
@@ -88,6 +89,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] Public draft board at /<league>/<season> (phone + TV), live updates, position colors, player cards, ★/🔗 markers, pre-draft preview
 - [x] Picking on the board (captain on the clock or an admin), admin undo, rename teams from the board
 - [x] Lock the draft (writes draft history); Unlock; Edit board on a finished draft by drag and drop
+- [x] Full board → admin pop-up "lock the draft results?" (+ Lock results button); locked Players tab = draft results;
+      admins can still edit the board and team names until archived
 - [x] Only finished drafts archive (locks it); archived seasons are read-only; auto-archive after the end month
 - [x] Player draft history lines: Season - Round (#pick) - Team - Captain; season bubbles on the player page
 - [x] Site admin: SITE_ADMIN_EMAILS + invited site admins, /system dashboard, open any league (banner, logged)

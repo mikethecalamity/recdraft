@@ -128,7 +128,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
                 label="Reshuffle"
               />
             ))}
-          {season.status === "complete" && !season.archived_at && (
+          {(season.status === "complete" || season.status === "locked") && !season.archived_at && !season.is_historical && (
             <Link href={`${base}/board`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
               Edit board
             </Link>

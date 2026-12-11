@@ -18,7 +18,7 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
   const { league: leagueSlug, season: seasonSlug } = await params;
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (season.status !== "complete" || season.archived_at) notFound();
+  if ((season.status !== "complete" && season.status !== "locked") || season.archived_at || season.is_historical) notFound();
   const data = await loadSeasonData(supabase, season);
 
   const teams = [...data.teams].sort((a, b) => (a.draft_slot ?? 0) - (b.draft_slot ?? 0));

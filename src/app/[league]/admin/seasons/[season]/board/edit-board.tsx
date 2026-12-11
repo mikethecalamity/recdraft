@@ -65,7 +65,7 @@ export function EditBoard({
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-amber-700 dark:text-amber-400">
           {empty.length > 0 && (
             <li>
-              {empty.length} empty spot{empty.length === 1 ? "" : "s"}: saving reopens the draft at pick #{empty[0]}.
+              {empty.length} empty spot{empty.length === 1 ? "" : "s"}: saving reopens (and unlocks) the draft at pick #{empty[0]}.
             </li>
           )}
           {uneven.map((u) => (
