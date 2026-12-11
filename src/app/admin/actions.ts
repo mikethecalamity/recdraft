@@ -51,7 +51,8 @@ export async function signUp(_: FormState, formData: FormData): Promise<FormStat
     await claimInvites(data.user);
     redirect("/admin");
   }
-  return { message: "Almost done: check your email and click the confirmation link." };
+  // Back to login, which shows "Almost done: check your email…"
+  redirect(`/admin/login?signup=1&email=${encodeURIComponent(email)}`);
 }
 
 /** Passwordless login for existing accounts (e.g. invited admins). */

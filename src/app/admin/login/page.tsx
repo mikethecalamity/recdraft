@@ -12,7 +12,9 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
       </Suspense>
       <ActionForm action={signIn}>
         <Field label="Email">
-          <Input name="email" type="email" autoComplete="email" required />
+          <Suspense fallback={<Input name="email" type="email" autoComplete="email" required />}>
+            <EmailInput searchParams={searchParams} />
+          </Suspense>
         </Field>
         <Field label="Password">
           <Input name="password" type="password" autoComplete="current-password" required />
@@ -39,6 +41,9 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
           Create an admin account
         </Link>
       </p>
+      <Suspense>
+        <SignedUp searchParams={searchParams} />
+      </Suspense>
     </Page>
   );
 }
@@ -49,6 +54,22 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/admin/log
   return (
     <p role="alert" className="text-sm text-red-600 dark:text-red-400">
       That link has expired or was already used. Log in, or ask for a new one.
+    </p>
+  );
+}
+
+/** Just created an account: their email filled in. */
+async function EmailInput({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
+  const { email } = await searchParams;
+  return <Input name="email" type="email" autoComplete="email" required defaultValue={typeof email === "string" ? email : undefined} />;
+}
+
+async function SignedUp({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
+  const { signup } = await searchParams;
+  if (signup !== "1") return null;
+  return (
+    <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+      Almost done: check your email and click the confirmation link.
     </p>
   );
 }
