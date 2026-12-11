@@ -4,7 +4,7 @@ import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
 import { possibleDuplicates } from "@/lib/duplicates";
-import { ImportPlayers } from "./import-players";
+import Link from "next/link";
 import { MergeAndFix, type MergePair } from "./merge-and-fix";
 import { PlayersTable } from "./players-table";
 
@@ -47,10 +47,16 @@ async function Players({ params }: { params: PageProps<"/[league]/admin/players"
     email: p.player_contacts?.email ?? "",
     seasons: seasonCount.get(p.id) ?? 0,
   });
-  const pairs: MergePair[] = (await possibleDuplicates(supabase, league.id, players ?? [])).map(({ a, b, reason }) => ({ a: side(a), b: side(b), reason }));
+  const pairs: MergePair[] = (await possibleDuplicates(supabase, league.id, players ?? [])).map(({ a, b, reason }) => ({
+    a: side(a),
+    b: side(b),
+    reason,
+  }));
 
   // Remount the table when the data changes underneath it (e.g. after an import)
-  const version = createHash("md5").update(JSON.stringify([players, fields])).digest("hex");
+  const version = createHash("md5")
+    .update(JSON.stringify([players, fields]))
+    .digest("hex");
 
   return (
     <>
@@ -62,7 +68,27 @@ async function Players({ params }: { params: PageProps<"/[league]/admin/players"
       </div>
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <ImportPlayers slug={league.slug} />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Link
+              href={`/${league.slug}/admin/players/import`}
+              className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700"
+            >
+              Import players
+            </Link>
+            <Link
+              href={`/${league.slug}/admin/players/photos`}
+              className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+            >
+              Import photos
+            </Link>
+            {/* Export always comes last */}
+            <a
+              href={`/${league.slug}/admin/players/csv?file=export`}
+              className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+            >
+              Export players
+            </a>
+          </div>
           <MergeAndFix key={version} slug={league.slug} pairs={pairs} />
         </div>
       </Card>

@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800";
+const button =
+  "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
 import { useState } from "react";
 import { ChangeRows } from "./change-rows";
 import { importPlayers, previewImport, type ImportPreview } from "./actions";
 
-/** CSV import: choose a file → preview what changes → confirm. */
+/** CSV import page: choose a file or paste → preview what changes (and questions) → confirm. */
 export function ImportPlayers({ slug }: { slug: string }) {
   const router = useRouter();
   const [csv, setCsv] = useState<string | null>(null);
@@ -71,9 +75,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
     setSameAs(next);
     const updated = await previewImport(slug, csv, next);
     // Keep already-answered questions on screen so answers can be changed
-    setPreview((prev) =>
-      prev ? { ...updated, duplicates: prev.duplicates } : updated,
-    );
+    setPreview((prev) => (prev ? { ...updated, duplicates: prev.duplicates } : updated));
   }
 
   function toggle(id: string) {
@@ -88,101 +90,87 @@ export function ImportPlayers({ slug }: { slug: string }) {
   const approvedPlayers = preview?.changed.filter((p) => p.changes.some((c) => !rejected.has(`${p.slug}|${c.key}`))).length ?? 0;
 
   const nothing = preview && !preview.added.length && !approvedPlayers;
-  const unanswered =
-    preview?.duplicates.filter((d) => !(d.line in sameAs)).length ?? 0;
+  const unanswered = preview?.duplicates.filter((d) => !(d.line in sameAs)).length ?? 0;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
-          {busy && !preview ? "Reading…" : "Choose file"}
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            className="sr-only"
-            onChange={(e) => {
-              choose(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => setPasting((p) => !p)}
-          aria-expanded={pasting}
-          className="rounded-lg border border-neutral-300 px-4 py-2 font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          Paste
-        </button>
-        <a
-          href={`/${slug}/admin/players/csv?file=example`}
-          className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
-        >
-          Download example CSV
-        </a>
-        <a
-          href={`/${slug}/admin/players/csv?file=export`}
-          className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
-        >
-          Export players
-        </a>
-        <Link
-          href={`/${slug}/admin/players/photos`}
-          className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
-        >
-          Import photos
-        </Link>
-      </div>
-      {pasting && (
-        <div className="space-y-2">
-          <textarea
-            value={pasted}
-            onChange={(e) => setPasted(e.target.value)}
-            rows={8}
-            autoFocus
-            spellCheck={false}
-            aria-label="Paste CSV or spreadsheet cells"
-            placeholder={
-              "first name,last name,email\nAlex,Rivera,alex@example.com\n\nOr copy cells (with the header row) straight from Excel or Google Sheets."
-            }
-            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={!pasted.trim() || busy}
-              onClick={() => load(pasted, "Pasted text")}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {busy && !preview ? "Reading…" : "Preview import"}
-            </button>
-          </div>
+    <div className="space-y-6">
+      <section className={card}>
+        <p className="text-sm text-neutral-500">
+          One row per player, with a header row: first name, last name, email, phone and any of your league&apos;s extra fields. Rows with a
+          slug (from Export players) update that player; rows without one are added as new players. Blank cells leave existing info
+          unchanged, and you&apos;ll see every change, including phone and email changes, before anything is saved.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
+            {busy && !preview ? "Reading…" : "Choose file"}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="sr-only"
+              onChange={(e) => {
+                choose(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button type="button" onClick={() => setPasting((p) => !p)} aria-expanded={pasting} className={button}>
+            Paste
+          </button>
+          <a
+            href={`/${slug}/admin/players/csv?file=example`}
+            className="rounded-lg px-3 py-2 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+          >
+            Download example CSV
+          </a>
         </div>
-      )}
-      <p className="text-xs text-neutral-500">
-        Rows with a slug update that player; rows without one are added as new
-        players. Blank cells leave existing info unchanged, and you&apos;ll see
-        every change before anything is saved.
-      </p>
+        {pasting && (
+          <div className="space-y-2">
+            <textarea
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              rows={8}
+              autoFocus
+              spellCheck={false}
+              aria-label="Paste CSV or spreadsheet cells"
+              placeholder={
+                "first name,last name,email\nAlex,Rivera,alex@example.com\n\nOr copy cells (with the header row) straight from Excel or Google Sheets."
+              }
+              className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-900"
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={!pasted.trim() || busy}
+                onClick={() => load(pasted, "Pasted text")}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {busy && !preview ? "Reading…" : "Preview import"}
+              </button>
+            </div>
+          </div>
+        )}
+        {busy && !preview && <p className="text-sm text-neutral-500">Reading…</p>}
+      </section>
       {done && (
-        <p className="text-sm text-emerald-700 dark:text-emerald-400">{done}</p>
+        <p className="flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+          {done}
+          <Link href={`/${slug}/admin/players`} className="font-medium underline">
+            Back to Players
+          </Link>
+        </p>
       )}
 
       {preview && (
-        <div className="space-y-3 rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
-          <p className="font-medium">{fileName}</p>
+        <div className={`${card} text-sm`}>
+          <h2 className="text-lg font-semibold">{fileName}</h2>
           {preview.errors.length > 0 && (
             <div className="space-y-1">
-              <p className="font-medium text-red-600 dark:text-red-400">
-                Fix these in the file, then choose it again:
-              </p>
+              <p className="font-medium text-red-600 dark:text-red-400">Fix these in the file, then choose it again:</p>
               <ul className="list-disc space-y-0.5 pl-5 text-red-600 dark:text-red-400">
                 {preview.errors.slice(0, 20).map((e) => (
                   <li key={e}>{e}</li>
                 ))}
-                {preview.errors.length > 20 && (
-                  <li>…and {preview.errors.length - 20} more</li>
-                )}
+                {preview.errors.length > 20 && <li>…and {preview.errors.length - 20} more</li>}
               </ul>
             </div>
           )}
@@ -199,9 +187,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                   {preview.duplicates.map((d) => (
                     <fieldset key={d.line} className="space-y-1">
                       <legend className="text-neutral-700 dark:text-neutral-300">
-                        Line {d.line}:{" "}
-                        <span className="font-semibold">{d.name}</span>. You
-                        already have{" "}
+                        Line {d.line}: <span className="font-semibold">{d.name}</span>. You already have{" "}
                         {d.matches.map((m) => m.name).join(" and ")}.
                       </legend>
                       {d.matches.map((m) => (
@@ -218,10 +204,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                               <span>Same person as {m.name}</span>
                             ) : (
                               <span>
-                                Same person, keep &ldquo;{m.name}&rdquo;{" "}
-                                <span className="text-neutral-500">
-                                  ({m.reason})
-                                </span>
+                                Same person, keep &ldquo;{m.name}&rdquo; <span className="text-neutral-500">({m.reason})</span>
                               </span>
                             )}
                           </label>
@@ -231,9 +214,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
                                 type="radio"
                                 name={`line-${d.line}`}
                                 checked={sameAs[d.line] === `rename:${m.slug}`}
-                                onChange={() =>
-                                  answer(d.line, `rename:${m.slug}`)
-                                }
+                                onChange={() => answer(d.line, `rename:${m.slug}`)}
                                 className="accent-emerald-600"
                               />
                               <span>
@@ -262,17 +243,11 @@ export function ImportPlayers({ slug }: { slug: string }) {
               {preview.changed.length > 0 && (
                 <div className="space-y-2">
                   <p>
-                    Changes to existing players:{" "}
-                    <span className="font-semibold">
-                      {preview.changed.length}
-                    </span>
+                    Changes to existing players: <span className="font-semibold">{preview.changed.length}</span>
                   </p>
                   <ul className="space-y-2">
                     {preview.changed.map((p) => (
-                      <li
-                        key={p.slug}
-                        className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800"
-                      >
+                      <li key={p.slug} className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800">
                         <p className="font-medium">{p.name}</p>
                         <ChangeRows player={p} rejected={rejected} onToggle={toggle} />
                       </li>
@@ -283,13 +258,10 @@ export function ImportPlayers({ slug }: { slug: string }) {
               {preview.unchanged > 0 && (
                 <p className="text-neutral-500">
                   {preview.unchanged} existing player
-                  {preview.unchanged === 1 ? "" : "s"} in the file with nothing
-                  different.
+                  {preview.unchanged === 1 ? "" : "s"} in the file with nothing different.
                 </p>
               )}
-              {nothing && (
-                <p className="text-neutral-500">Nothing to import.</p>
-              )}
+              {nothing && <p className="text-neutral-500">Nothing to import.</p>}
             </>
           )}
           {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
@@ -306,20 +278,14 @@ export function ImportPlayers({ slug }: { slug: string }) {
                 type="button"
                 onClick={confirm}
                 disabled={busy || unanswered > 0}
-                title={
-                  unanswered ? "Answer the questions above first" : undefined
-                }
+                title={unanswered ? "Answer the questions above first" : undefined}
                 className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {busy
                   ? "Importing…"
                   : unanswered
                     ? `${unanswered} to answer`
-                    : [
-                        preview.added.length && `add ${preview.added.length}`,
-                        preview.changed.length &&
-                          `update ${preview.changed.length}`,
-                      ]
+                    : [preview.added.length && `add ${preview.added.length}`, preview.changed.length && `update ${preview.changed.length}`]
                         .filter(Boolean)
                         .join(", ")
                         .replace(/^./, (c) => c.toUpperCase())}
