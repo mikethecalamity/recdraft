@@ -10,8 +10,10 @@ export interface EditorPlayer {
   name: string;
   /** Position color */
   color?: string;
-  /** Captains: shown with ★ and can't be moved */
+  /** Captains and package deals: shown with ★ / 🔗 and can't be moved */
   locked?: boolean;
+  /** Which icon a locked player gets (default ★) */
+  marker?: "captain" | "deal";
   /** Small text under the name, e.g. the position */
   note?: string;
 }
@@ -44,7 +46,11 @@ export function BoardEditor({
     useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
   );
   const at = occupants(placement);
-  const locked = new Set(Object.entries(players).filter(([, p]) => p.locked).map(([id]) => id));
+  const locked = new Set(
+    Object.entries(players)
+      .filter(([, p]) => p.locked)
+      .map(([id]) => id),
+  );
   const undrafted = Object.keys(placement)
     .filter((id) => !placement[id])
     .sort((a, b) => players[a].name.localeCompare(players[b].name));
@@ -59,8 +65,9 @@ export function BoardEditor({
     const other = to ? at.get(spotKey(to)) : undefined;
     const before = placement;
     onChange(next);
-    undo.show(other && other !== id ? `Swapped ${players[id].name} and ${players[other].name}` : `Moved ${players[id].name} to ${where(to)}`, () =>
-      onChange(before),
+    undo.show(
+      other && other !== id ? `Swapped ${players[id].name} and ${players[other].name}` : `Moved ${players[id].name} to ${where(to)}`,
+      () => onChange(before),
     );
   }
 
@@ -244,14 +251,19 @@ function ChipBody({ player, selected = false }: { player: EditorPlayer; selected
   return (
     <div
       className={`relative flex h-14 flex-col justify-center rounded-md border bg-white px-2 transition dark:bg-neutral-900 ${
-        selected ? "z-10 -translate-y-0.5 border-emerald-500 shadow-lg ring-2 ring-emerald-500" : "border-neutral-200 dark:border-neutral-800"
+        selected
+          ? "z-10 -translate-y-0.5 border-emerald-500 shadow-lg ring-2 ring-emerald-500"
+          : "border-neutral-200 dark:border-neutral-800"
       }`}
       // Position tint over the chip's own (light or dark) background
       style={c ? { backgroundImage: `linear-gradient(${c}2e, ${c}2e)`, borderLeft: `4px solid ${c}` } : undefined}
     >
       {player.locked && (
-        <span className="absolute right-1 top-0.5 text-xs text-amber-500" title="Captain (stays put)">
-          ★
+        <span
+          className={`absolute right-1 top-0.5 text-xs ${player.marker === "deal" ? "" : "text-amber-500"}`}
+          title={player.marker === "deal" ? "Package deal (stays put)" : "Captain (stays put)"}
+        >
+          {player.marker === "deal" ? "🔗" : "★"}
         </span>
       )}
       <span className="truncate pr-3 text-sm font-semibold leading-tight">{player.name}</span>

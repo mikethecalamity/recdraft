@@ -82,6 +82,8 @@ export interface Season extends DraftSettingsRow {
   ends_on: string | null;
   link_url: string | null;
   archived_at: string | null;
+  /** Only league admins can see it (new seasons start private; made public before captains get links) */
+  is_private: boolean;
   /** Unarchived by hand: don't auto-archive when the end month passes */
   keep_active: boolean;
   draft_started_at: string | null;

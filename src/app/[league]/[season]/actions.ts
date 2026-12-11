@@ -153,6 +153,7 @@ async function captainsForLinks(leagueSlug: string, seasonSlug: string) {
   if (!ctx) return { error: "Season not found." } as const;
   const viewer = await getViewer(ctx.league.id, ctx.data.teams);
   if (!viewer.isAdmin) return { error: "Only league admins can send login links." } as const;
+  if (ctx.season.is_private) return { error: "Make the season public before sending captains their links." } as const;
   const { data: contacts } = await ctx.db
     .from("player_contacts")
     .select("player_id, phone, email")

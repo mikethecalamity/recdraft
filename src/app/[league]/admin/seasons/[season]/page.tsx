@@ -5,7 +5,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { currentSlot, buildPickOrder, draftPool, requiredPlayerCount } from "@/lib/draft";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonDates, seasonProblems } from "@/lib/seasons";
 import { displayUrl } from "@/lib/url";
-import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, StartDraftButton } from "../season-controls";
+import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, PrivacyButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
 
 export default function SeasonPage({ params }: PageProps<"/[league]/admin/seasons/[season]">) {
@@ -46,6 +46,14 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         )
       : null;
   const teamName = (id: string) => data.teams.find((t) => t.id === id)?.name ?? "";
+  const { data: mock } = await supabase
+    .from("mock_drafts")
+    .select("updated_at")
+    .eq("season_id", season.id)
+    .is("team_id", null)
+    .maybeSingle<{ updated_at: string }>();
+  const greyLink = "cursor-not-allowed font-medium text-neutral-400 dark:text-neutral-600";
+  const link = "font-medium text-emerald-700 hover:underline dark:text-emerald-400";
 
   return (
     <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: league.name }}>
@@ -60,18 +68,30 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         {season.archived_at && <span>Archived</span>}
         {problems.length ? (
           // The board would be wrong or empty until setup is fixed
-          <span className="cursor-not-allowed font-medium text-neutral-400 dark:text-neutral-600" title="Fix the problems below first">
+          <span className={greyLink} title="Fix the problems below first">
             View draft board ↗
           </span>
         ) : (
-          <a
-            href={`/${league.slug}/${season.slug}`}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-          >
+          <a href={`/${league.slug}/${season.slug}`} target="_blank" rel="noreferrer" className={link}>
             View draft board ↗
           </a>
+        )}
+        {!season.is_historical &&
+          season.status !== "locked" &&
+          !season.archived_at &&
+          (problems.length || season.is_private ? (
+            <span className={greyLink} title={season.is_private ? "Make the season public first" : "Fix the problems below first"}>
+              Send captain links
+            </span>
+          ) : (
+            <a href={`/${league.slug}/${season.slug}?links=1`} className={link}>
+              Send captain links
+            </a>
+          ))}
+        {season.status === "setup" && !season.archived_at && (
+          <span className="ml-auto">
+            <PrivacyButton leagueSlug={league.slug} seasonSlug={season.slug} isPrivate={season.is_private} />
+          </span>
         )}
         {data.picks.length > 0 && (
           <a
@@ -158,8 +178,23 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           {season.status === "locked" && !season.is_historical && !season.archived_at && (
             <LockButton leagueSlug={league.slug} seasonSlug={season.slug} locked />
           )}
+          {season.status === "setup" &&
+            !season.archived_at &&
+            (problems.length ? (
+              <span
+                className="cursor-not-allowed rounded-lg px-3 py-2 text-sm text-neutral-400 dark:text-neutral-600"
+                title="Fix the problems above first"
+              >
+                Add mock draft
+              </span>
+            ) : (
+              <Link href={`${base}/mock`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                {mock ? "Edit mock draft" : "Add mock draft"}
+              </Link>
+            ))}
           {season.status === "setup" && !season.archived_at && (
             <StartDraftButton
+              isPrivate={season.is_private}
               leagueSlug={league.slug}
               seasonSlug={season.slug}
               seasonName={season.name}

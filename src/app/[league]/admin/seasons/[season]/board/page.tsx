@@ -33,7 +33,8 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
   const players = Object.fromEntries(
     Object.keys(placement).map((id) => {
       const pos = season.positions_enabled ? positions.get(positionOf.get(id) ?? "") : undefined;
-      return [id, { name: playerName(data.players.get(id)), color: pos?.color, note: pos?.name, locked: lockedPlayers.has(id) }];
+      const marker = data.teams.some((t) => t.captain_player_id === id) ? ("captain" as const) : ("deal" as const);
+      return [id, { name: playerName(data.players.get(id)), color: pos?.color, note: pos?.name, locked: lockedPlayers.has(id), marker }];
     }),
   );
 
@@ -42,7 +43,12 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
       <EditBoard
         leagueSlug={league.slug}
         seasonSlug={season.slug}
-        shape={{ teamCount: season.team_count, rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round }}
+        shape={{
+          teamCount: season.team_count,
+          rounds: season.rounds,
+          format: season.format,
+          reverseFinalRound: season.reverse_final_round,
+        }}
         teams={teams.map((t) => t.name)}
         players={players}
         initial={placement}

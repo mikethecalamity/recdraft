@@ -13,7 +13,7 @@ import { CaptainLinks } from "./captain-links";
 import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 
-type Tab = "summary" | "board" | "teams" | "available";
+type Tab = "summary" | "board" | "mock" | "teams" | "available";
 
 /** Everyone currently on a team: draft picks (after trades), plus the captain. */
 function teamMembers(data: BoardData, teamId: string): string[] {
@@ -45,7 +45,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
   }
   const tabs: Tab[] = [
     ...(mineFull ? (["summary"] as Tab[]) : []),
-    ...(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[])),
+    ...(board ? (["board", ...(data.mock ? ["mock"] : []), "teams", "available"] as Tab[]) : (["available"] as Tab[])),
   ];
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
@@ -199,7 +199,15 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
         </p>
       )}
 
-      <nav className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit" role="tablist">
+      {data.isPrivate && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          This season is private: only league admins can see it.
+        </p>
+      )}
+      <nav
+        className="flex gap-1 overflow-x-auto rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit"
+        role="tablist"
+      >
         {tabs.map((t) => (
           <button
             key={t}
@@ -213,7 +221,8 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
             {
               {
                 summary: "Summary",
-                board: "Board",
+                board: data.mock ? "Draft board" : "Board",
+                mock: "Mock draft",
                 teams: "Teams",
                 available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)`,
               }[t]
@@ -222,6 +231,16 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
         ))}
       </nav>
 
+      {tab === "mock" && data.mock && (
+        <>
+          <p className="rounded-lg bg-violet-50 px-4 py-2 text-sm text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
+            Mock draft from the league admins, updated{" "}
+            {new Date(data.mock.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. Just a guess: the real order is
+            set when the draft starts.
+          </p>
+          <Grid board={data.mock.board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={false} />
+        </>
+      )}
       {preview && tab === "board" && (
         <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
           Preview: the draft order is set when the draft starts, and picks will fill in live here.
@@ -288,6 +307,7 @@ function useLiveRefresh(seasonId: string) {
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mock_drafts", filter: `season_id=eq.${seasonId}` }, refresh)
       // Trades (only captains and admins receive these)
       .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, refresh)
       .subscribe();
@@ -330,7 +350,9 @@ function Grid({
               const team = teamById.get(id)!;
               return (
                 <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
-                  <span className="block text-xs font-normal text-neutral-500">{preview ? "\u00a0" : `#${team.slot}`}</span>
+                  <span className="block text-xs font-normal text-neutral-500">
+                    {preview ? "\u00a0" : `#${board.teamOrder.indexOf(id) + 1}`}
+                  </span>
                   <TeamName data={data} team={team} className="text-sm font-bold lg:text-base" />
                 </th>
               );

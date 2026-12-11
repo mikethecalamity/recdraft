@@ -40,9 +40,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
-- [ ] Mock drafts: practice boards (admins and captains) that don't touch the real draft or history. Reuse the
-      drag-and-drop board editor (`src/components/board-editor.tsx`, rules in `src/lib/board-edit.ts`) to place
-      players by hand, plus "auto-pick by priority list" to simulate the rest
+- [ ] Captains' own mock drafts: reuse `src/components/mock-draft-editor.tsx` (`mock_drafts.team_id` is ready
+      for it), plus "auto-pick by priority list" to simulate the rest
 - [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
       RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
       maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
@@ -77,6 +76,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 ## Done
 
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
+- [x] Admin mock draft (shuffle or fixed order, drag and drop, Clear), shown as a Mock draft tab once saved
+- [x] Private seasons: new seasons start private (admins only, no captain links) until made public
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links

@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot } from "./draft";
+import { mockBoard, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
@@ -33,7 +34,16 @@ export interface BoardPlayer {
 
 export interface BoardData {
   league: { name: string; slug: string; homepageUrl: string | null; logoUrl: string | null };
-  season: { id: string; name: string; slug: string; status: Season["status"]; archived: boolean; historical: boolean; linkUrl: string | null; dates: string };
+  season: {
+    id: string;
+    name: string;
+    slug: string;
+    status: Season["status"];
+    archived: boolean;
+    historical: boolean;
+    linkUrl: string | null;
+    dates: string;
+  };
   /** customName is "" when the team uses the default ("Team <captain>") */
   teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
   /** The grid. Before the draft starts it's a preview: teams by name, captains and package deals filled in */
@@ -57,6 +67,10 @@ export interface BoardData {
   trades: TradeView[] | null;
   /** Before the draft: captains and package deals per team (they aren't on the board without an order) */
   locked: { teamId: string; playerId: string; round: number; marker: "captain" | "deal" }[];
+  /** The league admins' saved mock draft, laid out like the board */
+  mock: { board: Board; updatedAt: string } | null;
+  /** Only league admins ever see a private season */
+  isPrivate: boolean;
   /** Only for admins: each captain's contact info, for sending login links */
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
 }
@@ -177,10 +191,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   } else if (data.teams.length) {
     // Preview before the draft: teams alphabetically, no picks yet
     const byName = [...data.teams].sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.id);
-    const shape = buildBoard(
-      { ...data.setup, teams: data.setup.teams.map((t) => ({ ...t, draftSlot: byName.indexOf(t.id) + 1 })) },
-      [],
-    );
+    const shape = buildBoard({ ...data.setup, teams: data.setup.teams.map((t) => ({ ...t, draftSlot: byName.indexOf(t.id) + 1 })) }, []);
     // No draft order yet, so nobody has a spot: the board stays empty (captains and
     // package deals land in their rounds once the draft starts and the order is set)
     locked = shape.grid
@@ -190,6 +201,17 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
   const viewer = await getViewer(league.id, data.teams);
+  const { data: mockRow } = data.teams.length
+    ? await supabase
+        .from("mock_drafts")
+        .select("team_order, picks, updated_at")
+        .eq("season_id", season.id)
+        .is("team_id", null)
+        .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>()
+    : { data: null };
+  const mock = mockRow
+    ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
+    : null;
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
 
@@ -226,7 +248,10 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     const { data: rows } = await createAdminClient()
       .from("player_contacts")
       .select("player_id, phone, email")
-      .in("player_id", data.teams.map((t) => t.captain_player_id))
+      .in(
+        "player_id",
+        data.teams.map((t) => t.captain_player_id),
+      )
       .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
     const byPlayer = new Map((rows ?? []).map((r) => [r.player_id, r]));
     captainContacts = [...data.teams]
@@ -242,7 +267,11 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
 
   // Before the order is set, captains and package deals are still "Undrafted"
   const drafted = started
-    ? new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])])
+    ? new Set([
+        ...data.picks.map((p) => p.player_id),
+        ...data.deals.map((d) => d.player_id),
+        ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : []),
+      ])
     : new Set<string>();
 
   return {
@@ -281,6 +310,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     captainContacts,
     locked,
     trades,
+    mock,
+    isPrivate: season.is_private,
   };
 }
 

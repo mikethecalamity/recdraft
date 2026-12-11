@@ -6,12 +6,11 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
 import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
-import { captainContactProblems, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
+import { fitMock, type MockPick } from "@/lib/mock";
+import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
-
-
 
 /** Month/year selects ("9" + "2026") → "2026-09-01", or null when blank. */
 function monthField(formData: FormData, name: string): { date: string | null } | { error: string } {
@@ -56,8 +55,12 @@ export async function createSeason(leagueSlug: string, _: FormState, formData: F
     p_copy_roster: formData.get("copy_roster") === "on",
   });
   if (error) {
-    return { error: error.code === "23505" ? `This league already has a season at /${league.slug}/${slug}.` : "Couldn't create the season." };
+    return {
+      error: error.code === "23505" ? `This league already has a season at /${league.slug}/${slug}.` : "Couldn't create the season.",
+    };
   }
+  // New seasons start private: only league admins see them until made public
+  await db.from("seasons").update({ is_private: true }).eq("league_id", league.id).eq("slug", slug);
   redirect(`/${league.slug}/admin/seasons/${slug}`);
 }
 
@@ -167,7 +170,11 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
   };
   const problems = [
     ...validateSeasonSetup(setup, { starting: true, names }),
-    ...(await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players)),
+    ...(await captainContactProblems(
+      supabase,
+      data.teams.map((t) => t.captain_player_id),
+      data.players,
+    )),
   ];
   if (problems.length) return { error: problems[0] };
 
@@ -178,6 +185,8 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     p_locked_picks: locked.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId })),
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
+  // Captains need to see the board, so a started draft is always public
+  if (season.is_private) await createAdminClient().from("seasons").update({ is_private: false }).eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
   if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);
   refresh();
@@ -232,9 +241,7 @@ export async function setRosterPlayer(
     const { data: pos } = await db.from("positions").select("id").eq("id", positionId).eq("league_id", league.id).maybeSingle();
     if (!pos) return { error: "Unknown position." };
   }
-  const { error } = await db
-    .from("season_players")
-    .upsert({ season_id: season.id, player_id: playerId, position_id: positionId });
+  const { error } = await db.from("season_players").upsert({ season_id: season.id, player_id: playerId, position_id: positionId });
   return error ? { error: "Couldn't update the roster." } : {};
 }
 
@@ -251,7 +258,15 @@ type Ctx = {
 async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const s = await loadSeason(supabase, league.id, seasonSlug);
-  return { seasonId: s.id, leagueId: league.id, rounds: s.rounds, teamCount: s.team_count, status: s.status, captainOnTeam: s.captain_on_team, archived: !!s.archived_at };
+  return {
+    seasonId: s.id,
+    leagueId: league.id,
+    rounds: s.rounds,
+    teamCount: s.team_count,
+    status: s.status,
+    captainOnTeam: s.captain_on_team,
+    archived: !!s.archived_at,
+  };
 }
 
 async function onRoster(seasonId: string, playerId: string): Promise<boolean> {
@@ -295,7 +310,10 @@ export async function saveTeam(
   // Captains who play are season players: they come from the roster. Coaches can be anyone.
   if (!renameOnly) {
     const missing = await captainContactProblems(createAdminClient(), [player.id], new Map());
-    if (missing.length) return { error: `Add a phone and email for ${player.first_name} on the Players page first: captains get their login link by text or email.` };
+    if (missing.length)
+      return {
+        error: `Add a phone and email for ${player.first_name} on the Players page first: captains get their login link by text or email.`,
+      };
   }
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
@@ -353,7 +371,10 @@ export async function savePackageDeal(
     .from("package_deals")
     .select("team_id")
     .eq("player_id", input.playerId)
-    .in("team_id", teams.map((t) => t.id));
+    .in(
+      "team_id",
+      teams.map((t) => t.id),
+    );
   if (other?.some((d) => d.team_id !== input.teamId)) return { error: "They're already in another team's package deal." };
   const { data: existingDeal } = await db.from("package_deals").select("player_id").eq("team_id", input.teamId).maybeSingle();
   if (existingDeal && existingDeal.player_id !== input.previousPlayerId && existingDeal.player_id !== input.playerId) {
@@ -368,7 +389,12 @@ export async function savePackageDeal(
   return {};
 }
 
-export async function removePackageDeal(leagueSlug: string, seasonSlug: string, teamId: string, playerId: string): Promise<{ error?: string }> {
+export async function removePackageDeal(
+  leagueSlug: string,
+  seasonSlug: string,
+  teamId: string,
+  playerId: string,
+): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
@@ -399,7 +425,10 @@ export async function fillRoster(
   if (!from || fromSeasonId === season.id) return { error: "Pick another season from this league." };
 
   const data = await loadSeasonData(supabase, season);
-  const keep = new Set([...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
+  const keep = new Set([
+    ...data.deals.map((d) => d.player_id),
+    ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : []),
+  ]);
 
   const { data: source } = await db
     .from("season_players")
@@ -412,7 +441,10 @@ export async function fillRoster(
   const { data: contacts } = await db
     .from("player_contacts")
     .select("player_id, phone, email")
-    .in("player_id", source.map((r) => r.player_id))
+    .in(
+      "player_id",
+      source.map((r) => r.player_id),
+    )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
   const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
   const skipped = source.filter((r) => !reachable.has(r.player_id)).length;
@@ -508,5 +540,67 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
 
   const { error } = await createAdminClient().rpc("rearrange_picks", { p_season: season.id, p_picks: picks });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't save the board." };
+  redirect(`/${league.slug}/admin/seasons/${season.slug}`);
+}
+
+/** Private seasons are only visible to league admins. Only before the draft starts. */
+export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, isPrivate: boolean): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status !== "setup") return { error: "Only seasons that haven't started drafting can change this." };
+  const { error } = await supabase.from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
+  if (error) return { error: "Couldn't save that." };
+  refresh();
+  return {};
+}
+
+/**
+ * Saves the league admins' mock draft (everyone sees it on the board once saved).
+ * Only before the draft starts, and only once the season setup has no problems.
+ */
+export async function saveMockDraft(
+  leagueSlug: string,
+  seasonSlug: string,
+  order: string[],
+  picks: MockPick[],
+): Promise<{ error?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status !== "setup") return { error: "Mock drafts can only be changed before the real draft starts." };
+  const data = await loadSeasonData(supabase, season);
+  const problems = seasonProblems(data);
+  if (problems.length) return { error: `Fix the season setup first: ${problems[0]}` };
+  const teamIds = data.teams.map((t) => t.id);
+  if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
+    return { error: "The order must include every team exactly once." };
+  }
+  const fitted = fitMock(data.setup, { order, picks });
+  const row = {
+    season_id: season.id,
+    team_id: null,
+    team_order: fitted.order,
+    picks: fitted.picks,
+    updated_at: new Date().toISOString(),
+    updated_by: user.id,
+  };
+  const { data: existing } = await supabase
+    .from("mock_drafts")
+    .select("id")
+    .eq("season_id", season.id)
+    .is("team_id", null)
+    .maybeSingle<{ id: string }>();
+  const { error } = existing
+    ? await supabase.from("mock_drafts").update(row).eq("id", existing.id)
+    : await supabase.from("mock_drafts").insert(row);
+  if (error) return { error: "Couldn't save the mock draft." };
+  refresh();
+  return {};
+}
+
+export async function deleteMockDraft(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const { error } = await supabase.from("mock_drafts").delete().eq("season_id", season.id).is("team_id", null);
+  if (error) return { error: "Couldn't delete the mock draft." };
   redirect(`/${league.slug}/admin/seasons/${season.slug}`);
 }

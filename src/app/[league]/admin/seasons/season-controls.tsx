@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { TrashButton } from "@/components/autosave";
-import { cancelDraft, deleteSeason, lockSeason, setSeasonArchived, startDraft, unlockSeason } from "./actions";
+import { cancelDraft, deleteSeason, lockSeason, setSeasonArchived, setSeasonPrivate, startDraft, unlockSeason } from "./actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -31,8 +31,11 @@ export function StartDraftButton({
   seasonName,
   orderMode,
   problem,
+  isPrivate = false,
   label = "Start Draft",
 }: {
+  /** Starting makes a private season public (captains need to see the board) */
+  isPrivate?: boolean;
   leagueSlug: string;
   seasonSlug: string;
   seasonName: string;
@@ -59,7 +62,7 @@ export function StartDraftButton({
         onClick={() =>
           confirm(
             label === "Start Draft"
-              ? `Start the ${seasonName} draft? The draft order will be shuffled and captains filled in.`
+              ? `Start the ${seasonName} draft? The draft order will be shuffled and captains filled in.${isPrivate ? " This also makes the season public." : ""}`
               : "Reshuffle the draft order?",
           ) && run(() => startDraft(leagueSlug, seasonSlug))
         }
@@ -155,7 +158,16 @@ export function LockButton({ leagueSlug, seasonSlug, locked }: { leagueSlug: str
 /** Archive box; with an up arrow for unarchive. */
 function ArchiveIcon({ open }: { open: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
       <rect x="3" y="4" width="18" height="4" rx="1" />
       <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
       {open ? <path d="M12 17v-6m-2.5 2.5L12 11l2.5 2.5" /> : <path d="M10 12h4" />}
@@ -194,6 +206,30 @@ export function DeleteSeasonButton({
         />
       )}
       {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+    </span>
+  );
+}
+
+/** Private (only league admins see it) or public. Only before the draft starts. */
+export function PrivacyButton({ leagueSlug, seasonSlug, isPrivate }: { leagueSlug: string; seasonSlug: string; isPrivate: boolean }) {
+  const { pending, error, run } = useRun();
+  return (
+    <span className="inline-flex items-center gap-2">
+      {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          confirm(
+            isPrivate
+              ? "Make this season public? Anyone can see its draft board, and you can send captains their links."
+              : "Make this season private? Only league admins will see it, and captain links can't be sent.",
+          ) && run(() => setSeasonPrivate(leagueSlug, seasonSlug, !isPrivate))
+        }
+        className="rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+      >
+        {isPrivate ? "🌐 Make public" : "🔒 Make private"}
+      </button>
     </span>
   );
 }

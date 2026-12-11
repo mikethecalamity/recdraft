@@ -8,7 +8,20 @@ const STYLES: Record<Season["status"], [string, string]> = {
 };
 
 /** Pre-draft · Drafting · Draft done · Locked (or Imported for past-season imports). */
-export function StatusBadge({ season }: { season: Pick<Season, "status" | "is_historical"> }) {
+export function StatusBadge({ season }: { season: Pick<Season, "status" | "is_historical"> & { is_private?: boolean } }) {
   const [label, cls] = season.is_historical ? ["Imported", STYLES.locked[1]] : STYLES[season.status];
-  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
+  const badge = <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
+  if (!season.is_private) return badge;
+  // Only admins ever see private seasons
+  return (
+    <>
+      {badge}
+      <span
+        className="shrink-0 rounded-full border border-amber-400 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-600 dark:text-amber-400"
+        title="Only league admins can see this season"
+      >
+        Private
+      </span>
+    </>
+  );
 }
