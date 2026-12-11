@@ -11,7 +11,7 @@ export default function RequestAccessPage() {
       <p className="-mt-2 text-neutral-600 dark:text-neutral-300">
         RecDraft is invite-only while it&apos;s in beta. Tell us a bit about your league and we&apos;ll email you a link to set it up.
       </p>
-      <ActionForm action={sendContactMessage}>
+      <ActionForm action={sendContactMessage} resetOnSuccess>
         <input type="hidden" name="topic" value="access" />
         {/* Bots fill this in; people never see it */}
         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />

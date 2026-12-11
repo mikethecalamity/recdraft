@@ -121,7 +121,7 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
 
       {isOwner && (
         <Card title="Invite an admin">
-          <ActionForm action={inviteAdmin.bind(null, league.slug)}>
+          <ActionForm action={inviteAdmin.bind(null, league.slug)} resetOnSuccess>
             <Field label="Email" hint="They'll get an email with a login link. You can make them an owner once they've joined.">
               <Input name="email" type="email" autoComplete="off" required />
             </Field>

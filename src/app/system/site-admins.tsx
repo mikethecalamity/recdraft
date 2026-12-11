@@ -43,7 +43,7 @@ export function SiteAdmins({ me, admins }: { me: string; admins: Admin[] }) {
         ))}
       </ul>
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-      <ActionForm action={addSiteAdmin} className="space-y-2">
+      <ActionForm action={addSiteAdmin} className="space-y-2" resetOnSuccess>
         <label className="block text-sm font-medium" htmlFor="site-admin-email">
           Add a site admin
         </label>

@@ -1,5 +1,5 @@
 /** Pick timer choices, in seconds. */
-export const PICK_SECONDS = [30, 60, 90, 120, 180, 300] as const;
+export const PICK_SECONDS = [60, 90, 120, 180, 300] as const;
 
 export function pickSecondsLabel(s: number): string {
   return s < 120 ? `${s}s` : `${s / 60} min`;
