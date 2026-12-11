@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -5,6 +7,10 @@ import { StatusBadge } from "@/components/status-badge";
 import { compareSeasons, seasonDates } from "@/lib/seasons";
 import { createClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
+
+export async function generateMetadata({ params }: PageProps<"/[league]">): Promise<Metadata> {
+  return leagueTitle(params, "Seasons");
+}
 
 export default function LeaguePage({ params }: PageProps<"/[league]">) {
   return (
@@ -55,7 +61,12 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
         )}
         <h1 className="text-3xl font-extrabold tracking-tight">{league.name}</h1>
         {league.homepage_url && (
-          <a href={league.homepage_url} target="_blank" rel="noreferrer" className="text-sm text-emerald-700 hover:underline dark:text-emerald-400">
+          <a
+            href={league.homepage_url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             League homepage ↗
           </a>
         )}

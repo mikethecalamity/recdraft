@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Card, Checkbox, Field, Input, Page, Radio } from "@/components/ui";
@@ -7,6 +9,10 @@ import { saveLeagueSettings } from "../actions";
 import { FieldsEditor } from "../fields-editor";
 import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/settings">): Promise<Metadata> {
+  return leagueTitle(params, "Settings");
+}
 
 export default function LeagueSettingsPage({ params }: PageProps<"/[league]/admin/settings">) {
   return (
@@ -39,9 +45,7 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
         </Card>
       )}
       <Card title="Player info fields">
-        <p className="text-sm text-neutral-500">
-          Extra info for every player, shown on their card and usable as filters during the draft.
-        </p>
+        <p className="text-sm text-neutral-500">Extra info for every player, shown on their card and usable as filters during the draft.</p>
         <FieldsEditor slug={league.slug} initial={fields ?? []} />
       </Card>
     </Page>
@@ -56,7 +60,13 @@ function LeagueSettings({ league }: { league: League }) {
           <Input name="name" defaultValue={league.name} required />
         </Field>
         <Field label="League homepage (optional)" hint="Your league's own website. Shown on draft boards.">
-          <Input name="homepage_url" inputMode="url" autoCapitalize="none" defaultValue={league.homepage_url ?? ""} placeholder="https://yourleague.com" />
+          <Input
+            name="homepage_url"
+            inputMode="url"
+            autoCapitalize="none"
+            defaultValue={league.homepage_url ?? ""}
+            placeholder="https://yourleague.com"
+          />
         </Field>
         <Field label="Teams" hint="How many captains, one team each">
           <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />

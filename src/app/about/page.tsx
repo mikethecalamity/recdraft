@@ -4,7 +4,7 @@ import { Page } from "@/components/ui";
 import { siteContent } from "@/lib/site-content";
 import { SimpleText } from "@/lib/simple-text";
 
-export const metadata = { title: "About · RecDraft" };
+export const metadata = { title: "About" };
 
 export default function AboutPage() {
   return (

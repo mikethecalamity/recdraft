@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { createHash } from "node:crypto";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
@@ -7,6 +9,10 @@ import { possibleDuplicates } from "@/lib/duplicates";
 import Link from "next/link";
 import { MergeAndFix, type MergePair } from "./merge-and-fix";
 import { PlayersTable } from "./players-table";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/players">): Promise<Metadata> {
+  return leagueTitle(params, "Players");
+}
 
 export default function PlayersPage({ params, searchParams }: PageProps<"/[league]/admin/players">) {
   return (

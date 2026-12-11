@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
 import { GuestMock } from "./guest-mock";
 
-export const metadata = { title: "Mock draft · RecDraft" };
+export const metadata = { title: "Mock draft" };
 
 export default function GuestMockPage({ params }: PageProps<"/m/[token]">) {
   return (

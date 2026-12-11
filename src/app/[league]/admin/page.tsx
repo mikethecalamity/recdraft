@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Page } from "@/components/ui";
@@ -8,6 +10,10 @@ import { compareSeasons } from "@/lib/seasons";
 import type { Position, Season } from "@/lib/types";
 import { SeasonsList } from "./seasons/seasons-list";
 import { displayUrl } from "@/lib/url";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin">): Promise<Metadata> {
+  return leagueTitle(params, "Admin");
+}
 
 export default function LeagueDashboardPage({ params }: PageProps<"/[league]/admin">) {
   return (
@@ -42,9 +48,7 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
     `${league.rounds} rounds`,
     league.format === "snake" ? "Snake" : "Linear",
     league.reverse_final_round && "final round reversed",
-    league.positions_enabled && positions?.length
-      ? positions.map((p) => `${p.roster_count || "any"} ${p.name}`).join(", ")
-      : null,
+    league.positions_enabled && positions?.length ? positions.map((p) => `${p.roster_count || "any"} ${p.name}`).join(", ") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -55,7 +59,12 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
   return (
     <Page title={league.name} back={{ href: "/admin", label: "Your leagues" }}>
       {league.homepage_url && (
-        <a href={league.homepage_url} target="_blank" rel="noreferrer" className="-mt-4 block text-sm text-emerald-700 hover:underline dark:text-emerald-400">
+        <a
+          href={league.homepage_url}
+          target="_blank"
+          rel="noreferrer"
+          className="-mt-4 block text-sm text-emerald-700 hover:underline dark:text-emerald-400"
+        >
           {displayUrl(league.homepage_url)} ↗
         </a>
       )}
@@ -110,7 +119,9 @@ function Tile({
     <>
       <span className="flex items-center justify-between">
         <span className="text-lg font-semibold">
-          <span aria-hidden className="mr-2">{icon}</span>
+          <span aria-hidden className="mr-2">
+            {icon}
+          </span>
           {title}
         </span>
         {soon && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-500 dark:bg-neutral-800">Next up</span>}

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
@@ -7,6 +9,10 @@ import { compareSeasons, teamCaptains } from "@/lib/seasons";
 import type { CustomField, PlayerWithContact, Position, Season } from "@/lib/types";
 import { MergePlayer } from "./merge-player";
 import { PlayerEditor } from "./player-editor";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/players/[player]">): Promise<Metadata> {
+  return leagueTitle(params);
+}
 
 export default function PlayerPage({ params }: PageProps<"/[league]/admin/players/[player]">) {
   return (
@@ -104,7 +110,10 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
     .sort(compareSeasons)
     .reverse()
     .filter((s) => rosterPosition.has(s.id) || captainIn.has(s.id));
-  const captains = await teamCaptains(supabase, drafted.map((d) => d.season.id));
+  const captains = await teamCaptains(
+    supabase,
+    drafted.map((d) => d.season.id),
+  );
   const partnerBySeason = new Map(
     (links ?? []).map((l) => {
       const p = others.find((o) => o.id === l.partner_id);

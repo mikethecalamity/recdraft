@@ -11,6 +11,8 @@ import { signOut } from "./actions";
 import { CreateLeague } from "./create-league";
 import { canCreateLeague } from "@/lib/league-creators";
 
+export const metadata = { title: "Leagues" };
+
 export default function AdminHome() {
   return (
     <Page title="Your leagues">

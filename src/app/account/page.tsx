@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { setPassword } from "./actions";
 import { PasswordInput } from "@/components/password-input";
 
-export const metadata = { title: "Account · RecDraft" };
+export const metadata = { title: "Account" };
 
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (

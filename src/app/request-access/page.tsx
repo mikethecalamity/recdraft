@@ -2,7 +2,7 @@ import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Page } from "@/components/ui";
 import { sendContactMessage } from "../contact/actions";
 
-export const metadata = { title: "Request access · RecDraft" };
+export const metadata = { title: "Request access" };
 
 /** Invite-only beta: asks to run a league. Lands in the Site admin inbox to approve. */
 export default function RequestAccessPage() {

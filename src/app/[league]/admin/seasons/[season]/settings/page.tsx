@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { PICK_SECONDS, pickSecondsLabel } from "@/lib/clock";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
@@ -9,6 +11,10 @@ import { loadSeason, loadSeasonData } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
 import { saveSeasonSettings } from "../../actions";
 import { LogoEditor } from "../../../logo-editor";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/settings">): Promise<Metadata> {
+  return leagueTitle(params, "Draft settings");
+}
 
 export default function SeasonSettingsPage({ params }: PageProps<"/[league]/admin/seasons/[season]/settings">) {
   return (

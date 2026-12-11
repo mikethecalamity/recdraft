@@ -2,7 +2,7 @@ import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Page } from "@/components/ui";
 import { sendPasswordReset } from "../actions";
 
-export const metadata = { title: "Forgot password · RecDraft" };
+export const metadata = { title: "Forgot password" };
 
 export default function ForgotPage() {
   return (

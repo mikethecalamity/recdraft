@@ -5,6 +5,8 @@ import { requireSiteAdmin } from "@/lib/site-admin";
 import { createAdminClient } from "@/lib/supabase/server";
 import { MessageActions } from "./message-actions";
 
+export const metadata = { title: "Site admin - Messages" };
+
 type Message = {
   id: string;
   created_at: string;

@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import { CaptainsEditor, type TeamDraft } from "./captains-editor";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/captains">): Promise<Metadata> {
+  return leagueTitle(params, "Captains");
+}
 
 export default function CaptainsPage({ params }: PageProps<"/[league]/admin/seasons/[season]/captains">) {
   return (

@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card, Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData, seasonProblems } from "@/lib/seasons";
 import { OrderPicker } from "./order-picker";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/order">): Promise<Metadata> {
+  return leagueTitle(params, "Draft order");
+}
 
 export default function OrderPage({ params }: PageProps<"/[league]/admin/seasons/[season]/order">) {
   return (

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
@@ -6,6 +8,10 @@ import { compareSeasons, loadSeason, loadSeasonData, playerName } from "@/lib/se
 import type { Season, SeasonPlayerRow } from "@/lib/types";
 import { FillRoster } from "./fill-roster";
 import { RosterEditor, type RosterPlayer } from "./roster-editor";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/roster">): Promise<Metadata> {
+  return leagueTitle(params, "Roster");
+}
 
 export default function RosterPage({ params }: PageProps<"/[league]/admin/seasons/[season]/roster">) {
   return (

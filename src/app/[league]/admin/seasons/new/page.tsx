@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { MonthYear } from "@/components/month-year";
@@ -8,6 +10,10 @@ import { compareSeasons } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
 import type { Season } from "@/lib/types";
 import { createSeason } from "../actions";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/new">): Promise<Metadata> {
+  return leagueTitle(params, "New season");
+}
 
 export default function NewSeasonPage({ params }: PageProps<"/[league]/admin/seasons/new">) {
   return (

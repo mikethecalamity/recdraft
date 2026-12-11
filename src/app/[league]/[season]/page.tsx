@@ -1,11 +1,11 @@
+import { leagueTitle } from "@/lib/titles";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { loadBoard } from "@/lib/board-data";
 import { DraftBoard } from "./draft-board";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/[season]">): Promise<Metadata> {
-  const { league, season } = await params;
-  return { title: `${season} draft · ${league} · RecDraft` };
+  return leagueTitle(params, "Draft board");
 }
 
 export default function BoardPage({ params, searchParams }: PageProps<"/[league]/[season]">) {

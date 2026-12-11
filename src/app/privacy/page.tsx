@@ -3,7 +3,7 @@ import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 import { LEGAL, operatorName } from "@/lib/legal";
 
-export const metadata = { title: "Privacy · RecDraft" };
+export const metadata = { title: "Privacy" };
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +11,10 @@ import { linkOrigin } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import { AdminMockEditor } from "./admin-mock-editor";
 import { MockShare, WhoMakesIt } from "./mock-share";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/mock">): Promise<Metadata> {
+  return leagueTitle(params, "Mock draft");
+}
 
 export default function MockDraftPage({ params, searchParams }: PageProps<"/[league]/admin/seasons/[season]/mock">) {
   return (

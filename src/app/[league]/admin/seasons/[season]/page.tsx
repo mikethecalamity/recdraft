@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Card, Page } from "@/components/ui";
@@ -9,6 +11,10 @@ import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, Priva
 import { StatusBadge } from "../seasons-list";
 import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
 import { createAdminClient } from "@/lib/supabase/server";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]">): Promise<Metadata> {
+  return leagueTitle(params, "Manage");
+}
 
 export default function SeasonPage({ params }: PageProps<"/[league]/admin/seasons/[season]">) {
   return (

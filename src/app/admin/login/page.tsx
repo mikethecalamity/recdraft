@@ -5,6 +5,8 @@ import { Field, Input, Page } from "@/components/ui";
 import { sendLoginLink, signIn } from "../actions";
 import { PasswordInput } from "@/components/password-input";
 
+export const metadata = { title: "Log in" };
+
 export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
   return (
     <Page title="Admin login" back={{ href: "/", label: "Home" }}>

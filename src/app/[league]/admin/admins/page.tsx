@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Card, Field, Input, Page } from "@/components/ui";
@@ -7,6 +9,10 @@ import type { AdminRole } from "@/lib/types";
 import { inviteAdmin } from "./actions";
 import { AdminRowControls, InviteRowControls } from "./admin-controls";
 import { MyPlayer } from "./my-player";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/admins">): Promise<Metadata> {
+  return leagueTitle(params, "Admins");
+}
 
 export default function AdminsPage({ params }: PageProps<"/[league]/admin/admins">) {
   return (
@@ -58,7 +64,8 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
   return (
     <Page title="Admins" back={{ href: `/${league.slug}/admin`, label: league.name }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins. If you also play, pick yourself under &ldquo;Also a player&rdquo; so you can captain with this login.
+        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins. If you also play,
+        pick yourself under &ldquo;Also a player&rdquo; so you can captain with this login.
       </p>
 
       <Card>
@@ -82,7 +89,14 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
                 )}
               </span>
               {isOwner && (
-                <AdminRowControls slug={league.slug} userId={a.user_id} name={a.email} role={a.role} isYou={a.user_id === user.id} lastOwner={a.role === "owner" && owners === 1} />
+                <AdminRowControls
+                  slug={league.slug}
+                  userId={a.user_id}
+                  name={a.email}
+                  role={a.role}
+                  isYou={a.user_id === user.id}
+                  lastOwner={a.role === "owner" && owners === 1}
+                />
               )}
             </li>
           ))}

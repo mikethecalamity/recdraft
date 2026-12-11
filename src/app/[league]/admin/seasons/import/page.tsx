@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
+import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { siteOrigin } from "@/lib/site-url";
 import { ImportSeason } from "./import-season";
+
+export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/import">): Promise<Metadata> {
+  return leagueTitle(params, "Import a past season");
+}
 
 export default function ImportSeasonPage({ params }: PageProps<"/[league]/admin/seasons/import">) {
   return (
