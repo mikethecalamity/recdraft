@@ -41,10 +41,58 @@ export function draftedPlayerIds(setup: SeasonSetup, picks: Pick[]): Set<Id> {
   return ids;
 }
 
-/** Can this team add this player, ignoring whose turn it is? */
+/**
+ * Everyone a player's package deals bring along (not counting them): their partners,
+ * their partners' partners, and so on.
+ */
+export function dealGroup(setup: SeasonSetup, playerId: Id): Id[] {
+  const links = setup.links ?? [];
+  const seen = new Set([playerId]);
+  const queue = [playerId];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const [a, b] of links) {
+      const other = a === id ? b : b === id ? a : null;
+      if (other && !seen.has(other)) {
+        seen.add(other);
+        queue.push(other);
+      }
+    }
+  }
+  seen.delete(playerId);
+  return [...seen];
+}
+
+/**
+ * Can this team add this player, ignoring whose turn it is? A player in a package
+ * deal only fits if the whole group does (roster spots and position limits).
+ */
 export function canTeamTake(setup: SeasonSetup, picks: Pick[], teamId: Id, playerId: Id): Result {
+  const one = canTeamTakeOne(setup, picks, teamId, playerId);
+  if (!one.ok) return one;
+  const drafted = draftedPlayerIds(setup, picks);
+  const partners = dealGroup(setup, playerId).filter((id) => !drafted.has(id));
+  if (!partners.length) return one;
+  // Add them one at a time, as if already picked
+  let sim = [...picks, { overall: -1, round: 0, teamId, playerId }];
+  for (const [i, id] of partners.entries()) {
+    const check = canTeamTakeOne(setup, sim, teamId, id);
+    if (!check.ok) {
+      return fail(
+        partners.length === 1
+          ? "They're in a package deal, and this team doesn't have room for their partner too"
+          : "They're in a package deal, and this team doesn't have room for everyone in it",
+      );
+    }
+    sim = [...sim, { overall: -2 - i, round: 0, teamId, playerId: id }];
+  }
+  return one;
+}
+
+function canTeamTakeOne(setup: SeasonSetup, picks: Pick[], teamId: Id, playerId: Id): Result {
   if (!setup.playerIds.includes(playerId)) return fail("That player isn't in this season");
   if (draftedPlayerIds(setup, picks).has(playerId)) return fail("That player has already been drafted");
+  if (teamRoster(setup, picks, teamId).length >= setup.settings.rounds) return fail("This team's roster is full");
 
   if (setup.settings.positionsEnabled) {
     const pos = setup.playerPositions[playerId];
@@ -65,13 +113,7 @@ export function canTeamTake(setup: SeasonSetup, picks: Pick[], teamId: Id, playe
 }
 
 /** Validate a live pick: right team on the clock, and the player is allowed. */
-export function validatePick(
-  setup: SeasonSetup,
-  order: Slot[],
-  picks: Pick[],
-  teamId: Id,
-  playerId: Id,
-): Result & { slot?: Slot } {
+export function validatePick(setup: SeasonSetup, order: Slot[], picks: Pick[], teamId: Id, playerId: Id): Result & { slot?: Slot } {
   const slot = currentSlot(order, picks);
   if (!slot) return fail("The draft is complete");
   if (slot.teamId !== teamId) return fail("It isn't this team's turn");
@@ -95,10 +137,19 @@ export function validatePickChange(setup: SeasonSetup, picks: Pick[], overall: n
   return canTeamTake(setup, others, pick.teamId, newPlayerId);
 }
 
-/** The pick an admin's undo removes: the most recent non-locked pick. */
+/**
+ * The pick an admin's undo removes: the most recent non-locked pick. Package-deal
+ * partners placed for it aren't picks of their own; undoing it takes them back too.
+ */
 export function lastUndoablePick(order: Slot[], picks: Pick[]): Pick | null {
   const locked = new Set(order.filter((s) => s.lockedPlayerId).map((s) => s.overall));
-  return [...picks].filter((p) => !locked.has(p.overall)).sort((a, b) => b.overall - a.overall)[0] ?? null;
+  return [...picks].filter((p) => !locked.has(p.overall) && p.dealOf == null).sort((a, b) => b.overall - a.overall)[0] ?? null;
+}
+
+/** A team's open rounds: spots not locked or picked yet (where an admin can place a package-deal partner). */
+export function openRounds(order: Slot[], picks: Pick[], teamId: Id): number[] {
+  const made = new Set(picks.map((p) => p.overall));
+  return order.filter((s) => s.teamId === teamId && s.lockedPlayerId == null && !made.has(s.overall)).map((s) => s.round);
 }
 
 function fail(error: string): { ok: false; error: string } {

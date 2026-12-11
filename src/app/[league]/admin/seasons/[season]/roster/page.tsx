@@ -7,7 +7,7 @@ import { requiredPlayerCount } from "@/lib/draft";
 import { compareSeasons, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import type { Season, SeasonPlayerRow } from "@/lib/types";
 import { FillRoster } from "./fill-roster";
-import { RosterEditor, type RosterPlayer } from "./roster-editor";
+import { RosterEditor, type RosterDeals, type RosterPlayer } from "./roster-editor";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/roster">): Promise<Metadata> {
   return leagueTitle(params, "Roster");
@@ -60,20 +60,24 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
     if (!prev || rank > prev.rank) lastPosition.set(h.player_id, { rank, position: h.position_id });
   }
 
-  // Imported seasons: package deals are any pairs, edited here (new seasons use the Captains page)
+  // Package deals: between regular players (any pairs, for imported seasons), and with captains
   const links: Record<string, string[]> = {};
-  if (season.is_historical) {
-    const { data: rows } = await supabase
-      .from("season_links")
-      .select("player_id, partner_id")
-      .eq("season_id", season.id)
-      .returns<{ player_id: string; partner_id: string }[]>();
-    for (const l of rows ?? []) (links[l.player_id] ??= []).push(l.partner_id);
-  }
+  for (const l of data.links) (links[l.player_id] ??= []).push(l.partner_id);
+  const captainOfTeam = new Map(data.teams.map((t) => [t.id, t.captain_player_id]));
+  const deals: RosterDeals = {
+    links,
+    captainDeals: season.is_historical
+      ? []
+      : data.deals.map((d) => ({ teamId: d.team_id, captainId: captainOfTeam.get(d.team_id)!, playerId: d.player_id, round: d.round })),
+    captains: season.is_historical
+      ? []
+      : data.teams.map((t) => ({ teamId: t.id, captainId: t.captain_player_id, round: season.captain_on_team ? t.captain_round : null })),
+    rounds: season.rounds,
+    editable: !season.archived_at && (season.is_historical || season.status === "setup"),
+  };
 
   const inSeason = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
   const captains = new Set(data.teams.map((t) => t.captain_player_id));
-  const partners = new Set(data.deals.map((d) => d.player_id));
 
   const players: RosterPlayer[] = [...data.players.values()]
     // Inactive players can't be checked in; ones already on this season stay listed
@@ -86,7 +90,7 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
       // Captains on their own team and package-deal partners must stay checked in
       needsContact: reachable.has(p.id) ? undefined : `/${league.slug}/admin/players/${p.slug}`,
-      lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : partners.has(p.id) ? "Package deal" : undefined,
+      lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : undefined,
     }))
     .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name));
 
@@ -123,8 +127,7 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
         exact={season.count_mode === "exact"}
         coachIds={season.captain_on_team ? [] : [...captains]}
         locked={season.status !== "setup" || !!season.archived_at}
-        links={season.is_historical ? links : undefined}
-        linksLocked={!!season.archived_at}
+        deals={deals}
       />
     </Page>
   );

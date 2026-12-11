@@ -41,6 +41,11 @@ export interface SeasonSetup {
   playerPositions: Record<Id, Id | null>;
   /** Exact count of each position per roster; 0 or missing = any number (no quota). */
   positionLimits: Record<Id, number>;
+  /**
+   * Package deals between regular players (not captains). Drafting one brings the
+   * rest of their group (chains count) to the same team.
+   */
+  links?: [Id, Id][];
 }
 
 /** One cell of the draft board. */
@@ -58,6 +63,8 @@ export interface Pick {
   round: number;
   teamId: Id;
   playerId: Id;
+  /** Placed by an admin because of a package deal: the overall number of the pick that brought them */
+  dealOf?: number | null;
 }
 
 export type Result = { ok: true } | { ok: false; error: string };

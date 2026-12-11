@@ -14,6 +14,7 @@ import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
 import { CaptainMock } from "./captain-mock";
+import { PendingDeal } from "./pending-deal";
 import { uid } from "@/lib/uid";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
@@ -92,7 +93,7 @@ export function DraftBoard({
   const clock = !preview && season.status === "drafting" ? board?.onClock : null;
   // While the timer is paused only admins can pick
   const paused = !!data.clock.pausedMs;
-  const canPick = !!clock && (data.viewer.isAdmin || (!paused && data.viewer.captainOf.includes(clock.teamId)));
+  const canPick = !!clock && !data.pendingDeal && (data.viewer.isAdmin || (!paused && data.viewer.captainOf.includes(clock.teamId)));
   const pick: PickContext = {
     canPick,
     teamName: clock ? (teamById.get(clock.teamId)?.name ?? "") : "",
@@ -104,6 +105,7 @@ export function DraftBoard({
 
   return (
     <main className="relative mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
+      <PendingDeal data={data} />
       {league.logoUrl && (
         // Washed-out league logo behind every tab
         <div

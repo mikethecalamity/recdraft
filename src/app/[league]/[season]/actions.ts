@@ -6,10 +6,19 @@ import { fitMock, type MockPick } from "@/lib/mock";
 import { linkOrigin } from "@/lib/site-url";
 import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
 import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
-import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick, validateTrade } from "@/lib/draft";
+import {
+  availablePlayers,
+  buildPickOrder,
+  currentSlot,
+  dealGroup,
+  lastUndoablePick,
+  openRounds,
+  validatePick,
+  validateTrade,
+} from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
-import type { League, Season } from "@/lib/types";
+import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 
 type Result = { error?: string };
@@ -22,7 +31,13 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
   const { data: season } = await db.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).maybeSingle<Season>();
   if (!season) return null;
   const data = await loadSeasonData(db, season);
-  const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
+  const picks = data.picks.map((p) => ({
+    overall: p.overall,
+    round: p.round,
+    teamId: p.team_id,
+    playerId: p.player_id,
+    dealOf: p.deal_of,
+  }));
   // No pick order until the draft starts (pre-draft teams have no slot yet); pick actions check the status first
   const started = data.setup.teams.length > 0 && data.setup.teams.every((t) => t.draftSlot != null);
   const order = started ? buildPickOrder(data.setup) : [];
@@ -48,6 +63,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   if (!viewer.isAdmin && !viewer.captainOf.includes(slot.teamId)) {
     return { error: viewer.captainOf.length ? "It isn't your turn yet." : "Only the captain on the clock can make this pick." };
   }
+  if (season.pending_deal) return { error: "Waiting for the admin to place a package deal." };
   // Paused (stopped at 0:00 after an undo doesn't count)
   if (!viewer.isAdmin && season.clock_paused_ms) return { error: "The draft is paused. Try again once it resumes." };
 
@@ -70,36 +86,131 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     };
   }
 
-  // A drafted player comes off every captain's priority list in the season
-  await db
-    .from("priority_lists")
-    .delete()
-    .eq("player_id", playerId)
-    .in(
-      "team_id",
-      data.teams.map((t) => t.id),
-    );
-  // This team's list also drops players it can no longer take (e.g. its Setter spots are full)
+  // Package deal: the draft pauses until an admin places their partners on this team
+  const drafted = new Set(picks.map((p) => p.playerId));
+  const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
   const after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
-  const stillOk = new Set(availablePlayers(data.setup, after, slot.teamId));
-  const { data: listed } = await db
-    .from("priority_lists")
-    .select("player_id, rank")
-    .eq("team_id", slot.teamId)
-    .order("rank")
-    .returns<{ player_id: string; rank: number }[]>();
-  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id)).map((l) => l.player_id);
-  if (listed && keep.length !== listed.length) {
-    await db.from("priority_lists").delete().eq("team_id", slot.teamId);
-    if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: slot.teamId, player_id, rank: i + 1 })));
-  }
+  await prunePriorityLists(db, data, after, slot.teamId, [playerId, ...partners]);
 
-  // Last pick in: the draft is complete (timer off); otherwise the next team gets a fresh clock
-  if (!currentSlot(order, after)) {
+  if (partners.length) {
+    const pending: PendingDeal = {
+      team_id: slot.teamId,
+      player_id: playerId,
+      overall: slot.overall,
+      partner_ids: partners,
+      clock: season.clock_deadline ? "running" : season.clock_paused_ms != null ? "paused" : "off",
+    };
+    await db
+      .from("seasons")
+      .update({
+        pending_deal: pending,
+        clock_deadline: null,
+        clock_paused_ms: pending.clock === "off" ? null : season.pick_seconds * 1000,
+      })
+      .eq("id", season.id);
+  } else if (!currentSlot(order, after)) {
+    // Last pick in: the draft is complete (timer off); otherwise the next team gets a fresh clock
     await db.from("seasons").update({ status: "complete", clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
   } else {
     await resetClock(db, season);
   }
+  refresh();
+  return {};
+}
+
+/**
+ * Drafted players come off every captain's priority list in the season, and this
+ * team's list drops players it can no longer take (e.g. its Setter spots are full).
+ */
+async function prunePriorityLists(
+  db: Db,
+  data: Awaited<ReturnType<typeof loadSeasonData>>,
+  picks: Parameters<typeof availablePlayers>[1],
+  teamId: string,
+  playerIds: string[],
+) {
+  await db
+    .from("priority_lists")
+    .delete()
+    .in("player_id", playerIds)
+    .in(
+      "team_id",
+      data.teams.map((t) => t.id),
+    );
+  const stillOk = new Set(availablePlayers(data.setup, picks, teamId));
+  const { data: listed } = await db
+    .from("priority_lists")
+    .select("player_id, rank")
+    .eq("team_id", teamId)
+    .order("rank")
+    .returns<{ player_id: string; rank: number }[]>();
+  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id)).map((l) => l.player_id);
+  if (listed && keep.length !== listed.length) {
+    await db.from("priority_lists").delete().eq("team_id", teamId);
+    if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: teamId, player_id, rank: i + 1 })));
+  }
+}
+
+/** The timer as it was before a package deal paused the draft, with fresh time for the next pick. */
+function clockAfterDeal(season: Season, pending: PendingDeal) {
+  if (pending.clock === "running")
+    return { clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null };
+  if (pending.clock === "paused") return { clock_deadline: null, clock_paused_ms: season.pick_seconds * 1000 };
+  return { clock_deadline: null, clock_paused_ms: null };
+}
+
+/**
+ * Admins: place a drafted player's package-deal partners on their team, each in one
+ * of the team's open rounds. Then the draft carries on.
+ */
+export async function placeDealPartners(leagueSlug: string, seasonSlug: string, rounds: Record<string, number>): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data, picks, order } = ctx;
+  const viewer = await getViewer(league.id, data.teams);
+  if (!viewer.isAdmin) return { error: "Only league admins can place package deals." };
+  const pending = season.pending_deal;
+  if (!pending) return { error: "There's no package deal waiting." };
+
+  const open = openRounds(order, picks, pending.team_id);
+  const chosen = pending.partner_ids.map((id) => rounds[id]);
+  if (chosen.some((r) => !open.includes(r))) return { error: "Pick an open round for each player." };
+  if (new Set(chosen).size !== chosen.length) return { error: "Each player needs a different round." };
+
+  const slots = pending.partner_ids.map((id, i) => ({
+    id,
+    slot: order.find((s) => s.teamId === pending.team_id && s.round === chosen[i])!,
+  }));
+  const { error } = await db.from("picks").insert(
+    slots.map(({ id, slot }) => ({
+      season_id: season.id,
+      team_id: pending.team_id,
+      current_team_id: pending.team_id,
+      round: slot.round,
+      overall: slot.overall,
+      player_id: id,
+      made_by: viewer.userId,
+      deal_of: pending.overall,
+    })),
+  );
+  if (error) {
+    refresh();
+    return { error: "Couldn't place them. The board has been updated; try again." };
+  }
+
+  const after = [
+    ...picks,
+    ...slots.map(({ id, slot }) => ({ overall: slot.overall, round: slot.round, teamId: pending.team_id, playerId: id })),
+  ];
+  await prunePriorityLists(db, data, after, pending.team_id, pending.partner_ids);
+  await db
+    .from("seasons")
+    .update(
+      currentSlot(order, after)
+        ? { pending_deal: null, ...clockAfterDeal(season, pending) }
+        : { pending_deal: null, status: "complete", clock_deadline: null, clock_paused_ms: null },
+    )
+    .eq("id", season.id);
   refresh();
   return {};
 }
@@ -116,10 +227,17 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
 
   const last = lastUndoablePick(order, picks);
   if (!last) return { error: "There's no pick to undo." };
-  const { error } = await db.from("picks").delete().eq("season_id", season.id).eq("overall", last.overall);
+  // Any package-deal partners placed for it go back too
+  const { error } = await db.from("picks").delete().eq("season_id", season.id).or(`overall.eq.${last.overall},deal_of.eq.${last.overall}`);
   if (error) return { error: "Couldn't undo the pick." };
-  // Undoing the final pick: the timer comes back stopped at 0:00 (no glow); the admin can start it again
-  if (season.status === "complete")
+  if (season.pending_deal) {
+    // Undoing the pick that's waiting on its partners: back to how the timer was
+    await db
+      .from("seasons")
+      .update({ pending_deal: null, ...clockAfterDeal(season, season.pending_deal) })
+      .eq("id", season.id);
+  } else if (season.status === "complete")
+    // Undoing the final pick: the timer comes back stopped at 0:00 (no glow); the admin can start it again
     await db.from("seasons").update({ status: "drafting", clock_deadline: null, clock_paused_ms: 0 }).eq("id", season.id);
   else await resetClock(db, season);
   refresh();
@@ -420,6 +538,7 @@ async function clockContext(leagueSlug: string, seasonSlug: string) {
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." } as const;
   if (ctx.season.status !== "drafting") return { error: "The draft isn't running." } as const;
+  if (ctx.season.pending_deal) return { error: "Place the package deal first." } as const;
   const viewer = await getViewer(ctx.league.id, ctx.data.teams);
   if (!viewer.isAdmin) return { error: "Only league admins can run the timer." } as const;
   return ctx;

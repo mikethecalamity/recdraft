@@ -28,6 +28,7 @@ export function CaptainsEditor({
   initial,
   players,
   rosterIds,
+  linkedIds,
   rosterHref,
 }: {
   leagueSlug: string;
@@ -44,6 +45,8 @@ export function CaptainsEditor({
   players: Option[];
   /** Players checked into this season */
   rosterIds: string[];
+  /** In a package deal with another regular player (set on the Roster page) */
+  linkedIds: string[];
   rosterHref: string;
 }) {
   const [teams, setTeams] = useState(initial);
@@ -114,18 +117,20 @@ export function CaptainsEditor({
 
   // Someone can only be one team's captain or one package deal
   const taken = (except: string) =>
-    new Set(
-      teams.flatMap((t) => [t.captainPlayerId, ...t.deals.map((d) => d.playerId)]).filter((id) => id && id !== except),
-    );
+    new Set(teams.flatMap((t) => [t.captainPlayerId, ...t.deals.map((d) => d.playerId)]).filter((id) => id && id !== except));
   const roundsUsed = (t: TeamDraft, exceptDeal?: string) =>
-    new Set([...(captainOnTeam && t.captainRound ? [t.captainRound] : []), ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!)]);
+    new Set([
+      ...(captainOnTeam && t.captainRound ? [t.captainRound] : []),
+      ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!),
+    ]);
   const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
   const onRoster = new Set(rosterIds);
   // Playing captains and package-deal partners come from the roster; coaching captains can be anyone
-  const captainChoices = captainOnTeam ? players.filter((p) => onRoster.has(p.id)) : players;
-  const dealChoices = players.filter((p) => onRoster.has(p.id));
-  const options = (list: Option[], current: string) =>
-    list.filter((p) => p.id === current || !taken(current).has(p.id));
+  // Players in a package deal with another regular player can't also be a captain or in a captain's deal
+  const linked = new Set(linkedIds);
+  const captainChoices = (captainOnTeam ? players.filter((p) => onRoster.has(p.id)) : players).filter((p) => !linked.has(p.id));
+  const dealChoices = players.filter((p) => onRoster.has(p.id) && !linked.has(p.id));
+  const options = (list: Option[], current: string) => list.filter((p) => p.id === current || !taken(current).has(p.id));
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? "";
 
   return (
@@ -143,7 +148,9 @@ export function CaptainsEditor({
         <p className="text-sm text-amber-700 dark:text-amber-400">{readOnlyReason}</p>
       ) : (
         !setupOpen && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started: only team names can change. Cancel the draft to change captains.</p>
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            The draft has started: only team names can change. Cancel the draft to change captains.
+          </p>
         )
       )}
       {teams.map((team) => (
@@ -165,7 +172,11 @@ export function CaptainsEditor({
                 >
                   <option value="">Choose a captain…</option>
                   {options(captainChoices, team.captainPlayerId)
-                    .concat(team.captainPlayerId && !captainChoices.some((p) => p.id === team.captainPlayerId) ? players.filter((p) => p.id === team.captainPlayerId) : [])
+                    .concat(
+                      team.captainPlayerId && !captainChoices.some((p) => p.id === team.captainPlayerId)
+                        ? players.filter((p) => p.id === team.captainPlayerId)
+                        : [],
+                    )
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -219,7 +230,9 @@ export function CaptainsEditor({
 
           {team.id && (team.deals.length > 0 || setupOpen) && (
             <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-              <p className="text-xs font-medium text-neutral-500">Package deal (one player auto-linked to this captain, in a set round)</p>
+              <p className="text-xs font-medium text-neutral-500">
+                Package deals (players auto-linked to this captain, each in a set round)
+              </p>
               {team.deals.map((d) => (
                 <div key={d.key} className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -232,7 +245,9 @@ export function CaptainsEditor({
                     >
                       <option value="">Choose a player…</option>
                       {options(dealChoices, d.playerId)
-                        .concat(d.playerId && !dealChoices.some((p) => p.id === d.playerId) ? players.filter((p) => p.id === d.playerId) : [])
+                        .concat(
+                          d.playerId && !dealChoices.some((p) => p.id === d.playerId) ? players.filter((p) => p.id === d.playerId) : [],
+                        )
                         .map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name}
@@ -242,7 +257,9 @@ export function CaptainsEditor({
                     <select
                       value={d.round ?? ""}
                       disabled={!setupOpen}
-                      onChange={(e) => persistDeal(team, d.key, { playerId: d.playerId, round: e.target.value ? Number(e.target.value) : null })}
+                      onChange={(e) =>
+                        persistDeal(team, d.key, { playerId: d.playerId, round: e.target.value ? Number(e.target.value) : null })
+                      }
                       aria-label="Package deal round"
                       className={inputClass}
                     >
@@ -259,12 +276,8 @@ export function CaptainsEditor({
                   {saved === d.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
                 </div>
               ))}
-              {setupOpen && team.deals.length === 0 && (
-                <AddButton
-                  onClick={() =>
-                    patch(team.key, (t) => ({ deals: [...t.deals, { key: uid(), playerId: "", round: null }] }))
-                  }
-                >
+              {setupOpen && team.deals.every((d) => d.playerId) && (
+                <AddButton onClick={() => patch(team.key, (t) => ({ deals: [...t.deals, { key: uid(), playerId: "", round: null }] }))}>
                   Add package deal
                 </AddButton>
               )}
@@ -280,9 +293,7 @@ export function CaptainsEditor({
         (teams.length < teamCount ? (
           <div className="flex items-center gap-3">
             <AddButton
-              onClick={() =>
-                setTeams((ts) => [...ts, { key: uid(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
-              }
+              onClick={() => setTeams((ts) => [...ts, { key: uid(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])}
             >
               Add captain
             </AddButton>
@@ -291,9 +302,7 @@ export function CaptainsEditor({
             </span>
           </div>
         ) : (
-          <p className="text-sm text-neutral-500">
-            All {teamCount} teams have captains. To add more, raise Teams in Draft settings.
-          </p>
+          <p className="text-sm text-neutral-500">All {teamCount} teams have captains. To add more, raise Teams in Draft settings.</p>
         ))}
     </div>
   );

@@ -417,7 +417,7 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   if (!keep || !dupe) return { error: "Pick another player from this league." };
 
   const db = createAdminClient();
-  const { data: orphanPhoto, error } = await db.rpc("merge_players", { p_keep: keep.id, p_dupe: dupe.id });
+  const { data: orphanPhoto, error } = await db.rpc("merge_players_with_links", { p_keep: keep.id, p_dupe: dupe.id });
   if (error) return { error: error.code === "P0001" ? error.message : "The merge failed; nothing was changed." };
   if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string]);
   // Either one active (e.g. an imported placeholder merged into a current player): stays active

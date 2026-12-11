@@ -3,7 +3,26 @@
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
 import type { Position } from "@/lib/types";
-import { setRosterPlayer, setSeasonLink } from "../../actions";
+import { removePackageDeal, savePackageDeal, setRosterPlayer, setSeasonLink } from "../../actions";
+
+export interface CaptainDeal {
+  teamId: string;
+  captainId: string;
+  playerId: string;
+  round: number;
+}
+
+/** Package deals shown under each player (and editable with the 🔗 button) */
+export interface RosterDeals {
+  /** Between regular players, both directions */
+  links: Record<string, string[]>;
+  /** With a captain (they need a round). Imported seasons don't have these: any pair was allowed. */
+  captainDeals: CaptainDeal[];
+  /** Each captain's team and the round the captain fills themselves (if they play) */
+  captains: { teamId: string; captainId: string; round: number | null }[];
+  rounds: number;
+  editable: boolean;
+}
 
 export interface RosterPlayer {
   id: string;
@@ -32,8 +51,7 @@ export function RosterEditor({
   exact,
   coachIds,
   locked,
-  links: initialLinks,
-  linksLocked,
+  deals: initialDeals,
 }: {
   leagueSlug: string;
   seasonSlug: string;
@@ -47,17 +65,33 @@ export function RosterEditor({
   /** Captains who only coach (not on a team) don't count toward the roster */
   coachIds: string[];
   locked: boolean;
-  /** Imported seasons: package-deal partners by player, editable with the 🔗 button */
-  links?: Record<string, string[]>;
-  linksLocked?: boolean;
+  deals: RosterDeals;
 }) {
   const [rows, setRows] = useState(initial);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [links, setLinks] = useState<Record<string, string[]>>(initialLinks ?? {});
+  const [links, setLinks] = useState(initialDeals.links);
+  const [captainDeals, setCaptainDeals] = useState(initialDeals.captainDeals);
   const [linking, setLinking] = useState<string | null>(null);
+  /** Picked a captain in the list: waiting for the round */
+  const [pendingCaptain, setPendingCaptain] = useState<{ rowId: string; partnerId: string } | null>(null);
+  const editable = initialDeals.editable;
   const nameOf = (id: string) => rows.find((r) => r.id === id)?.name ?? "Someone";
+  const captainOf = new Map(initialDeals.captains.map((c) => [c.captainId, c]));
+  const inCaptainDeal = (id: string) => captainDeals.some((d) => d.playerId === id);
+  const hasDeal = (id: string) => !!links[id]?.length || captainDeals.some((d) => d.playerId === id || d.captainId === id);
+
+  function showError(id: string, error: string) {
+    setErrors((e) => ({ ...e, [id]: error }));
+  }
+  function clearError(id: string) {
+    setErrors((e) => {
+      const n = { ...e };
+      delete n[id];
+      return n;
+    });
+  }
 
   async function link(id: string, partnerId: string, on: boolean) {
     const before = links;
@@ -67,11 +101,65 @@ export function RosterEditor({
     });
     setLinks((l) => edit(edit(l, id, partnerId), partnerId, id));
     if (on) setLinking(null);
+    clearError(id);
     const result = await setSeasonLink(leagueSlug, seasonSlug, id, partnerId, on);
     if (result.error) {
       setLinks(before);
-      setErrors((e) => ({ ...e, [id]: result.error! }));
+      showError(id, result.error);
     }
+  }
+
+  /** Rounds a captain's team still has free for a package deal */
+  function freeRounds(captainId: string): number[] {
+    const c = captainOf.get(captainId);
+    const used = new Set([
+      ...(c?.round != null ? [c.round] : []),
+      ...captainDeals.filter((d) => d.captainId === captainId).map((d) => d.round),
+    ]);
+    return Array.from({ length: initialDeals.rounds }, (_, i) => i + 1).filter((r) => !used.has(r));
+  }
+
+  async function addCaptainDeal(rowId: string, captainId: string, playerId: string, round: number) {
+    const c = captainOf.get(captainId)!;
+    const deal = { teamId: c.teamId, captainId, playerId, round };
+    setCaptainDeals((ds) => [...ds, deal]);
+    setPendingCaptain(null);
+    setLinking(null);
+    clearError(rowId);
+    const result = await savePackageDeal(leagueSlug, seasonSlug, { teamId: c.teamId, playerId, round });
+    if (result.error) {
+      setCaptainDeals((ds) => ds.filter((d) => d !== deal));
+      showError(rowId, result.error);
+    }
+  }
+
+  async function removeCaptainDeal(rowId: string, deal: CaptainDeal) {
+    setCaptainDeals((ds) => ds.filter((d) => d !== deal));
+    clearError(rowId);
+    const result = await removePackageDeal(leagueSlug, seasonSlug, deal.teamId, deal.playerId);
+    if (result.error) {
+      setCaptainDeals((ds) => [...ds, deal]);
+      showError(rowId, result.error);
+    }
+  }
+
+  /** Who a player can be paired with from the list */
+  function partnerChoices(r: RosterPlayer): RosterPlayer[] {
+    const mine = new Set([...(links[r.id] ?? []), ...captainDeals.filter((d) => d.captainId === r.id).map((d) => d.playerId)]);
+    const isCaptain = captainOf.has(r.id);
+    return rows.filter((o) => {
+      if (!o.included || o.id === r.id || mine.has(o.id) || inCaptainDeal(o.id)) return false;
+      const otherCaptain = captainOf.has(o.id);
+      // Captains pair with regular players who aren't in other deals; regular players with anyone else
+      if (isCaptain) return !otherCaptain && !links[o.id]?.length;
+      if (otherCaptain) return !links[r.id]?.length && freeRounds(o.id).length > 0;
+      return true;
+    });
+  }
+
+  function choosePartner(r: RosterPlayer, partnerId: string) {
+    if (captainOf.has(r.id) || captainOf.has(partnerId)) setPendingCaptain({ rowId: r.id, partnerId });
+    else link(r.id, partnerId, true);
   }
 
   async function change(id: string, patch: Partial<RosterPlayer>) {
@@ -168,10 +256,8 @@ export function RosterEditor({
         />
       </div>
 
-      {locked && !initialLinks && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>
-      )}
-      {initialLinks && !linksLocked && (
+      {locked && !editable && <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>}
+      {locked && editable && (
         <p className="text-sm text-neutral-500">
           This season was imported, so the roster is locked. Tap 🔗 next to a player to add a package deal.
         </p>
@@ -192,7 +278,9 @@ export function RosterEditor({
                   <input
                     type="checkbox"
                     checked={r.included}
-                    disabled={locked || (!!r.lockedReason && r.included) || (!!r.needsContact && !r.included) || saving.has(r.id)}
+                    disabled={
+                      locked || ((!!r.lockedReason || hasDeal(r.id)) && r.included) || (!!r.needsContact && !r.included) || saving.has(r.id)
+                    }
                     onChange={(e) => change(r.id, { included: e.target.checked })}
                     className="h-5 w-5 shrink-0 accent-emerald-600"
                   />
@@ -205,12 +293,17 @@ export function RosterEditor({
                       Inactive
                     </span>
                   )}
-                  {r.lockedReason && <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason}</span>}
+                  {(r.lockedReason || (!locked && r.included && hasDeal(r.id))) && (
+                    <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason ?? "Package deal"}</span>
+                  )}
                 </label>
-                {initialLinks && r.included && !linksLocked && (
+                {editable && r.included && !inCaptainDeal(r.id) && (
                   <button
                     type="button"
-                    onClick={() => setLinking(linking === r.id ? null : r.id)}
+                    onClick={() => {
+                      setLinking(linking === r.id ? null : r.id);
+                      setPendingCaptain(null);
+                    }}
                     aria-label={`Add a package deal for ${r.name}`}
                     aria-expanded={linking === r.id}
                     title="Add a package deal"
@@ -244,43 +337,77 @@ export function RosterEditor({
                   </select>
                 )}
               </div>
-              {(links[r.id]?.length || linking === r.id) && r.included ? (
+              {r.included && (hasDeal(r.id) || linking === r.id) ? (
                 <div className="mt-1 space-y-1 pl-8">
                   {(links[r.id] ?? []).map((pid) => (
-                    <div key={pid} className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
-                      <span aria-hidden>🔗</span>
-                      <span className="truncate">Package deal with {nameOf(pid)}</span>
-                      {!linksLocked && (
-                        <button
-                          type="button"
-                          onClick={() => link(r.id, pid, false)}
-                          aria-label={`Remove package deal with ${nameOf(pid)}`}
-                          title="Remove"
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-xs leading-none text-neutral-500 hover:border-red-400 hover:text-red-600 dark:border-neutral-700"
-                        >
-                          −
-                        </button>
-                      )}
-                    </div>
+                    <DealLine
+                      key={pid}
+                      text={`Package deal with ${nameOf(pid)}`}
+                      onRemove={editable ? () => link(r.id, pid, false) : undefined}
+                    />
                   ))}
-                  {linking === r.id && (
-                    <select
-                      autoFocus
-                      value=""
-                      onChange={(e) => e.target.value && link(r.id, e.target.value, true)}
-                      aria-label={`Package deal partner for ${r.name}`}
-                      className={`${inputClass} w-full py-1 text-sm sm:w-auto`}
-                    >
-                      <option value="">Package deal with…</option>
-                      {rows
-                        .filter((o) => o.included && o.id !== r.id && !(links[r.id] ?? []).includes(o.id))
-                        .map((o) => (
+                  {captainDeals
+                    .filter((d) => d.captainId === r.id || d.playerId === r.id)
+                    .sort((a, b) => a.round - b.round)
+                    .map((d) => (
+                      <DealLine
+                        key={`${d.captainId}:${d.playerId}`}
+                        text={
+                          d.captainId === r.id
+                            ? `Package deal with ${nameOf(d.playerId)} (round ${d.round})`
+                            : `Package deal with captain ${nameOf(d.captainId)} (round ${d.round})`
+                        }
+                        onRemove={editable ? () => removeCaptainDeal(r.id, d) : undefined}
+                      />
+                    ))}
+                  {linking === r.id &&
+                    (pendingCaptain?.rowId === r.id ? (
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <span>
+                          {captainOf.has(r.id) ? nameOf(pendingCaptain.partnerId) : `Captain ${nameOf(pendingCaptain.partnerId)}`}: pick a
+                          round
+                        </span>
+                        <select
+                          autoFocus
+                          value=""
+                          onChange={(e) => {
+                            const round = Number(e.target.value);
+                            if (!round) return;
+                            const captainId = captainOf.has(r.id) ? r.id : pendingCaptain.partnerId;
+                            const playerId = captainOf.has(r.id) ? pendingCaptain.partnerId : r.id;
+                            addCaptainDeal(r.id, captainId, playerId, round);
+                          }}
+                          aria-label="Round"
+                          className={`${inputClass} py-1 text-sm`}
+                        >
+                          <option value="">Round…</option>
+                          {freeRounds(captainOf.has(r.id) ? r.id : pendingCaptain.partnerId).map((n) => (
+                            <option key={n} value={n}>
+                              Round {n}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="button" onClick={() => setPendingCaptain(null)} className="text-xs text-neutral-500 hover:underline">
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        autoFocus
+                        value=""
+                        onChange={(e) => e.target.value && choosePartner(r, e.target.value)}
+                        aria-label={`Package deal partner for ${r.name}`}
+                        className={`${inputClass} w-full py-1 text-sm sm:w-auto`}
+                      >
+                        <option value="">Package deal with…</option>
+                        {partnerChoices(r).map((o) => (
                           <option key={o.id} value={o.id}>
                             {o.name}
+                            {captainOf.has(o.id) ? " (captain)" : ""}
                           </option>
                         ))}
-                    </select>
-                  )}
+                      </select>
+                    ))}
                 </div>
               ) : null}
               {errors[r.id] && <p className="pl-8 text-xs text-red-600 dark:text-red-400">{errors[r.id]}</p>}
@@ -288,6 +415,26 @@ export function RosterEditor({
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function DealLine({ text, onRemove }: { text: string; onRemove?: () => void }) {
+  return (
+    <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+      <span aria-hidden>🔗</span>
+      <span className="truncate">{text}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove: ${text}`}
+          title="Remove"
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-xs leading-none text-neutral-500 hover:border-red-400 hover:text-red-600 dark:border-neutral-700"
+        >
+          −
+        </button>
+      )}
     </div>
   );
 }

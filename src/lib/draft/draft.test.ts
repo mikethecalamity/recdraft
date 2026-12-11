@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   availablePlayers,
   buildPickOrder,
+  canTeamTake,
+  dealGroup,
+  openRounds,
   currentSlot,
   defaultTeamName,
   initialLockedPicks,
@@ -66,7 +69,9 @@ function volleyball(overrides: Partial<SeasonSetup["settings"]> = {}): SeasonSet
 }
 
 function teamsInRound(setup: SeasonSetup, round: number) {
-  return buildPickOrder(setup).filter((s) => s.round === round).map((s) => s.teamId);
+  return buildPickOrder(setup)
+    .filter((s) => s.round === round)
+    .map((s) => s.teamId);
 }
 
 describe("pick order", () => {
@@ -215,6 +220,65 @@ describe("admin edits", () => {
   });
 });
 
+describe("package deals between regular players", () => {
+  const linked = (pairs: [string, string][]) => {
+    const setup = volleyball();
+    setup.links = pairs.flatMap(([a, b]) => [
+      [a, b],
+      [b, a],
+    ]) as [string, string][];
+    return setup;
+  };
+
+  it("brings the whole chain along", () => {
+    const setup = linked([
+      ["s1", "s2"],
+      ["s2", "s3"],
+    ]);
+    expect(dealGroup(setup, "s1").sort()).toEqual(["s2", "s3"]);
+    expect(dealGroup(setup, "s3").sort()).toEqual(["s1", "s2"]);
+    expect(dealGroup(setup, "h1")).toEqual([]);
+  });
+
+  it("blocks a pick when the team has no room for the partner", () => {
+    // t2's captain is a setter: room for one more setter, not two
+    const setup = linked([["s1", "s2"]]);
+    expect(canTeamTake(setup, [], "t2", "s1")).toEqual({
+      ok: false,
+      error: "They're in a package deal, and this team doesn't have room for their partner too",
+    });
+    // t3 (hitter captain) has room for both setters
+    expect(canTeamTake(setup, [], "t3", "s1").ok).toBe(true);
+    // Two hitters fit on t2
+    expect(canTeamTake(linked([["h1", "h2"]]), [], "t2", "h1").ok).toBe(true);
+  });
+
+  it("blocks a pick when the team's roster can't fit the partner", () => {
+    const setup = volleyball({ positionsEnabled: false });
+    setup.links = [
+      ["h1", "h2"],
+      ["h2", "h1"],
+    ];
+    // t2: captain + 5 picks = 6 of 7 spots, so h1 fits but not h1 + h2
+    const picks: Pick[] = ["h3", "h4", "h5", "h6", "h7"].map((playerId, i) => ({ overall: 100 + i, round: 2 + i, teamId: "t2", playerId }));
+    expect(canTeamTake(setup, picks, "t2", "h8").ok).toBe(true);
+    expect(canTeamTake(setup, picks, "t2", "h1").ok).toBe(false);
+  });
+
+  it("undo skips partners placed for a pick; open rounds skip picked and locked spots", () => {
+    const setup = volleyball();
+    const order = buildPickOrder(setup);
+    const picks: Pick[] = [
+      ...initialLockedPicks(order),
+      { overall: 5, round: 2, teamId: "t4", playerId: "h1" },
+      { overall: 28, round: 7, teamId: "t4", playerId: "h2", dealOf: 5 },
+    ];
+    expect(lastUndoablePick(order, picks)?.overall).toBe(5);
+    // t4: captain in round 3, h1 in round 2, h2 in round 7
+    expect(openRounds(order, picks, "t4")).toEqual([1, 4, 5, 6]);
+  });
+});
+
 describe("season setup", () => {
   it("accepts the valid volleyball season", () => {
     expect(validateSeasonSetup(volleyball())).toEqual([]);
@@ -227,10 +291,26 @@ describe("season setup", () => {
     expect(validateSeasonSetup(volleyball({ teamCount: 3 }))[0]).toBe("There are 4 captains but only 3 teams");
   });
 
-  it("allows only one package deal per team", () => {
+  it("allows more than one package deal per captain, in different rounds", () => {
     const setup = volleyball();
-    setup.teams[1].packageDeals.push({ playerId: "s1", round: 3 }, { playerId: "s2", round: 4 });
-    expect(validateSeasonSetup(setup).join(" ")).toMatch(/more than one package deal/);
+    setup.teams[1].packageDeals.push({ playerId: "h1", round: 3 }, { playerId: "h2", round: 4 });
+    expect(validateSeasonSetup(setup)).toEqual([]);
+    setup.teams[1].packageDeals[1].round = 3;
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/two locked players in the same round/);
+  });
+
+  it("regular players' package deals can't include a captain or a captain's deal", () => {
+    const setup = volleyball();
+    setup.links = [
+      ["h1", "h2"],
+      ["h2", "h1"],
+    ];
+    expect(validateSeasonSetup(setup)).toEqual([]);
+    setup.links = [
+      ["p1", "h1"],
+      ["h1", "p1"],
+    ];
+    expect(validateSeasonSetup(setup).join(" ")).toMatch(/p1 is in a package deal with h1 and also a captain/);
   });
 
   it("enforces exact player counts", () => {

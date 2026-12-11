@@ -16,7 +16,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
 - [x] Captain Summary tab: appears first once their team is full; contacts, Add to contacts (.vcf),
       Text team / Email team after lock
-- [ ] Link package deals from the player page (past seasons)
+- [x] Package deals on the season Roster page (🔗), shared with the Captains page; regular-player deals (chains allowed) pause the draft until an admin places the partner; more than one deal per player
 
 - [ ] Edit board after an approved trade puts traded players back on their drafting team (decide: keep trades or warn)
 

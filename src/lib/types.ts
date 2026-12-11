@@ -90,6 +90,8 @@ export interface Season extends DraftSettingsRow {
   clock_deadline: string | null;
   /** Paused timer: time left */
   clock_paused_ms: number | null;
+  /** A drafted player's package-deal partners waiting for an admin to place them (the draft is paused) */
+  pending_deal: PendingDeal | null;
   /** Logo behind the draft board (starts as the league's logo) */
   logo_path: string | null;
   /** Only league admins can see it (new seasons start private; made public before captains get links) */
@@ -136,4 +138,16 @@ export interface PickRow {
   overall: number;
   player_id: string;
   is_locked: boolean;
+  /** Package-deal partner placed by an admin: the overall number of the pick that brought them */
+  deal_of: number | null;
+}
+
+export interface PendingDeal {
+  team_id: string;
+  /** The pick that brought them */
+  player_id: string;
+  overall: number;
+  partner_ids: string[];
+  /** The timer before the pause, to put back afterwards */
+  clock: "running" | "paused" | "off";
 }

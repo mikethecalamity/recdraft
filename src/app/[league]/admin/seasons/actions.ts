@@ -195,7 +195,10 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
   // Captains need to see the board, so a started draft is always public. Timer waits for the admin.
-  await createAdminClient().from("seasons").update({ is_private: false, clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
+  await createAdminClient()
+    .from("seasons")
+    .update({ is_private: false, clock_deadline: null, clock_paused_ms: null, pending_deal: null })
+    .eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
   if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);
   refresh();
@@ -208,7 +211,7 @@ export async function cancelDraft(leagueSlug: string, seasonSlug: string): Promi
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const { error } = await createAdminClient().rpc("cancel_draft", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't cancel the draft." };
-  await createAdminClient().from("seasons").update({ clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
+  await createAdminClient().from("seasons").update({ clock_deadline: null, clock_paused_ms: null, pending_deal: null }).eq("id", season.id);
   refresh();
   return {};
 }
@@ -240,8 +243,8 @@ export async function setRosterPlayer(
     if (data.setup.settings.captainOnTeam && data.teams.some((t) => t.captain_player_id === playerId)) {
       return { error: "They're a captain this season. Remove them on the Captains page first." };
     }
-    if (data.deals.some((d) => d.player_id === playerId)) {
-      return { error: "They're in a package deal. Remove it on the Captains page first." };
+    if (data.deals.some((d) => d.player_id === playerId) || data.links.some((l) => l.player_id === playerId)) {
+      return { error: "They're in a package deal. Remove it first." };
     }
     const { error } = await db.from("season_players").delete().eq("season_id", season.id).eq("player_id", playerId);
     return error ? { error: "Couldn't update the roster." } : {};
@@ -337,6 +340,15 @@ export async function saveTeam(
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
   }
+  if (!renameOnly) {
+    const { data: linked } = await db
+      .from("season_links")
+      .select("player_id")
+      .eq("season_id", ctx.seasonId)
+      .eq("player_id", player.id)
+      .limit(1);
+    if (linked?.length) return { error: "They're in a package deal with another player. Remove it on the Roster page first." };
+  }
   // No name = "Team <captain's first name>", which follows the captain
   const name = input.name?.trim() || null;
 
@@ -395,10 +407,13 @@ export async function savePackageDeal(
       teams.map((t) => t.id),
     );
   if (other?.some((d) => d.team_id !== input.teamId)) return { error: "They're already in another team's package deal." };
-  const { data: existingDeal } = await db.from("package_deals").select("player_id").eq("team_id", input.teamId).maybeSingle();
-  if (existingDeal && existingDeal.player_id !== input.previousPlayerId && existingDeal.player_id !== input.playerId) {
-    return { error: "Each captain can have only one package deal." };
-  }
+  const { data: linked } = await db
+    .from("season_links")
+    .select("player_id")
+    .eq("season_id", ctx.seasonId)
+    .eq("player_id", input.playerId)
+    .limit(1);
+  if (linked?.length) return { error: "They're in a package deal with another player. Remove it on the Roster page first." };
 
   if (input.previousPlayerId && input.previousPlayerId !== input.playerId) {
     await db.from("package_deals").delete().eq("team_id", input.teamId).eq("player_id", input.previousPlayerId);
@@ -446,6 +461,7 @@ export async function fillRoster(
   const data = await loadSeasonData(supabase, season);
   const keep = new Set([
     ...data.deals.map((d) => d.player_id),
+    ...data.links.map((l) => l.player_id),
     ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : []),
   ]);
 
@@ -669,7 +685,11 @@ export async function deleteMockDraft(leagueSlug: string, seasonSlug: string): P
   redirect(`/${league.slug}/admin/seasons/${season.slug}`);
 }
 
-/** Add or remove a package deal between two players in an imported season (stored both ways). */
+/**
+ * Add or remove a package deal between two regular players (stored both ways):
+ * before a draft starts, or any time for an imported season. Deals with a captain
+ * go through savePackageDeal instead (they need a round).
+ */
 export async function setSeasonLink(
   leagueSlug: string,
   seasonSlug: string,
@@ -680,10 +700,17 @@ export async function setSeasonLink(
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (!season.is_historical) return { error: "Package deals for this season are set on the Captains page." };
+  if (!season.is_historical && season.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
   if (playerId === partnerId) return { error: "A player can't be their own package deal." };
 
   const db = createAdminClient();
+  if (linked && !season.is_historical) {
+    const data = await loadSeasonData(supabase, season);
+    const withCaptain = new Set([...data.teams.map((t) => t.captain_player_id), ...data.deals.map((d) => d.player_id)]);
+    if (withCaptain.has(playerId) || withCaptain.has(partnerId)) {
+      return { error: "Captains' package deals need a round. Pick the captain in the list to choose one." };
+    }
+  }
   const { data: onRoster } = await db
     .from("season_players")
     .select("player_id")

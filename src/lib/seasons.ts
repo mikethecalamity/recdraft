@@ -40,6 +40,8 @@ export interface SeasonData {
   season: Season;
   teams: Team[];
   deals: PackageDealRow[];
+  /** Package deals between regular players, both directions */
+  links: { player_id: string; partner_id: string }[];
   roster: SeasonPlayerRow[];
   limits: Record<string, number>;
   positions: Position[];
@@ -50,8 +52,12 @@ export interface SeasonData {
 
 /** Everything about a season, plus the draft engine's view of it. */
 export async function loadSeasonData(supabase: Db, season: Season): Promise<SeasonData> {
-  const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes] = await Promise.all([
-    supabase.from("teams").select("*").eq("season_id", season.id).returns<(Omit<Team, "name" | "custom_name"> & { name: string | null })[]>(),
+  const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes, linksRes] = await Promise.all([
+    supabase
+      .from("teams")
+      .select("*")
+      .eq("season_id", season.id)
+      .returns<(Omit<Team, "name" | "custom_name"> & { name: string | null })[]>(),
     supabase.from("season_players").select("*").eq("season_id", season.id).returns<SeasonPlayerRow[]>(),
     supabase
       .from("season_position_limits")
@@ -61,6 +67,11 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
     supabase.from("positions").select("*").eq("league_id", season.league_id).order("sort_order").returns<Position[]>(),
     supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
     supabase.from("picks").select("*").eq("season_id", season.id).order("overall").returns<PickRow[]>(),
+    supabase
+      .from("season_links")
+      .select("player_id, partner_id")
+      .eq("season_id", season.id)
+      .returns<{ player_id: string; partner_id: string }[]>(),
   ]);
   const playersById = new Map((playersRes.data ?? []).map((p) => [p.id, p]));
   const teams: Team[] = (teamsRes.data ?? [])
@@ -74,7 +85,10 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
     ? await supabase
         .from("package_deals")
         .select("*")
-        .in("team_id", teams.map((t) => t.id))
+        .in(
+          "team_id",
+          teams.map((t) => t.id),
+        )
         .returns<PackageDealRow[]>()
     : { data: [] as PackageDealRow[] };
   const deals = dealsData ?? [];
@@ -106,12 +120,14 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
     playerIds: roster.map((r) => r.player_id),
     playerPositions: Object.fromEntries(roster.map((r) => [r.player_id, r.position_id])),
     positionLimits: season.positions_enabled ? limits : {},
+    links: (linksRes.data ?? []).map((l) => [l.player_id, l.partner_id]),
   };
 
   return {
     season,
     teams,
     deals,
+    links: linksRes.data ?? [],
     roster,
     limits,
     positions,

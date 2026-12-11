@@ -29,7 +29,8 @@ export function validateSeasonSetup(
   const inSeason = new Set(setup.playerIds);
 
   const missingCaptains = settings.teamCount - teams.length;
-  if (missingCaptains > 0) errors.push(`Add ${missingCaptains} more captain${missingCaptains === 1 ? "" : "s"} (${settings.teamCount} teams)`);
+  if (missingCaptains > 0)
+    errors.push(`Add ${missingCaptains} more captain${missingCaptains === 1 ? "" : "s"} (${settings.teamCount} teams)`);
   if (missingCaptains < 0) errors.push(`There are ${teams.length} captains but only ${settings.teamCount} teams`);
 
   // Player count
@@ -41,7 +42,9 @@ export function validateSeasonSetup(
     );
   }
   if (settings.countMode === "at_least" && pool.length < required) {
-    errors.push(`This season needs at least ${required} players (${settings.teamCount} teams × ${settings.rounds} rounds); ${pool.length} are checked in`);
+    errors.push(
+      `This season needs at least ${required} players (${settings.teamCount} teams × ${settings.rounds} rounds); ${pool.length} are checked in`,
+    );
   }
 
   // Captains and package deals
@@ -66,7 +69,6 @@ export function validateSeasonSetup(
       else rounds.push(deal.round);
     }
 
-    if (team.packageDeals.length > 1) errors.push(`${label}'s team has more than one package deal`);
     if (new Set(rounds).size !== rounds.length) {
       errors.push(`${label}'s team has two locked players in the same round`);
     }
@@ -74,6 +76,18 @@ export function validateSeasonSetup(
   for (const l of lockedPlayers(setup)) {
     if (lockedByPlayer.has(l.playerId)) errors.push(`${name(l.playerId)} is locked to more than one team`);
     lockedByPlayer.set(l.playerId, l.round);
+  }
+
+  // Package deals between regular players: captains and players in a captain's deal use the Captains page instead
+  const withCaptain = new Set([...teams.map((t) => t.captainPlayerId), ...teams.flatMap((t) => t.packageDeals.map((d) => d.playerId))]);
+  for (const [a, b] of setup.links ?? []) {
+    if (a > b) continue; // each pair once
+    for (const id of [a, b]) {
+      if (!inSeason.has(id)) errors.push(`Package deal player ${name(id)} isn't checked into this season`);
+      if (withCaptain.has(id)) {
+        errors.push(`${name(id)} is in a package deal with ${name(id === a ? b : a)} and also a captain or in a captain's package deal`);
+      }
+    }
   }
 
   // Positions
@@ -92,7 +106,9 @@ export function validateSeasonSetup(
     if (missing.length) errors.push(`${missing.length} player(s) need a position this season`);
 
     for (const team of teams) {
-      const locked = lockedPlayers(setup).filter((l) => l.teamId === team.id).map((l) => l.playerId);
+      const locked = lockedPlayers(setup)
+        .filter((l) => l.teamId === team.id)
+        .map((l) => l.playerId);
       const counts = positionCounts(setup, locked);
       for (const [pos, n] of Object.entries(counts)) {
         const limit = setup.positionLimits[pos] ?? 0;

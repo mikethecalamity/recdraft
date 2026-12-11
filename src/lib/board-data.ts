@@ -1,7 +1,7 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
-import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers } from "./draft";
+import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
@@ -76,6 +76,11 @@ export interface BoardData {
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** Only league admins ever see a private season */
   isPrivate: boolean;
+  /**
+   * A drafted player's package-deal partners waiting for an admin to place them:
+   * the draft is frozen until then. openRounds is only filled in for admins.
+   */
+  pendingDeal: { teamName: string; player: string; partners: { id: string; name: string }[]; openRounds: number[] } | null;
   /** Only for admins: each captain's contact info, for sending login links */
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
 }
@@ -274,7 +279,17 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     };
   }
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
-  const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
+  // A package deal waiting on an admin freezes the draft
+  const pending = started && season.status === "drafting" ? season.pending_deal : null;
+  const pickable = clock && !pending ? availablePlayers(data.setup, picks, clock.teamId) : [];
+  const pendingDeal: BoardData["pendingDeal"] = pending
+    ? {
+        teamName: data.teams.find((t) => t.id === pending.team_id)?.name ?? "",
+        player: playerName(data.players.get(pending.player_id)),
+        partners: pending.partner_ids.map((id) => ({ id, name: playerName(data.players.get(id)) })),
+        openRounds: viewer.isAdmin ? openRounds(buildPickOrder(data.setup), picks, pending.team_id) : [],
+      }
+    : null;
 
   const captain = viewer.captainOf.length ? await loadCaptainData(viewer.captainOf, data) : null;
   let trades: TradeView[] | null = null;
@@ -374,6 +389,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     mock,
     captainMock,
     isPrivate: season.is_private,
+    pendingDeal,
     // Server time, so every screen counts down the same even if a phone's clock is off
     clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },
   };

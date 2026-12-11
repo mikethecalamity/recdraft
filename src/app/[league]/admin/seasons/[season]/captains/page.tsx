@@ -48,7 +48,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         {season.captain_on_team
           ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
           : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
-        Package-deal partners come from the Roster. Changes save as you go.
+        Package-deal partners come from the Roster, and deals show on the Roster page too. Changes save as you go.
       </p>
       <CaptainsEditor
         // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
@@ -63,6 +63,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         initial={teams}
         players={players}
         rosterIds={data.roster.map((r) => r.player_id)}
+        linkedIds={[...new Set(data.links.map((l) => l.player_id))]}
         rosterHref={`/${league.slug}/admin/seasons/${season.slug}/roster`}
       />
     </Page>
