@@ -22,10 +22,20 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
   if (!league) notFound();
   const { data } = await supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>();
   const seasons = [...(data ?? [])].sort(compareSeasons).reverse();
+  // Admins (and site admins) get a way back into managing the league
+  const isAdmin = (await supabase.rpc("is_league_admin", { p_league: league.id })).data === true;
 
   return (
     <>
       <header>
+        {isAdmin && (
+          <Link
+            href={`/${league.slug}/admin`}
+            className="float-right rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Manage league
+          </Link>
+        )}
         <h1 className="text-3xl font-extrabold tracking-tight">{league.name}</h1>
         {league.homepage_url && (
           <a href={league.homepage_url} target="_blank" rel="noreferrer" className="text-sm text-emerald-700 hover:underline dark:text-emerald-400">

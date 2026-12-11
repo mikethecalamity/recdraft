@@ -65,6 +65,14 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
               ) : (
                 league.name
               )}
+              {data.viewer.isAdmin && (
+                <>
+                  {" · "}
+                  <a href={`/${league.slug}/admin/seasons/${season.slug}`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                    Manage season
+                  </a>
+                </>
+              )}
             </p>
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
               {season.name}

@@ -23,6 +23,9 @@ export function SiteFooter() {
         <Link href="/privacy" className="hover:underline">
           Privacy
         </Link>
+        <Link href="/admin" className="hover:underline">
+          Admin
+        </Link>
       </nav>
       <p className="mt-3 text-center text-xs text-neutral-400">
         By using RecDraft you agree to the{" "}
