@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Page } from "@/components/ui";
 import { sendLoginLink, signIn } from "../actions";
+import { PasswordInput } from "@/components/password-input";
 
 export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
   return (
@@ -17,7 +18,7 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
           </Suspense>
         </Field>
         <Field label="Password">
-          <Input name="password" type="password" autoComplete="current-password" required />
+          <PasswordInput name="password" autoComplete="current-password" required />
         </Field>
         <div className="flex items-center justify-between gap-3">
           <SubmitButton>Log in</SubmitButton>
