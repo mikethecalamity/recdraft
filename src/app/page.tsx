@@ -45,12 +45,9 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </p>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <h2 className="text-lg font-semibold">Run a league</h2>
-        <Suspense fallback={<RunLeague signedIn={false} />}>
-          <RunLeagueForViewer />
-        </Suspense>
-      </section>
+      <Suspense fallback={<RunLeague signedIn={false} />}>
+        <RunLeagueForViewer />
+      </Suspense>
     </main>
   );
 }
@@ -74,17 +71,17 @@ async function RunLeagueForViewer() {
 }
 
 function RunLeague({ signedIn, admin = false }: { signedIn: boolean; admin?: boolean }) {
+  // Admins just get a button to their leagues
   if (admin) {
     return (
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <Link href="/admin" className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
-          Go to your leagues
-        </Link>
-      </div>
+      <Link href="/admin" className="inline-block rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+        Go to your leagues
+      </Link>
     );
   }
   return (
-    <>
+    <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+      <h2 className="text-lg font-semibold">Run a league</h2>
       <p className="text-sm text-neutral-500">
         Set up your league, players and seasons, then run the draft live. RecDraft is invite-only during the beta: request access and
         we&apos;ll email you a link to get started.
@@ -102,6 +99,6 @@ function RunLeague({ signedIn, admin = false }: { signedIn: boolean; admin?: boo
           </span>
         )}
       </div>
-    </>
+    </section>
   );
 }
