@@ -228,9 +228,10 @@ function SortableRow({
         onClick={onRemove}
         aria-label={`Remove ${player.name} from my queue`}
         title="Remove from my queue"
-        className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
+        // Matches the + used to add players
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-base font-semibold leading-none text-neutral-500 hover:border-red-500 hover:text-red-600 dark:border-neutral-700"
       >
-        Remove
+        −
       </button>
     </li>
   );
