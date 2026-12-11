@@ -299,8 +299,10 @@ export function TeamSummary({
   const contacts = data.captain?.contacts ?? {};
   // Add to contacts and Text/Email team once the results are final (locked); trades happen between "draft done" and locked
   const done = data.season.status === "locked";
-  const phones = members.map((id) => contacts[id]?.phone).filter((p): p is string => !!p);
-  const emails = members.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
+  // Group text / email go to teammates (the captain's own app adds them anyway)
+  const others = members.filter((id) => id !== team?.captainId);
+  const phones = others.map((id) => contacts[id]?.phone).filter((p): p is string => !!p);
+  const emails = others.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
   if (!team) return null;
 
   // Everyone but the captain, grouped by position (league order), then by name
