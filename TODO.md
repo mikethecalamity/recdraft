@@ -18,7 +18,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       Text team / Email team after lock
 - [x] Package deals on the season Roster page (🔗), shared with the Captains page; regular-player deals (chains allowed) pause the draft until an admin places the partner; more than one deal per player
 
-- [ ] Edit board after an approved trade puts traded players back on their drafting team (decide: keep trades or warn)
+- [x] Edit board vs trades: approving a trade now swaps board spots (earliest for earliest), so Edit board keeps them; Edit board also works mid-draft
 
 ## 2. First after the MVP
 
