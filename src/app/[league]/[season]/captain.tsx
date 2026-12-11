@@ -336,7 +336,7 @@ export function TeamSummary({
               )}
               {emails.length > 0 && (
                 <a
-                  href={`mailto:?bcc=${emails.join(",")}&subject=${encodeURIComponent(`${team.name} · ${data.season.name}`)}`}
+                  href={`mailto:?bcc=${emails.join(",")}&subject=${encodeURIComponent(`${data.league.name} - ${data.season.name} - ${team.name}`)}`}
                   className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
                 >
                   Email team
