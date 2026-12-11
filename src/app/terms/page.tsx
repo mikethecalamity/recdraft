@@ -62,8 +62,8 @@ export default function TermsPage() {
               Don&apos;t add sensitive information (health, financial or government ID details) in any field
             </li>
             <li>
-              Only contact people (by email, text or otherwise, including the links RecDraft helps you send) who have agreed to hear from
-              your league about it. Texts are sent from your own phone and email from your own app, so you&apos;re the sender
+              Only add phone numbers and emails of people who have agreed to hear from your league about its draft, and only contact them
+              (by email, text or otherwise, including the messages and links RecDraft sends for you) about league business
             </li>
             <li>Keep information accurate, and fix or remove it when someone asks</li>
             <li>
@@ -71,6 +71,29 @@ export default function TermsPage() {
               between a league and its players or captains, including draft results and trades
             </li>
           </ul>
+        </LegalSection>
+
+        <LegalSection title="Text messages">
+          <p>
+            RecDraft sends text messages for leagues, such as a captain&apos;s login link for the draft and draft updates. You get them only
+            if your league admin added your number with your permission. How many depends on your league; usually a few per season.
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Reply STOP to stop getting texts from RecDraft, and START to get them again.</li>
+            <li>Reply HELP for help, or contact us through the Contact page.</li>
+            <li>Message and data rates may apply. Carriers aren&apos;t liable for delayed or undelivered messages.</li>
+          </ul>
+          <p>
+            See{" "}
+            <Link href="/sms" className={link}>
+              how text messages work
+            </Link>{" "}
+            and our{" "}
+            <Link href="/privacy" className={link}>
+              Privacy policy
+            </Link>
+            .
+          </p>
         </LegalSection>
 
         <LegalSection title="Your content">

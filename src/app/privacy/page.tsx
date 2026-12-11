@@ -84,11 +84,31 @@ export default function PrivacyPage() {
           </ul>
         </LegalSection>
 
+        <LegalSection title="Text messages">
+          <p>
+            Leagues can send players text messages through RecDraft, like a captain&apos;s login link for the draft. Phone numbers are added
+            by league admins with the player&apos;s permission and are used only for that league&apos;s draft messages. See{" "}
+            <Link href="/sms" className={link}>
+              how text messages work
+            </Link>
+            .
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>We don&apos;t send marketing texts.</li>
+            <li>
+              We don&apos;t sell, rent or share phone numbers or text opt-in information with anyone for their own marketing or promotions.
+              Text messaging originator opt-in data and consent are never shared with third parties, except the providers that deliver the
+              messages for us.
+            </li>
+            <li>Reply STOP to any text to stop getting them, or HELP for help. Message and data rates may apply.</li>
+          </ul>
+        </LegalSection>
+
         <LegalSection title="Services we use">
           <p>
             We use a few providers who process data only to run RecDraft for us: Supabase (database, logins and photo storage), Resend
-            (sending email) and our web host. Data is stored in the United States. If you use RecDraft from outside the US, your information
-            is processed there.
+            (sending email), Twilio (sending text messages) and our web host (Vercel). Data is stored in the United States. If you use
+            RecDraft from outside the US, your information is processed there.
           </p>
         </LegalSection>
 

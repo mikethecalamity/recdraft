@@ -16,6 +16,7 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
   "go",
   "privacy",
   "request-access",
+  "sms", // how text messages work (for carriers and players)
   "terms",
   "system",
   // Kept for later
