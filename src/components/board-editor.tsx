@@ -1,9 +1,8 @@
 "use client";
 
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { movePlayer, occupants, overallPick, spotKey, type BoardShape, type Placement, type Spot } from "@/lib/board-edit";
-import { SelectedTouchSensor, mergeHandlers, useHold } from "./hold-select";
 import { useUndoToast } from "./undo-toast";
 
 export interface EditorPlayer {
@@ -21,8 +20,9 @@ export interface EditorPlayer {
 /**
  * A draft board you can rearrange: move a player to another spot (swaps with
  * whoever's there), to the Undrafted tray, or from the tray into a spot.
- * Mouse: just drag. Touch: hold a player to select them (✕ unselects), then
- * press again and drag. Every move can be undone from the bar at the bottom.
+ * Tap (or click) a player to select them, then tap where they go: an empty
+ * spot, another player to swap with, or Undrafted. Tap them again to cancel.
+ * With a mouse you can also just drag. Every move can be undone from the bar.
  */
 export function BoardEditor({
   shape,
@@ -41,8 +41,10 @@ export function BoardEditor({
   canMove?: (before: Placement, after: Placement) => string | null;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
-  // Held on a phone: highlighted and ready to drag
+  // Tapped: highlighted, waiting for where they go
   const [selected, setSelected] = useState<string | null>(null);
+  // A drag ends with a click on whatever's under the mouse: ignore that one
+  const justDragged = useRef(false);
   const undo = useUndoToast();
   const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
@@ -50,10 +52,8 @@ export function BoardEditor({
     const t = setTimeout(() => setRefused(null), 3500);
     return () => clearTimeout(t);
   }, [refused]);
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
-  );
+  // Mouse only: on phones it's tap to select, tap to place (fingers scroll the page)
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }));
   const at = occupants(placement);
   const locked = new Set(
     Object.entries(players)
@@ -72,7 +72,7 @@ export function BoardEditor({
     if (next === placement) return;
     const problem = canMove?.(placement, next);
     if (problem) {
-      // Not allowed: the player snaps back where they were
+      // Not allowed: the player snaps back where they were (and stays selected to try elsewhere)
       setRefused(problem);
       if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([40, 40, 40]);
       return;
@@ -90,11 +90,27 @@ export function BoardEditor({
 
   function onDragEnd(e: DragEndEvent) {
     setDragging(null);
+    justDragged.current = true;
+    setTimeout(() => (justDragged.current = false), 300);
     const over = e.over?.id ? String(e.over.id) : null;
     if (!over) return; // dropped nowhere: stays selected
     const to: Spot | null = over === "undrafted" ? null : { team: Number(over.split(":")[0]), round: Number(over.split(":")[1]) };
     move(String(e.active.id), to);
   }
+
+  /** Tapping a player: select them, unselect them, or (with someone selected) swap into their spot. */
+  function tapPlayer(id: string) {
+    if (justDragged.current) return;
+    if (selected === id) return setSelected(null);
+    if (selected) {
+      const spot = placement[id];
+      if (spot && !locked.has(id)) return move(selected, spot);
+      if (!spot) return move(selected, null); // tapped someone in Undrafted: back to Undrafted
+    }
+    if (!locked.has(id)) setSelected(id);
+  }
+  /** Tapping an empty spot or the Undrafted box with someone selected. */
+  const tapTarget = (to: Spot | null) => selected && !justDragged.current && move(selected, to);
 
   const chip = (id: string) => (
     <Chip
@@ -102,8 +118,8 @@ export function BoardEditor({
       player={players[id]}
       hidden={dragging === id}
       selected={selected === id}
-      onSelect={() => !locked.has(id) && setSelected(id)}
-      onUnselect={() => setSelected(null)}
+      target={!!selected && selected !== id}
+      onTap={() => tapPlayer(id)}
     />
   );
 
@@ -123,10 +139,10 @@ export function BoardEditor({
         <p className="text-xs text-neutral-500">
           {selected ? (
             <span className="font-medium text-emerald-700 dark:text-emerald-400">
-              {players[selected].name} is selected: press and drag them where they go, or tap ✕ to unselect.
+              {players[selected].name} is selected: tap an open spot, a player to swap with, or Undrafted. Tap them again to cancel.
             </span>
           ) : (
-            "On a phone: hold a player to select them, then press again and drag."
+            "Tap a player, then tap where they go. On a computer you can also drag."
           )}
         </p>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -154,7 +170,13 @@ export function BoardEditor({
                     const id = at.get(spotKey(spot));
                     return (
                       <td key={t} className="p-0 align-top">
-                        <SpotCell spot={spot} overall={overallPick(shape, spot)} blocked={!!id && locked.has(id)}>
+                        <SpotCell
+                          spot={spot}
+                          overall={overallPick(shape, spot)}
+                          blocked={!!id && locked.has(id)}
+                          waiting={!!selected}
+                          onTap={() => tapTarget(spot)}
+                        >
                           {id && chip(id)}
                         </SpotCell>
                       </td>
@@ -177,7 +199,7 @@ export function BoardEditor({
             </tbody>
           </table>
         </div>
-        <Tray count={undrafted.length}>
+        <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)}>
           {undrafted.map((id) => (
             <div key={id} className="w-40">
               {chip(id)}
@@ -197,36 +219,66 @@ export function BoardEditor({
   );
 }
 
-function SpotCell({ spot, overall, blocked, children }: { spot: Spot; overall: number; blocked: boolean; children: React.ReactNode }) {
+function SpotCell({
+  spot,
+  overall,
+  blocked,
+  waiting,
+  onTap,
+  children,
+}: {
+  spot: Spot;
+  overall: number;
+  blocked: boolean;
+  /** Someone's selected: open spots light up as places to tap */
+  waiting: boolean;
+  onTap: () => void;
+  children: React.ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: spotKey(spot), disabled: blocked });
+  const open = !children;
   return (
     <div
       ref={setNodeRef}
-      className={`relative h-14 rounded-md ${children ? "" : "border border-dashed border-neutral-300 dark:border-neutral-700"} ${
-        isOver ? "ring-2 ring-emerald-500" : ""
-      }`}
+      onClick={open ? onTap : undefined}
+      className={`relative h-14 rounded-md ${
+        open
+          ? `border border-dashed ${waiting ? "cursor-pointer border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30" : "border-neutral-300 dark:border-neutral-700"}`
+          : ""
+      } ${isOver ? "ring-2 ring-emerald-500" : ""}`}
     >
-      {children || <span className="flex h-full items-center justify-center text-xs text-neutral-400">#{overall}</span>}
+      {children || (
+        <span
+          className={`flex h-full items-center justify-center text-xs ${waiting ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-neutral-400"}`}
+        >
+          #{overall}
+        </span>
+      )}
     </div>
   );
 }
 
-function Tray({ count, children }: { count: number; children: React.ReactNode }) {
+function Tray({ count, waiting, onTap, children }: { count: number; waiting: boolean; onTap: () => void; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: "undrafted" });
   return (
     <div
       ref={setNodeRef}
+      // Tapping the box (not a player in it) sends the selected player back here
+      onClick={(e) => e.target === e.currentTarget && onTap()}
       className={`min-h-24 space-y-2 rounded-xl border-2 border-dashed p-3 ${
-        isOver ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30" : "border-neutral-300 dark:border-neutral-700"
-      }`}
+        isOver || waiting ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30" : "border-neutral-300 dark:border-neutral-700"
+      } ${waiting ? "cursor-pointer" : ""}`}
     >
-      <p className="text-sm font-semibold">
+      <p className="pointer-events-none text-sm font-semibold">
         Undrafted <span className="font-normal text-neutral-500">({count})</span>
+        {waiting && <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-400">tap here to move them off the board</span>}
       </p>
       {count ? (
-        <div className="flex flex-wrap gap-2">{children}</div>
+        <div className="flex flex-wrap gap-2" onClick={(e) => e.target === e.currentTarget && onTap()}>
+          {children}
+        </div>
       ) : (
-        <p className="text-sm text-neutral-500">Move a player here to take them off the board.</p>
+        <p className="pointer-events-none text-sm text-neutral-500">Move a player here to take them off the board.</p>
       )}
     </div>
   );
@@ -237,46 +289,34 @@ function Chip({
   player,
   hidden,
   selected,
-  onSelect,
-  onUnselect,
+  target,
+  onTap,
 }: {
   id: string;
   player: EditorPlayer;
   hidden: boolean;
   selected: boolean;
-  onSelect: () => void;
-  onUnselect: () => void;
+  /** Someone else is selected: tapping this one swaps them */
+  target: boolean;
+  onTap: () => void;
 }) {
+  // Mouse drag still works; taps (and clicks) select and place
   const { setNodeRef, listeners, attributes } = useDraggable({ id, disabled: player.locked });
-  const hold = useHold(onSelect);
   return (
     <div
       ref={setNodeRef}
       data-selected={selected ? "true" : "false"}
       {...attributes}
-      {...mergeHandlers(listeners, hold)}
-      // Selected players take the finger for dragging; everyone else lets the page scroll.
-      // No text selection or iPhone copy/share menu while holding.
-      className={`relative h-14 select-none [-webkit-touch-callout:none] ${selected ? "touch-none" : ""} ${
-        player.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"
-      } ${hidden ? "opacity-30" : ""}`}
+      {...listeners}
+      role="button"
+      aria-pressed={selected}
+      aria-label={selected ? `${player.name}, selected` : player.name}
+      onClick={onTap}
+      className={`relative h-14 select-none [-webkit-touch-callout:none] ${
+        player.locked ? (target ? "cursor-not-allowed" : "cursor-default") : "cursor-pointer"
+      } ${hidden ? "opacity-30" : ""} ${target && !player.locked ? "rounded-md ring-1 ring-emerald-400/60" : ""}`}
     >
       <ChipBody player={player} selected={selected} />
-      {selected && (
-        <button
-          type="button"
-          aria-label={`Unselect ${player.name}`}
-          onTouchStart={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onUnselect();
-          }}
-          className="absolute -right-2 -top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-neutral-800 text-xs text-white shadow"
-        >
-          ✕
-        </button>
-      )}
     </div>
   );
 }

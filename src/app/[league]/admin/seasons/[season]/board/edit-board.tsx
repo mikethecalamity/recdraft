@@ -35,10 +35,15 @@ export function EditBoard({
     const b = initial[id];
     return (a ? spotKey(a) : "") !== (b ? spotKey(b) : "");
   });
-  const filled = new Set(Object.values(placement).filter(Boolean).map((s) => spotKey(s!)));
+  const filled = new Set(
+    Object.values(placement)
+      .filter(Boolean)
+      .map((s) => spotKey(s!)),
+  );
   const empty: number[] = [];
   for (let t = 0; t < shape.teamCount; t++)
-    for (let r = 1; r <= shape.rounds; r++) if (!filled.has(spotKey({ team: t, round: r }))) empty.push(overallPick(shape, { team: t, round: r }));
+    for (let r = 1; r <= shape.rounds; r++)
+      if (!filled.has(spotKey({ team: t, round: r }))) empty.push(overallPick(shape, { team: t, round: r }));
   empty.sort((a, b) => a - b);
 
   const uneven: string[] = [];
@@ -57,8 +62,8 @@ export function EditBoard({
   return (
     <div className="space-y-4">
       <p className="-mt-2 text-sm text-neutral-500">
-        Drag players to fix picks: drop someone on another player to swap them, into Undrafted to take them off the board, or into an
-        open spot. Captains and package deals (★ 🔗) stay put. Nothing changes until you save.
+        Fix picks by tapping a player, then where they go: an open spot, another player to swap with, or Undrafted to take them off the
+        board. On a computer you can drag too. Captains and package deals (★ 🔗) stay put. Nothing changes until you save.
       </p>
       <BoardEditor shape={shape} teams={teams} players={players} placement={placement} onChange={setPlacement} />
       {(empty.length > 0 || uneven.length > 0) && (

@@ -121,8 +121,8 @@ export function MockDraftEditor({
   return (
     <div className="space-y-4">
       <p className="-mt-2 text-sm text-neutral-500">
-        Drag players onto the board: drop someone on another player to swap them, or back into Undrafted. Captains and package deals (★ 🔗)
-        stay put. {filled} of {order.length * shape.rounds} spots filled.
+        Tap a player, then tap where they go (an open spot, another player to swap, or Undrafted). On a computer you can drag too. Captains
+        and package deals (★ 🔗) stay put. {filled} of {order.length * shape.rounds} spots filled.
       </p>
       <BoardEditor
         shape={fullShape}
