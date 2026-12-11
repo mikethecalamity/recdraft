@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
-import { tileClass } from "@/components/sponsor-strip";
+import { tileClass } from "@/lib/sponsor-tile";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { decodeImage, resizeLogo } from "@/lib/resize-image";
 import { contentBox, tileFor, type SponsorTile } from "@/lib/sponsor-tile";

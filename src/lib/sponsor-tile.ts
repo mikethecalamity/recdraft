@@ -63,3 +63,20 @@ export function contentBox(
   const box = { x, y, w: Math.min(width, maxX + pad + 1) - x, h: Math.min(height, maxY + pad + 1) - y };
   return box.w === width && box.h === height ? null : box;
 }
+
+/** The tile behind a logo: the same in both themes, so all-white or all-black logos always show. */
+export const tileClass = (tile: SponsorTile) =>
+  tile === "dark" ? "border-neutral-700 bg-neutral-900" : "border-neutral-200 bg-white dark:border-neutral-300";
+
+const MIN_TILE = 192; // 12rem
+const GAP = 12; // 0.75rem
+
+/**
+ * Sponsor tiles per row on wider screens: as many as fit at the smallest size, then
+ * evened out so the rows match (6 that fit 4 across → 3 + 3; 5 → 3 + 2).
+ */
+export function tilesPerRow(count: number, width: number): number {
+  const fit = Math.max(1, Math.floor((width + GAP) / (MIN_TILE + GAP)));
+  const rows = Math.ceil(count / fit);
+  return Math.ceil(count / rows);
+}
