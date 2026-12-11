@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { movePlayer, overallPick, type Placement } from "./board-edit";
+import { movePlayer, overallPick, positionProblem, type Placement } from "./board-edit";
 
 describe("overallPick", () => {
   const snake = { teamCount: 4, rounds: 3, format: "snake" as const, reverseFinalRound: false };
@@ -36,5 +36,31 @@ describe("movePlayer", () => {
   it("never moves locked players", () => {
     expect(movePlayer(start, "cap", null, locked)).toBe(start);
     expect(movePlayer(start, "a", { team: 0, round: 1 }, locked)).toBe(start);
+  });
+});
+
+describe("positionProblem", () => {
+  // 2 teams, 3 rounds, each team needs exactly 1 Setter
+  const pos: Record<string, string> = { s1: "Setter", s2: "Setter", s3: "Setter", h1: "Hitter", h2: "Hitter", h3: "Hitter", h4: "Hitter" };
+  const limits = { Setter: 1, Hitter: 0 };
+  const names = ["Team A", "Team B"];
+  const base = { s1: { team: 0, round: 1 }, s2: null, s3: null, h1: null, h2: null, h3: null, h4: null } as Record<
+    string,
+    { team: number; round: number } | null
+  >;
+  const check = (after: typeof base) => positionProblem(base, after, (id) => pos[id], limits, 3, names);
+
+  it("blocks a second setter", () => {
+    expect(check({ ...base, s2: { team: 0, round: 2 } })).toBe("Team A already has 1 Setter");
+  });
+  it("blocks filling the last spots without the needed position", () => {
+    const b = { ...base, h1: { team: 1, round: 1 }, h2: { team: 1, round: 2 } };
+    expect(positionProblem(b, { ...b, h3: { team: 1, round: 3 } }, (id) => pos[id], limits, 3, names)).toMatch(
+      /Team B still needs 1 more Setter/,
+    );
+  });
+  it("allows good moves", () => {
+    expect(check({ ...base, h1: { team: 0, round: 2 } })).toBeNull();
+    expect(check({ ...base, s2: { team: 1, round: 1 } })).toBeNull();
   });
 });

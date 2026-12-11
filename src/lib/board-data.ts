@@ -96,8 +96,6 @@ export interface CaptainMockData {
   teamId: string;
   /** Their saved mock, if any */
   initial: MockDraft | null;
-  /** The league admins' mock, offered as a starting point */
-  leagueMock: MockDraft | null;
   teams: { id: string; name: string }[];
   shape: { rounds: number; format: "snake" | "linear"; reverseFinalRound: boolean };
   players: Record<string, { name: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
@@ -259,7 +257,6 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     captainMock = {
       teamId,
       initial: mine ? fitMock(data.setup, { order: mine.team_order, picks: mine.picks }) : null,
-      leagueMock: mockRow ? fitMock(data.setup, { order: mockRow.team_order, picks: mockRow.picks }) : null,
       teams: data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name)),
       shape: { rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round },
       players: editorPlayers,

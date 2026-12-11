@@ -1,7 +1,7 @@
 "use client";
 
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { movePlayer, occupants, overallPick, spotKey, type BoardShape, type Placement, type Spot } from "@/lib/board-edit";
 import { SelectedTouchSensor, mergeHandlers, useHold } from "./hold-select";
 import { useUndoToast } from "./undo-toast";
@@ -30,17 +30,26 @@ export function BoardEditor({
   players,
   placement,
   onChange,
+  canMove,
 }: {
   shape: BoardShape;
   teams: string[];
   players: Record<string, EditorPlayer>;
   placement: Placement;
   onChange: (next: Placement) => void;
+  /** Says why a move isn't allowed (it then snaps back, and the phone buzzes) */
+  canMove?: (before: Placement, after: Placement) => string | null;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
   // Held on a phone: highlighted and ready to drag
   const [selected, setSelected] = useState<string | null>(null);
   const undo = useUndoToast();
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => {
+    if (!refused) return;
+    const t = setTimeout(() => setRefused(null), 3500);
+    return () => clearTimeout(t);
+  }, [refused]);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
@@ -61,6 +70,14 @@ export function BoardEditor({
   function move(id: string, to: Spot | null) {
     const next = movePlayer(placement, id, to, locked);
     if (next === placement) return;
+    const problem = canMove?.(placement, next);
+    if (problem) {
+      // Not allowed: the player snaps back where they were
+      setRefused(problem);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([40, 40, 40]);
+      return;
+    }
+    setRefused(null);
     setSelected(null);
     const other = to ? at.get(spotKey(to)) : undefined;
     const before = placement;
@@ -98,6 +115,11 @@ export function BoardEditor({
       onDragCancel={() => setDragging(null)}
     >
       <div className="space-y-4">
+        {refused && (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            Can&apos;t go there: {refused}
+          </p>
+        )}
         <p className="text-xs text-neutral-500">
           {selected ? (
             <span className="font-medium text-emerald-700 dark:text-emerald-400">
@@ -120,6 +142,7 @@ export function BoardEditor({
                     </span>
                   </th>
                 ))}
+                <th className="w-5" aria-hidden />
               </tr>
             </thead>
             <tbody>
@@ -137,6 +160,18 @@ export function BoardEditor({
                       </td>
                     );
                   })}
+                  <td
+                    className="w-5 text-center align-middle text-sm text-neutral-400 dark:text-neutral-600"
+                    title={
+                      overallPick(shape, { team: 0, round: r + 1 }) < overallPick(shape, { team: teams.length - 1, round: r + 1 })
+                        ? "Picks go left to right"
+                        : "Picks go right to left"
+                    }
+                  >
+                    {overallPick(shape, { team: 0, round: r + 1 }) < overallPick(shape, { team: teams.length - 1, round: r + 1 })
+                      ? "→"
+                      : "←"}
+                  </td>
                 </tr>
               ))}
             </tbody>

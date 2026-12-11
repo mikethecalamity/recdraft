@@ -18,7 +18,6 @@ export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: stri
         locked={mock.locked}
         limits={mock.limits}
         initial={mock.initial}
-        startFrom={mock.leagueMock ? { label: "Start from the league's mock draft", mock: mock.leagueMock } : undefined}
         savedMessage="Saved. Only you can see it."
         onSave={(m) => saveCaptainMock(leagueSlug, seasonSlug, mock.teamId, m.order, m.picks)}
         onDelete={() => deleteCaptainMock(leagueSlug, seasonSlug, mock.teamId)}

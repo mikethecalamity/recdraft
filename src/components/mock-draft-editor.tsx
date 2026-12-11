@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
-import { spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
+import { positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
 export interface LockedSpot {
@@ -124,7 +124,15 @@ export function MockDraftEditor({
         Drag players onto the board: drop someone on another player to swap them, or back into Undrafted. Captains and package deals (★ 🔗)
         stay put. {filled} of {order.length * shape.rounds} spots filled.
       </p>
-      <BoardEditor shape={fullShape} teams={order.map(name)} players={players} placement={placement} onChange={setPlacement} />
+      <BoardEditor
+        shape={fullShape}
+        teams={order.map(name)}
+        players={players}
+        placement={placement}
+        onChange={setPlacement}
+        // Moves that break a team's position counts snap back
+        canMove={(before, after) => positionProblem(before, after, (id) => players[id]?.note, limits, shape.rounds, order.map(name))}
+      />
       {uneven.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-amber-700 dark:text-amber-400">
           {uneven.map((u) => (
