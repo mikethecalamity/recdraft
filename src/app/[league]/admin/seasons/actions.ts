@@ -20,6 +20,7 @@ import { leagueSender, mockLinkEmail, sendEmail } from "@/lib/email";
 import { type MockPick } from "@/lib/mock";
 import { saveLeagueMock } from "@/lib/mock-editor-data";
 import { linkOrigin } from "@/lib/site-url";
+import { fillForcedPicks } from "@/lib/auto-fill";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode, Season } from "@/lib/types";
@@ -202,10 +203,25 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     p_locked_picks: locked.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId })),
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
+  // Spots with only one possible pick fill in right away
+  const started = await seasonData(season.id);
+  const filled = await fillForcedPicks(
+    createAdminClient(),
+    started,
+    started.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id })),
+    null,
+  );
   // Captains need to see the board, so a started draft is always public. Timer waits for the admin.
   await createAdminClient()
     .from("seasons")
-    .update({ is_private: false, clock_deadline: null, clock_paused_ms: null, pending_deal: null })
+    .update({
+      is_private: false,
+      clock_deadline: null,
+      clock_paused_ms: null,
+      pending_deal: null,
+      // Every spot was forced (rare): nothing left to pick
+      ...(filled.complete ? { status: "complete" as const } : {}),
+    })
     .eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
   if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);

@@ -20,6 +20,7 @@ import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
+import { fillForcedPicks } from "@/lib/auto-fill";
 
 type Result = { error?: string };
 
@@ -89,10 +90,27 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   // Package deal: the draft pauses until an admin places their partners on this team
   const drafted = new Set(picks.map((p) => p.playerId));
   const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
-  const after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
+  let after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
   await prunePriorityLists(db, data, after, slot.teamId, [playerId, ...partners]);
 
-  if (partners.length) {
+  // Partners that fill exactly the team's other open spots: nothing to choose, so place them now
+  const made = new Set(after.map((p) => p.overall));
+  const rest = order.filter((s) => s.teamId === slot.teamId && s.lockedPlayerId == null && !made.has(s.overall));
+  if (partners.length && partners.length === rest.length) {
+    const placed = partners.map((id, i) => ({ overall: rest[i].overall, round: rest[i].round, teamId: slot.teamId, playerId: id }));
+    await db.from("picks").insert(
+      placed.map((p) => ({
+        season_id: season.id,
+        team_id: p.teamId,
+        current_team_id: p.teamId,
+        round: p.round,
+        overall: p.overall,
+        player_id: p.playerId,
+        deal_of: slot.overall,
+      })),
+    );
+    after = [...after, ...placed];
+  } else if (partners.length) {
     const pending: PendingDeal = {
       team_id: slot.teamId,
       player_id: playerId,
@@ -108,7 +126,13 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
         clock_paused_ms: pending.clock === "off" ? null : season.pick_seconds * 1000,
       })
       .eq("id", season.id);
-  } else if (!currentSlot(order, after)) {
+    refresh();
+    return {};
+  }
+
+  // Then any picks with only one possible outcome (e.g. the last setter for the last spot)
+  const { complete } = await fillForcedPicks(db, data, after, slot.overall);
+  if (complete) {
     // Last pick in: the draft is complete (timer off); otherwise the next team gets a fresh clock
     await db.from("seasons").update({ status: "complete", clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
   } else {
@@ -203,10 +227,11 @@ export async function placeDealPartners(leagueSlug: string, seasonSlug: string, 
     ...slots.map(({ id, slot }) => ({ overall: slot.overall, round: slot.round, teamId: pending.team_id, playerId: id })),
   ];
   await prunePriorityLists(db, data, after, pending.team_id, pending.partner_ids);
+  const { complete } = await fillForcedPicks(db, data, after, pending.overall);
   await db
     .from("seasons")
     .update(
-      currentSlot(order, after)
+      !complete
         ? { pending_deal: null, ...clockAfterDeal(season, pending) }
         : { pending_deal: null, status: "complete", clock_deadline: null, clock_paused_ms: null },
     )

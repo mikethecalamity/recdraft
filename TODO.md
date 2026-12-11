@@ -48,6 +48,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
+- [x] Auto-fill forced picks: the only player a team can take, or a package deal that fits only one team's open spots exactly (exact-count seasons); undoing the pick that led to them takes them back
 - [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings

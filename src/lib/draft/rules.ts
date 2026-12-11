@@ -155,3 +155,70 @@ export function openRounds(order: Slot[], picks: Pick[], teamId: Id): number[] {
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
+
+/**
+ * Picks the draft can make on its own because there's only one possible outcome
+ * (no choices skipped), repeated until none are left:
+ * 1. The team on the clock can legally take exactly one player. If that player is
+ *    in a package deal, their partners have to fill exactly the team's other open
+ *    spots (otherwise an admin would have to pick rounds, so it stops).
+ * 2. Every player has to be drafted (exact count) and a player or package-deal
+ *    group fits only one team, whose open spots it fills exactly.
+ * Returns the new picks in order; empty when nothing is forced.
+ */
+export function forcedPicks(setup: SeasonSetup, order: Slot[], picks: Pick[]): Pick[] {
+  const added: Pick[] = [];
+  let current = [...picks];
+  for (let guard = 0; guard < order.length; guard++) {
+    const step = nextForced(setup, order, current);
+    if (!step.length) break;
+    added.push(...step);
+    current = [...current, ...step];
+  }
+  return added;
+}
+
+function openSlots(order: Slot[], picks: Pick[], teamId: Id): Slot[] {
+  const made = new Set(picks.map((p) => p.overall));
+  return order.filter((s) => s.teamId === teamId && s.lockedPlayerId == null && !made.has(s.overall));
+}
+
+const pickAt = (slot: Slot, playerId: Id): Pick => ({ overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId });
+
+function nextForced(setup: SeasonSetup, order: Slot[], picks: Pick[]): Pick[] {
+  const slot = currentSlot(order, picks);
+  if (!slot) return [];
+  const pool = new Set(draftPoolIds(setup));
+  const drafted = draftedPlayerIds(setup, picks);
+  const undraftedGroup = (id: Id) => [id, ...dealGroup(setup, id).filter((x) => !drafted.has(x))];
+
+  // 1. Only one player the team on the clock can take
+  const options = availablePlayers(setup, picks, slot.teamId).filter((id) => pool.has(id));
+  if (options.length === 1) {
+    const [first, ...partners] = undraftedGroup(options[0]);
+    const rest = openSlots(order, picks, slot.teamId).filter((s) => s.overall !== slot.overall);
+    if (!partners.length) return [pickAt(slot, first)];
+    if (partners.length === rest.length) return [pickAt(slot, first), ...partners.map((id, i) => pickAt(rest[i], id))];
+  }
+
+  // 2. Everyone gets drafted, and a player or group fits only one team, exactly
+  if (setup.settings.countMode !== "exact") return [];
+  const seen = new Set<Id>();
+  for (const id of pool) {
+    if (drafted.has(id) || seen.has(id)) continue;
+    const group = undraftedGroup(id);
+    group.forEach((x) => seen.add(x));
+    const teams = setup.teams.filter((t) => canTeamTake(setup, picks, t.id, id).ok);
+    if (teams.length !== 1) continue;
+    const open = openSlots(order, picks, teams[0].id);
+    if (open.length === group.length) return group.map((x, i) => pickAt(open[i], x));
+  }
+  return [];
+}
+
+/** Players up for drafting (coach-captains aren't on rosters). */
+function draftPoolIds(setup: SeasonSetup): Id[] {
+  if (setup.settings.captainOnTeam) return setup.playerIds;
+  const captains = new Set(setup.teams.map((t) => t.captainPlayerId));
+  return setup.playerIds.filter((id) => !captains.has(id));
+}

@@ -5,6 +5,7 @@ import {
   canTeamTake,
   dealGroup,
   dealGroupProblem,
+  forcedPicks,
   openRounds,
   currentSlot,
   defaultTeamName,
@@ -277,6 +278,74 @@ describe("package deals between regular players", () => {
     expect(lastUndoablePick(order, picks)?.overall).toBe(5);
     // t4: captain in round 3, h1 in round 2, h2 in round 7
     expect(openRounds(order, picks, "t4")).toEqual([1, 4, 5, 6]);
+  });
+});
+
+describe("auto-fill when there's only one possible pick", () => {
+  /** 2 teams; captains (hitters) in round 1 of their own team */
+  function tiny(
+    rounds: number,
+    positions: Record<string, string>,
+    limits: Record<string, number>,
+    links: [string, string][] = [],
+  ): SeasonSetup {
+    return {
+      settings: {
+        teamCount: 2,
+        rounds,
+        format: "snake",
+        reverseFinalRound: false,
+        captainOnTeam: true,
+        countMode: "exact",
+        positionsEnabled: Object.keys(limits).length > 0,
+      },
+      teams: [
+        { id: "t1", captainPlayerId: "c1", captainRound: 1, draftSlot: 1, packageDeals: [] },
+        { id: "t2", captainPlayerId: "c2", captainRound: 1, draftSlot: 2, packageDeals: [] },
+      ],
+      playerIds: Object.keys(positions),
+      playerPositions: positions,
+      positionLimits: limits,
+      links: links.flatMap(([a, b]) => [
+        [a, b],
+        [b, a],
+      ]) as [string, string][],
+    };
+  }
+
+  it("fills the last setter when it's the only player the team can take", () => {
+    const setup = tiny(2, { c1: H, c2: H, s1: S, s2: S }, { [H]: 1, [S]: 1 });
+    const order = buildPickOrder(setup);
+    const start = initialLockedPicks(order);
+    // Round 2 (snake): t2 first, with two setters to choose from: nothing forced
+    expect(forcedPicks(setup, order, start)).toEqual([]);
+    // t2 takes s1: t1's only option is s2
+    const after = [...start, { overall: 3, round: 2, teamId: "t2", playerId: "s1" }];
+    expect(forcedPicks(setup, order, after)).toEqual([{ overall: 4, round: 2, teamId: "t1", playerId: "s2" }]);
+  });
+
+  it("fills a package deal that only fits one team's open spots exactly", () => {
+    const setup = tiny(3, { c1: H, c2: H, a: H, b: H, x: H, y: H }, {}, [["a", "b"]]);
+    const order = buildPickOrder(setup);
+    // Round 2: t2 picks x first, leaving t2 one spot and t1 two: a + b fit only t1, then y is t2's last
+    const picks = [...initialLockedPicks(order), { overall: 3, round: 2, teamId: "t2", playerId: "x" }];
+    const forced = forcedPicks(setup, order, picks);
+    expect(forced.map((p) => [p.teamId, p.playerId])).toEqual([
+      ["t1", "a"],
+      ["t1", "b"],
+      ["t2", "y"],
+    ]);
+  });
+
+  it("leaves real choices alone", () => {
+    // t1 could take the pair or a single: nothing forced
+    const setup = tiny(3, { c1: H, c2: H, a: H, b: H, x: H, y: H }, {}, [["a", "b"]]);
+    const order = buildPickOrder(setup);
+    expect(forcedPicks(setup, order, initialLockedPicks(order))).toEqual([]);
+    // Not every player has to be drafted: the pair could go undrafted
+    const loose = { ...setup, settings: { ...setup.settings, countMode: "at_least" as const } };
+    const picks = [...initialLockedPicks(order), { overall: 3, round: 2, teamId: "t2", playerId: "x" }];
+    expect(forcedPicks(loose, order, picks)).toEqual([]);
   });
 });
 
