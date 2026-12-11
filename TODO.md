@@ -49,6 +49,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 3. Go live
 
+- [ ] Let search engines in: set ALLOW_INDEXING=true where the site is hosted (until then every page is noindex)
 - [ ] One email per player: once testing is done, don't allow two players in a league to share an email
       (right now it's allowed so one person can test several captains)
 

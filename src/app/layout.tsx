@@ -5,6 +5,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "RecDraft",
   description: "Live draft boards for rec leagues.",
+  // Hidden from search engines until launch (ALLOW_INDEXING=true lets them in)
+  robots: process.env.ALLOW_INDEXING === "true" ? undefined : { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
