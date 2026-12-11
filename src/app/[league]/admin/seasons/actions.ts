@@ -6,6 +6,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
 import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
+import { PICK_SECONDS } from "@/lib/clock";
 import { fitMock, type MockPick } from "@/lib/mock";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -120,6 +121,9 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
       count_mode: oneOf<CountMode>(formData.get("count_mode"), ["exact", "at_least"], "exact"),
       order_mode: oneOf<OrderMode>(formData.get("order_mode"), ["shuffle", "fixed"], "shuffle"),
       positions_enabled: formData.get("positions_enabled") === "on",
+      pick_seconds: PICK_SECONDS.includes(Number(formData.get("pick_seconds")) as (typeof PICK_SECONDS)[number])
+        ? Number(formData.get("pick_seconds"))
+        : 120,
     });
   }
 
@@ -185,8 +189,8 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     p_locked_picks: locked.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId })),
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
-  // Captains need to see the board, so a started draft is always public
-  if (season.is_private) await createAdminClient().from("seasons").update({ is_private: false }).eq("id", season.id);
+  // Captains need to see the board, so a started draft is always public. Timer waits for the admin.
+  await createAdminClient().from("seasons").update({ is_private: false, clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
   if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);
   refresh();
@@ -199,6 +203,7 @@ export async function cancelDraft(leagueSlug: string, seasonSlug: string): Promi
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const { error } = await createAdminClient().rpc("cancel_draft", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't cancel the draft." };
+  await createAdminClient().from("seasons").update({ clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
   refresh();
   return {};
 }

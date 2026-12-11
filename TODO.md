@@ -31,8 +31,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
       service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
       "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)
-- [ ] Timer (priority 3): a clock on the board counting how long the team on the clock has been picking.
-      Display only: it doesn't skip or pick for anyone
+- [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
+      in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
 - [ ] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
@@ -78,6 +78,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
 - [x] Admin mock draft (shuffle or fixed order, drag and drop, Clear), shown as a Mock draft tab once saved
 - [x] Private seasons: new seasons start private (admins only, no captain links) until made public
+- [x] Pick timer: admin starts/pauses it and changes its length mid-draft (30s–5 min, default 2 min in
+      Draft settings); red glow around the screen with 10 seconds left
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links

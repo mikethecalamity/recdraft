@@ -4,6 +4,7 @@ import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { refresh } from "next/cache";
+import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
 import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick, validateTrade } from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -17,12 +18,7 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
   const db = createAdminClient();
   const { data: league } = await db.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
   if (!league) return null;
-  const { data: season } = await db
-    .from("seasons")
-    .select("*")
-    .eq("league_id", league.id)
-    .eq("slug", seasonSlug)
-    .maybeSingle<Season>();
+  const { data: season } = await db.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).maybeSingle<Season>();
   if (!season) return null;
   const data = await loadSeasonData(db, season);
   const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
@@ -64,13 +60,20 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   });
   if (error) {
     refresh();
-    return { error: error.code === "23505" ? "That pick was just made by someone else. The board has been updated." : "Couldn't save the pick." };
+    return {
+      error: error.code === "23505" ? "That pick was just made by someone else. The board has been updated." : "Couldn't save the pick.",
+    };
   }
 
   // This team's priority list drops players it can no longer take (e.g. its Setter spots are full)
   const after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
   const stillOk = new Set(availablePlayers(data.setup, after, slot.teamId));
-  const { data: listed } = await db.from("priority_lists").select("player_id, rank").eq("team_id", slot.teamId).order("rank").returns<{ player_id: string; rank: number }[]>();
+  const { data: listed } = await db
+    .from("priority_lists")
+    .select("player_id, rank")
+    .eq("team_id", slot.teamId)
+    .order("rank")
+    .returns<{ player_id: string; rank: number }[]>();
   // Taken players stay (crossed out); ones this team can't take anymore come off
   const drafted = new Set(after.map((p) => p.playerId));
   const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id) || drafted.has(l.player_id)).map((l) => l.player_id);
@@ -79,9 +82,11 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: slot.teamId, player_id, rank: i + 1 })));
   }
 
-  // Last pick in: the draft is complete
+  // Last pick in: the draft is complete (timer off); otherwise the next team gets a fresh clock
   if (!currentSlot(order, after)) {
-    await db.from("seasons").update({ status: "complete" }).eq("id", season.id);
+    await db.from("seasons").update({ status: "complete", clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
+  } else {
+    await resetClock(db, season);
   }
   refresh();
   return {};
@@ -102,6 +107,7 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
   const { error } = await db.from("picks").delete().eq("season_id", season.id).eq("overall", last.overall);
   if (error) return { error: "Couldn't undo the pick." };
   if (season.status === "complete") await db.from("seasons").update({ status: "drafting" }).eq("id", season.id);
+  else await resetClock(db, season);
   refresh();
   return {};
 }
@@ -121,7 +127,11 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
   if (season.status === "locked" && !viewer.isAdmin) return { error: "The draft is locked. Ask a league admin to change the name." };
 
   const clean = name.trim().slice(0, 40);
-  const { error } = await db.from("teams").update({ name: clean || null }).eq("id", teamId).eq("season_id", season.id);
+  const { error } = await db
+    .from("teams")
+    .update({ name: clean || null })
+    .eq("id", teamId)
+    .eq("season_id", season.id);
   if (error) return { error: "Couldn't rename the team." };
   refresh();
   return {};
@@ -157,7 +167,10 @@ async function captainsForLinks(leagueSlug: string, seasonSlug: string) {
   const { data: contacts } = await ctx.db
     .from("player_contacts")
     .select("player_id, phone, email")
-    .in("player_id", ctx.data.teams.map((t) => t.captain_player_id))
+    .in(
+      "player_id",
+      ctx.data.teams.map((t) => t.captain_player_id),
+    )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
   const by = new Map((contacts ?? []).map((c) => [c.player_id, c]));
   const origin = (await headers()).get("origin") ?? "";
@@ -208,7 +221,10 @@ export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string):
  * Personal login links for texting captains from the admin's own phone.
  * Each link logs that captain straight in (once; it expires like email links do).
  */
-export async function captainTextLinks(leagueSlug: string, seasonSlug: string): Promise<{ error?: string; links?: { teamId: string; link?: string; error?: string }[] }> {
+export async function captainTextLinks(
+  leagueSlug: string,
+  seasonSlug: string,
+): Promise<{ error?: string; links?: { teamId: string; link?: string; error?: string }[] }> {
   const r = await captainsForLinks(leagueSlug, seasonSlug);
   if ("error" in r) return { error: r.error };
   const admin = createAdminClient().auth.admin;
@@ -277,10 +293,12 @@ export async function proposeTrade(
     .select("id")
     .single<{ id: string }>();
   if (error || !trade) return { error: "Couldn't send the trade." };
-  const { error: playersError } = await db.from("trade_players").insert([
-    ...give.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: fromTeamId })),
-    ...receive.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: toTeamId })),
-  ]);
+  const { error: playersError } = await db
+    .from("trade_players")
+    .insert([
+      ...give.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: fromTeamId })),
+      ...receive.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: toTeamId })),
+    ]);
   if (playersError) {
     await db.from("trades").delete().eq("id", trade.id);
     return { error: "Couldn't send the trade." };
@@ -319,7 +337,10 @@ export async function respondToTrade(leagueSlug: string, seasonSlug: string, tra
     const check = validateTrade(ctx.data.setup, currentRosters(ctx.data), trade.from_team_id, trade.to_team_id, give, receive);
     if (!check.ok) return { error: check.error };
   }
-  await ctx.db.from("trades").update({ status: accept ? "accepted" : "rejected" }).eq("id", trade.id);
+  await ctx.db
+    .from("trades")
+    .update({ status: accept ? "accepted" : "rejected" })
+    .eq("id", trade.id);
   refresh();
   return {};
 }
@@ -330,7 +351,8 @@ export async function cancelTrade(leagueSlug: string, seasonSlug: string, tradeI
   if ("error" in ctx) return { error: ctx.error };
   const trade = await loadTrade(tradeId, ctx.season.id);
   if (!trade || (trade.status !== "proposed" && trade.status !== "accepted")) return { error: "That trade is already closed." };
-  if (!ctx.viewer.captainOf.includes(trade.from_team_id) && !ctx.viewer.isAdmin) return { error: "Only the captain who proposed it can cancel it." };
+  if (!ctx.viewer.captainOf.includes(trade.from_team_id) && !ctx.viewer.isAdmin)
+    return { error: "Only the captain who proposed it can cancel it." };
   await ctx.db.from("trades").update({ status: "cancelled" }).eq("id", trade.id);
   refresh();
   return {};
@@ -354,6 +376,87 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
   if (!check.ok) return { error: check.error };
   const { error } = await ctx.db.rpc("approve_trade", { p_trade: trade.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't approve the trade." };
+  refresh();
+  return {};
+}
+
+// ---- Pick timer (admins run it from the board) ----
+
+type Db = ReturnType<typeof createAdminClient>;
+
+/** A pick was made (or undone): the team now on the clock gets the full time, if the timer is on. */
+async function resetClock(db: Db, season: Season) {
+  if (season.clock_deadline) {
+    await db
+      .from("seasons")
+      .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString() })
+      .eq("id", season.id);
+  } else if (season.clock_paused_ms != null) {
+    await db
+      .from("seasons")
+      .update({ clock_paused_ms: season.pick_seconds * 1000 })
+      .eq("id", season.id);
+  }
+}
+
+async function clockContext(leagueSlug: string, seasonSlug: string) {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." } as const;
+  if (ctx.season.status !== "drafting") return { error: "The draft isn't running." } as const;
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  if (!viewer.isAdmin) return { error: "Only league admins can run the timer." } as const;
+  return ctx;
+}
+
+/** Time left right now (running or paused). */
+function remainingMs(season: Season): number {
+  if (season.clock_paused_ms != null) return season.clock_paused_ms;
+  if (season.clock_deadline) return Math.max(0, Date.parse(season.clock_deadline) - Date.now());
+  return season.pick_seconds * 1000;
+}
+
+/** Starts the timer for the team on the clock. */
+export async function startClock(leagueSlug: string, seasonSlug: string): Promise<Result> {
+  const ctx = await clockContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const { db, season } = ctx;
+  await db
+    .from("seasons")
+    .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null })
+    .eq("id", season.id);
+  refresh();
+  return {};
+}
+
+/** Pause (keeps the time left) or resume. */
+export async function pauseClock(leagueSlug: string, seasonSlug: string, pause: boolean): Promise<Result> {
+  const ctx = await clockContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const { db, season } = ctx;
+  const left = remainingMs(season);
+  await db
+    .from("seasons")
+    .update(
+      pause
+        ? { clock_deadline: null, clock_paused_ms: Math.round(left) }
+        : { clock_deadline: new Date(Date.now() + left).toISOString(), clock_paused_ms: null },
+    )
+    .eq("id", season.id);
+  refresh();
+  return {};
+}
+
+/** Changes the timer for this and every later pick (see adjustedRemaining for the current one). */
+export async function setPickSeconds(leagueSlug: string, seasonSlug: string, seconds: number): Promise<Result> {
+  if (!PICK_SECONDS.includes(seconds as (typeof PICK_SECONDS)[number])) return { error: "Pick a timer from the list." };
+  const ctx = await clockContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const { db, season } = ctx;
+  const update: Partial<Season> = { pick_seconds: seconds };
+  const left = adjustedRemaining(remainingMs(season), season.pick_seconds, seconds);
+  if (season.clock_deadline) update.clock_deadline = new Date(Date.now() + left).toISOString();
+  else if (season.clock_paused_ms != null) update.clock_paused_ms = Math.round(left);
+  await db.from("seasons").update(update).eq("id", season.id);
   refresh();
   return {};
 }

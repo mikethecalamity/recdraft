@@ -12,6 +12,7 @@ import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./c
 import { CaptainLinks } from "./captain-links";
 import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
+import { DraftClock } from "./clock";
 
 type Tab = "summary" | "board" | "mock" | "teams" | "available";
 
@@ -87,7 +88,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
           style={{ backgroundImage: `url(${league.logoUrl})`, backgroundSize: "min(70vw, 70vh)" }}
         />
       )}
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             <p className="text-sm text-neutral-500">
@@ -134,8 +135,11 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
             </p>
           </div>
         </div>
+        <div className="justify-self-center">
+          <DraftClock data={data} />
+        </div>
         {preview && (
-          <div className="text-sm text-neutral-500 sm:text-right">
+          <div className="text-sm text-neutral-500 sm:justify-self-end sm:text-right">
             <p className="font-medium text-neutral-800 dark:text-neutral-200">The draft hasn&apos;t started yet</p>
             <p>
               {teams.length} teams · {Object.keys(players).length} players
@@ -143,7 +147,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
           </div>
         )}
         {board && !preview && (
-          <div className="text-sm sm:text-right">
+          <div className="text-sm sm:justify-self-end sm:text-right">
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}

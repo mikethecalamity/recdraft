@@ -69,6 +69,8 @@ export interface BoardData {
   locked: { teamId: string; playerId: string; round: number; marker: "captain" | "deal" }[];
   /** The league admins' saved mock draft, laid out like the board */
   mock: { board: Board; updatedAt: string } | null;
+  /** Pick timer: off until an admin starts it */
+  clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** Only league admins ever see a private season */
   isPrivate: boolean;
   /** Only for admins: each captain's contact info, for sending login links */
@@ -312,6 +314,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     trades,
     mock,
     isPrivate: season.is_private,
+    // Server time, so every screen counts down the same even if a phone's clock is off
+    clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },
   };
 }
 

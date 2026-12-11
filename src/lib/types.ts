@@ -82,6 +82,12 @@ export interface Season extends DraftSettingsRow {
   ends_on: string | null;
   link_url: string | null;
   archived_at: string | null;
+  /** Pick timer length (30, 60, 90, 120, 180 or 300) */
+  pick_seconds: number;
+  /** Running timer: when the current pick's time is up */
+  clock_deadline: string | null;
+  /** Paused timer: time left */
+  clock_paused_ms: number | null;
   /** Only league admins can see it (new seasons start private; made public before captains get links) */
   is_private: boolean;
   /** Unarchived by hand: don't auto-archive when the end month passes */
