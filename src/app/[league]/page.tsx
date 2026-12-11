@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { StatusBadge } from "@/components/status-badge";
 import { compareSeasons, seasonDates } from "@/lib/seasons";
 import { createClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
@@ -24,6 +25,22 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
   const seasons = [...(data ?? [])].sort(compareSeasons).reverse();
   // Admins (and site admins) get a way back into managing the league
   const isAdmin = (await supabase.rpc("is_league_admin", { p_league: league.id })).data === true;
+  const active = seasons.filter((s) => !s.archived_at && !s.is_historical);
+  const past = seasons.filter((s) => s.archived_at || s.is_historical);
+  const seasonLink = (s: Season, showStatus: boolean) => (
+    <li key={s.id}>
+      <Link
+        href={`/${league.slug}/${s.slug}`}
+        className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
+      >
+        <span className="min-w-0">
+          <span className="font-semibold">{s.name}</span>
+          <span className="block text-sm text-neutral-500">{seasonDates(s)}</span>
+        </span>
+        {showStatus && <StatusBadge season={s} />}
+      </Link>
+    </li>
+  );
 
   return (
     <>
@@ -43,23 +60,19 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
           </a>
         )}
       </header>
-      <ul className="space-y-2">
-        {seasons.map((s) => (
-          <li key={s.id}>
-            <Link
-              href={`/${league.slug}/${s.slug}`}
-              className="flex items-center justify-between rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
-            >
-              <span>
-                <span className="font-semibold">{s.name}</span>
-                <span className="block text-sm text-neutral-500">{seasonDates(s)}</span>
-              </span>
-              {s.status === "drafting" && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">LIVE</span>}
-            </Link>
-          </li>
-        ))}
-        {seasons.length === 0 && <p className="text-sm text-neutral-500">No seasons yet.</p>}
-      </ul>
+      {seasons.length === 0 && <p className="text-sm text-neutral-500">No seasons yet.</p>}
+      {active.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Active seasons</h2>
+          <ul className="space-y-2">{active.map((s) => seasonLink(s, true))}</ul>
+        </section>
+      )}
+      {past.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Past seasons</h2>
+          <ul className="space-y-2">{past.map((s) => seasonLink(s, false))}</ul>
+        </section>
+      )}
     </>
   );
 }
