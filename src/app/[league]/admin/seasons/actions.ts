@@ -279,8 +279,8 @@ export async function setRosterPlayer(
   if (!player.is_active && !onRoster.data) return { error: "They're inactive. Mark them active on the Players page first." };
 
   const { data: contact } = await db.from("player_contacts").select("phone, email").eq("player_id", playerId).maybeSingle();
-  if (!contact?.phone?.trim() || !contact?.email?.trim()) {
-    return { error: "Add their phone and email on the Players page before checking them in." };
+  if (!contact?.phone?.trim()) {
+    return { error: "Add their phone number on the Players page before checking them in." };
   }
 
   if (positionId) {
@@ -389,7 +389,7 @@ export async function saveTeam(
     const missing = await captainContactProblems(createAdminClient(), [player.id], new Map());
     if (missing.length)
       return {
-        error: `Add a phone and email for ${player.first_name} on the Players page first: captains get their login link by text or email.`,
+        error: `Add a phone number for ${player.first_name} on the Players page first: captains get their login link by text (or email, if they have one).`,
       };
   }
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
@@ -547,7 +547,7 @@ export async function fillRoster(
     .returns<{ player_id: string; position_id: string | null }[]>();
   if (!source?.length) return { error: "That season has no players checked in." };
 
-  // Only players with a phone and email can be checked in
+  // Only players with a phone number can be checked in
   const { data: contacts } = await db
     .from("player_contacts")
     .select("player_id, phone, email")
@@ -556,7 +556,7 @@ export async function fillRoster(
       source.map((r) => r.player_id),
     )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
-  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
+  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim()).map((c) => c.player_id));
   // Inactive players stay behind (unless they're this season's captain or package deal)
   const { data: inactiveRows } = await db
     .from("players")
@@ -569,7 +569,7 @@ export async function fillRoster(
   const inactive = source.filter((r) => isInactive(r.player_id)).length;
   const skipped = source.filter((r) => !isInactive(r.player_id) && !reachable.has(r.player_id)).length;
   const usable = source.filter((r) => reachable.has(r.player_id) && !isInactive(r.player_id));
-  if (!usable.length) return { error: "Nobody from that season is active with both a phone and email on file." };
+  if (!usable.length) return { error: "Nobody from that season is active with a phone number on file." };
 
   const remove = data.roster.filter((r) => !keep.has(r.player_id)).map((r) => r.player_id);
   if (remove.length) {

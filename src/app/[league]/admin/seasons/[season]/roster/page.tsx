@@ -42,7 +42,8 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       .in("player_id", [...data.players.keys()])
       .returns<{ player_id: string; phone: string | null; email: string | null }[]>(),
   ]);
-  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
+  // Checking in needs a phone number (email is optional)
+  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim()).map((c) => c.player_id));
   const sortedOthers = [...(otherSeasons ?? [])].sort(compareSeasons);
   const order = new Map(sortedOthers.map((s, i) => [s.id, i]));
   // "Last season": the latest one that starts before this one (or the latest at all if this one has no start)

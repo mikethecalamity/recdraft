@@ -1,5 +1,6 @@
 import "server-only";
 import { getUser } from "./auth";
+import { captainLoginEmail } from "./captain-login";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { Team } from "./types";
 
@@ -7,7 +8,7 @@ export interface Viewer {
   userId: string | null;
   email: string | null;
   isAdmin: boolean;
-  /** Teams this person captains in the season (matched by their login email) */
+  /** Teams this person captains in the season (matched by their login email, or a stand-in for captains with none) */
   captainOf: string[];
 }
 
@@ -39,8 +40,9 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
         teams.map((t) => t.captain_player_id),
       )
       .returns<{ player_id: string; email: string | null }[]>();
-    const mine = new Set((contacts ?? []).filter((c) => c.email?.toLowerCase() === email).map((c) => c.player_id));
-    captainOf = teams.filter((t) => mine.has(t.captain_player_id)).map((t) => t.id);
+    const emailOf = new Map((contacts ?? []).map((c) => [c.player_id, c.email]));
+    // Their email, or the stand-in login of a captain with none
+    captainOf = teams.filter((t) => captainLoginEmail(t.captain_player_id, emailOf.get(t.captain_player_id)) === email).map((t) => t.id);
   }
   // Admins who linked their login to their player record ("Also a player"): that decides
   // which team they captain (email matches are ignored, e.g. one email on several test captains)

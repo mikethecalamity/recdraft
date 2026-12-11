@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { captainLoginEmail } from "@/lib/captain-login";
 import { isSiteAdmin } from "@/lib/site-admin";
 import { siteOrigin } from "@/lib/site-url";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
@@ -35,8 +36,8 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
     .select("email")
     .eq("player_id", link.captain_player_id)
     .maybeSingle<{ email: string | null }>();
-  const email = contact?.email?.trim().toLowerCase();
-  if (!email) return board;
+  // No email on file: they log in as a stand-in address (never mailed)
+  const email = captainLoginEmail(link.captain_player_id, contact?.email);
 
   const supabase = await createClient();
   const {
