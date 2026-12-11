@@ -6,6 +6,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { LeaguesTable, type LeagueRow } from "./leagues-table";
 import { SiteAdmins } from "./site-admins";
 import { TOPICS } from "@/lib/contact";
+import { DEFAULT_ABOUT, siteContent } from "@/lib/site-content";
+import { AboutEditor } from "./about-editor";
 
 export default function SystemPage() {
   return (
@@ -45,6 +47,7 @@ async function Dashboard() {
     >(),
   ]);
 
+  const about = await siteContent("about");
   const emailOf = new Map((users.data?.users ?? []).map((u) => [u.id, u.email ?? ""]));
   const count = <T extends { league_id: string }>(rows: T[] | null, keep: (r: T) => boolean = () => true) => {
     const m = new Map<string, number>();
@@ -126,6 +129,16 @@ async function Dashboard() {
 
       <Card title="Leagues">
         <LeaguesTable rows={rows} />
+      </Card>
+
+      <Card title="About page">
+        <AboutEditor body={about.body} isDefault={!about.updatedAt} defaultBody={DEFAULT_ABOUT} />
+        {about.updatedAt && (
+          <p className="-mt-2 text-xs text-neutral-500">
+            Last changed {when(about.updatedAt)}
+            {about.updatedBy ? ` by ${about.updatedBy}` : ""}
+          </p>
+        )}
       </Card>
 
       <Card title="Site admins">

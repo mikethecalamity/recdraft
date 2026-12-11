@@ -73,3 +73,17 @@ export async function setMessageStatus(id: string, resolved: boolean): Promise<{
   refresh();
   return {};
 }
+
+/** Saves the About page text (empty = back to the built-in text). */
+export async function saveAbout(_: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireSiteAdmin();
+  const body = String(formData.get("body") ?? "").trim();
+  if (body.length > 20000) return { error: "That's too long (20,000 characters max)." };
+  const db = createAdminClient();
+  const { error } = body
+    ? await db.from("site_content").upsert({ key: "about", body, updated_at: new Date().toISOString(), updated_by: me.email ?? null })
+    : await db.from("site_content").delete().eq("key", "about");
+  if (error) return { error: "Couldn't save the About page." };
+  refresh();
+  return { message: body ? "Saved. The About page is updated." : "Back to the built-in About text." };
+}
