@@ -54,6 +54,7 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
         </p>
         <ActionForm action={setPassword} resetOnSuccess>
           {league && <input type="hidden" name="league" value={league} />}
+          {reset === "1" && <input type="hidden" name="reset" value="1" />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="New password" hint="At least 8 characters.">
               <PasswordInput name="password" autoComplete="new-password" required minLength={8} />

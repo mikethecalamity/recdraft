@@ -136,7 +136,7 @@ export async function sendAccountPasswordReset(userId: string): Promise<{ error?
   const origin = (await headers()).get("origin") ?? "";
   const { error } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
     auth: { persistSession: false },
-  }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/account?reset=1` } });
+  }).auth.resetPasswordForEmail(email, { redirectTo: `${origin}/account?reset=1` });
   if (error) {
     const why =
       /rate limit/i.test(error.message) || error.status === 429

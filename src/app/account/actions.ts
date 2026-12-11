@@ -20,6 +20,12 @@ export async function setPassword(_: FormState, formData: FormData): Promise<For
     if (/weak|pwned|leaked/i.test(error.message)) return { error: "That password is too easy to guess. Try a longer one." };
     return { error: error.message };
   }
+  // From a "Forgot password" email: log out and back to the login page to use the new password
+  if (formData.get("reset") === "1") {
+    const email = (await supabase.auth.getUser()).data.user?.email ?? "";
+    await supabase.auth.signOut();
+    redirect(`/admin/login?reset=done&email=${encodeURIComponent(email)}`);
+  }
   // Just accepted an admin invite: on to the league's admin home
   const league = String(formData.get("league") ?? "");
   if (league === "admin") redirect("/admin"); // approved to start a league

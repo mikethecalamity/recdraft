@@ -52,7 +52,17 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
 }
 
 async function LinkError({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
-  const { error, captain } = await searchParams;
+  const { error, captain, reset } = await searchParams;
+  if (reset === "done") {
+    return (
+      <p
+        role="status"
+        className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
+      >
+        Password changed. Log in with your new password.
+      </p>
+    );
+  }
   if (captain === "1") {
     return (
       <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
