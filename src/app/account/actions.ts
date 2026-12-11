@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
@@ -19,5 +20,8 @@ export async function setPassword(_: FormState, formData: FormData): Promise<For
     if (/weak|pwned|leaked/i.test(error.message)) return { error: "That password is too easy to guess. Try a longer one." };
     return { error: error.message };
   }
+  // Just accepted an admin invite: on to the league's admin home
+  const league = String(formData.get("league") ?? "");
+  if (/^[a-z0-9-]+$/.test(league)) redirect(`/${league}/admin`);
   return { message: "Password saved. You can now log in with your email and password." };
 }

@@ -49,6 +49,7 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
           Set a password to log in without waiting for an email link. If you already have one, this changes it.
         </p>
         <ActionForm action={setPassword}>
+          {league && <input type="hidden" name="league" value={league} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="New password" hint="At least 8 characters.">
               <PasswordInput name="password" autoComplete="new-password" required minLength={8} />
