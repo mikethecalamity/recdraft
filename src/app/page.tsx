@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { createClient } from "@/lib/supabase/server";
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-10">
       <header className="space-y-2">
@@ -10,61 +9,58 @@ export default function Home() {
         <p className="text-neutral-500">Live draft boards for rec leagues.</p>
       </header>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">View a draft board</h2>
-        <Suspense fallback={<p className="text-sm text-neutral-500">Loading boards…</p>}>
-          <Boards />
+      <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="text-lg font-semibold">Go to your league</h2>
+        {/* Leagues aren't listed here: you go to your own league's page */}
+        <form action="/go" className="flex flex-wrap gap-2">
+          <label className="flex min-w-0 flex-1 items-center rounded-lg border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-900">
+            <span className="text-neutral-400">recdraft/</span>
+            <input
+              name="league"
+              required
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="your-league"
+              aria-label="Your league's address"
+              className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none"
+            />
+          </label>
+          <button type="submit" className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+            Go
+          </button>
+        </form>
+        <Suspense fallback={null}>
+          <NotFound searchParams={searchParams} />
         </Suspense>
+        <p className="text-sm text-neutral-500">Your league admin can tell you the address. It&apos;s usually short, like the league&apos;s initials.</p>
       </section>
 
       <section className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <h2 className="text-lg font-semibold">Join the draft</h2>
+        <h2 className="text-lg font-semibold">Captains</h2>
         <p className="text-sm text-neutral-500">
-          Captains: open the link your league admin emailed you to set your priority list and make your picks. No
-          password needed.
+          Open the login link your league sent you by text or email. No link? Go to your league&apos;s draft board and tap{" "}
+          <span className="font-medium">Join the draft</span>.
         </p>
       </section>
 
-      <footer className="text-sm">
-        <Link href="/admin" className="text-neutral-500 underline">
-          League admin
-        </Link>
-      </footer>
+      <section className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <h2 className="text-lg font-semibold">Run a league</h2>
+        <p className="text-sm text-neutral-500">Set up your league, players and seasons, then run the draft live.</p>
+        <p className="flex gap-4 text-sm">
+          <Link href="/admin/login" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            Log in
+          </Link>
+          <Link href="/admin/signup" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            Create an account
+          </Link>
+        </p>
+      </section>
     </main>
   );
 }
 
-async function Boards() {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("seasons")
-    .select("slug, name, status, leagues(slug, name)")
-    .eq("is_historical", false)
-    .order("created_at", { ascending: false })
-    .limit(20)
-    .returns<{ slug: string; name: string; status: string; leagues: { slug: string; name: string } }[]>();
-
-  if (!data?.length) {
-    return <p className="text-sm text-neutral-500">No drafts yet. Boards show up here once a league sets up a season.</p>;
-  }
-  return (
-    <ul className="space-y-2">
-      {data.map((s) => (
-        <li key={`${s.leagues.slug}/${s.slug}`}>
-          <Link
-            href={`/${s.leagues.slug}/${s.slug}`}
-            className="flex items-center justify-between rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
-          >
-            <span>
-              <span className="font-semibold">{s.leagues.name}</span>
-              <span className="block text-sm text-neutral-500">{s.name}</span>
-            </span>
-            {s.status === "drafting" && (
-              <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">LIVE</span>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
+async function NotFound({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  const { notfound } = await searchParams;
+  return notfound ? <p className="text-sm text-red-600 dark:text-red-400">That isn&apos;t a league address. Check the spelling and try again.</p> : null;
 }
