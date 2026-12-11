@@ -392,8 +392,8 @@ function ReviewBoard({
         <div>
           <h2 className="text-lg font-semibold">Review the board</h2>
           <p className="text-sm text-neutral-500">
-            Drag players to fix anything that came in wrong. Drop someone on another player to swap them, or in Undrafted to take them off
-            the board. Captains (★) stay put.
+            Fix anything that came in wrong: tap a player, then tap where they go (an open spot, another player to swap with, or Undrafted to
+            take them off the board). On a computer you can drag too. Captains (★) stay put.
           </p>
         </div>
         {changed && (
