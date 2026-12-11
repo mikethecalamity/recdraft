@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePager } from "@/components/pager";
 
 export type LeagueRow = {
   id: string;
@@ -19,18 +20,22 @@ export type LeagueRow = {
 export function LeaguesTable({ rows }: { rows: LeagueRow[] }) {
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
-  const shown = term ? rows.filter((r) => [r.name, r.slug, ...r.owners].some((v) => v.toLowerCase().includes(term))) : rows;
+  const matches = term ? rows.filter((r) => [r.name, r.slug, ...r.owners].some((v) => v.toLowerCase().includes(term))) : rows;
+  const { shown, controls, resetPage } = usePager(matches, rows.length);
   return (
     <div className="space-y-3">
       <input
         type="search"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setQ(e.target.value);
+          resetPage();
+        }}
         placeholder="Search by league, address or owner email"
         aria-label="Search leagues"
         className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900"
       />
-      {shown.length ? (
+      {matches.length ? (
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
           {shown.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
@@ -60,9 +65,8 @@ export function LeaguesTable({ rows }: { rows: LeagueRow[] }) {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-sm text-neutral-500">{rows.length ? "No leagues match." : "No leagues yet."}</p>
-      )}
+      ) : null}
+      {matches.length ? controls : <p className="text-sm text-neutral-500">{rows.length ? "No leagues match." : "No leagues yet."}</p>}
     </div>
   );
 }
