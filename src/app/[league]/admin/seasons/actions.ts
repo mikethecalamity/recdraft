@@ -6,7 +6,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
 import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
-import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
+import { captainContactProblems, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
@@ -165,7 +165,10 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     ...Object.fromEntries([...data.players.values()].map((p) => [p.id, playerName(p)])),
     ...Object.fromEntries(data.positions.map((p) => [p.id, p.name])),
   };
-  const problems = validateSeasonSetup(setup, { starting: true, names });
+  const problems = [
+    ...validateSeasonSetup(setup, { starting: true, names }),
+    ...(await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players)),
+  ];
   if (problems.length) return { error: problems[0] };
 
   const locked = initialLockedPicks(buildPickOrder(setup));
@@ -175,6 +178,8 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     p_locked_picks: locked.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId })),
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
+  // Just started: go to the board, which offers to send captains their login links
+  if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);
   refresh();
   return {};
 }
@@ -289,6 +294,10 @@ export async function saveTeam(
   if (!player) return { error: "Pick a player." };
   if (!roundOk(input.captainRound, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
   // Captains who play are season players: they come from the roster. Coaches can be anyone.
+  if (!renameOnly) {
+    const missing = await captainContactProblems(createAdminClient(), [player.id], new Map());
+    if (missing.length) return { error: `Add a phone and email for ${player.first_name} on the Players page first: captains get their login link by text or email.` };
+  }
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
   }

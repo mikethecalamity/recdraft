@@ -1,0 +1,170 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { BoardData } from "@/lib/board-data";
+import { captainTextLinks, emailCaptainLinks } from "./actions";
+
+type Row = { email?: "sent" | string; link?: string; textError?: string; texted?: boolean };
+
+/** Opens the admin's messaging app with one captain's personal login link typed in. */
+function textHref(phone: string, body: string): string {
+  const number = phone.replace(/[^\d+]/g, "");
+  const ios = /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
+  return `sms:${number}${ios ? "&" : "?"}body=${encodeURIComponent(body)}`;
+}
+
+/**
+ * "Send login links to captains?": shown right after the draft starts (and from
+ * the admin bar). Email goes out automatically; texts open the admin's own
+ * messaging app, one tap per captain, with that captain's personal link.
+ */
+export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () => void }) {
+  const captains = data.captainContacts ?? [];
+  const team = new Map(data.teams.map((t) => [t.id, t.name]));
+  const [byEmail, setByEmail] = useState(captains.some((c) => c.email));
+  const [byText, setByText] = useState(captains.some((c) => c.phone));
+  const [rows, setRows] = useState<Record<string, Row> | null>(null);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+
+  async function send() {
+    setSending(true);
+    setError(null);
+    const next: Record<string, Row> = Object.fromEntries(captains.map((c) => [c.teamId, {}]));
+    if (byEmail) {
+      const r = await emailCaptainLinks(data.league.slug, data.season.slug);
+      if (r.error) setError(r.error);
+      for (const x of r.results ?? []) next[x.teamId].email = x.error ?? "sent";
+    }
+    if (byText) {
+      const r = await captainTextLinks(data.league.slug, data.season.slug);
+      if (r.error) setError(r.error);
+      for (const x of r.links ?? []) {
+        next[x.teamId].link = x.link;
+        next[x.teamId].textError = x.error;
+      }
+    }
+    setRows(next);
+    setSending(false);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Send login links to captains"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl dark:bg-neutral-900"
+      >
+        <div>
+          <h2 className="text-lg font-bold">Send login links to captains?</h2>
+          <p className="text-sm text-neutral-500">Each captain gets their own link that logs them in to draft from their phone.</p>
+        </div>
+
+        {!rows ? (
+          <>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Send by</legend>
+              <label className="flex items-start gap-3">
+                <input type="checkbox" checked={byEmail} onChange={(e) => setByEmail(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
+                <span>
+                  <span className="text-sm font-medium">Email</span>
+                  <span className="block text-xs text-neutral-500">Sent automatically to each captain.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3">
+                <input type="checkbox" checked={byText} onChange={(e) => setByText(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
+                <span>
+                  <span className="text-sm font-medium">Text</span>
+                  <span className="block text-xs text-neutral-500">
+                    You&apos;ll get a Text button per captain that opens your messages with their link ready to send.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+            <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+              {captains.map((c) => (
+                <li key={c.teamId} className="flex flex-wrap justify-between gap-x-3 py-1.5">
+                  <span className="font-medium">
+                    {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
+                  </span>
+                  <span className="text-neutral-500">{[c.phone, c.email].filter(Boolean).join(" · ") || "No contact info"}</span>
+                </li>
+              ))}
+            </ul>
+            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+                Not now
+              </button>
+              <button
+                type="button"
+                onClick={send}
+                disabled={sending || (!byEmail && !byText)}
+                title={!byEmail && !byText ? "Pick email, text, or both" : undefined}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {sending ? "Sending…" : "Send links"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+              {captains.map((c) => {
+                const row = rows[c.teamId] ?? {};
+                return (
+                  <li key={c.teamId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="min-w-0">
+                      <span className="block font-medium">
+                        {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
+                      </span>
+                      {byEmail && (
+                        <span className={`block text-xs ${row.email === "sent" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                          {row.email === "sent" ? `✓ Emailed ${c.email}` : `Email: ${row.email}`}
+                        </span>
+                      )}
+                      {byText && row.textError && <span className="block text-xs text-red-600 dark:text-red-400">Text: {row.textError}</span>}
+                    </span>
+                    {byText && row.link && c.phone && (
+                      <a
+                        href={textHref(c.phone, `Hi ${c.name.split(" ")[0]}! Here's your login for the ${data.season.name} draft: ${row.link}`)}
+                        onClick={() => setRows((rs) => ({ ...rs!, [c.teamId]: { ...row, texted: true } }))}
+                        className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                          row.texted
+                            ? "border border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+                            : "bg-emerald-600 text-white hover:bg-emerald-700"
+                        }`}
+                      >
+                        {row.texted ? "✓ Text again" : `Text ${c.name.split(" ")[0]}`}
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {byText && (
+              <p className="text-xs text-neutral-500">
+                Each link logs that captain in once, and expires after a while (an hour by default). Captains can always get a new one from the
+                Join the draft page.
+              </p>
+            )}
+            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            <div className="flex justify-end">
+              <button type="button" onClick={onClose} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+                Done
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadSeasonData, seasonDates, seasonProblems } from "@/lib/seasons";
+import { captainContactProblems, loadSeasonData, seasonDates, seasonProblems } from "@/lib/seasons";
 import type { requireLeagueAdmin } from "@/lib/auth";
 import type { League, Season } from "@/lib/types";
 import { ArchiveButton, DeleteSeasonButton, StartDraftButton } from "./season-controls";
@@ -25,7 +25,11 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
     await Promise.all(
       active
         .filter((s) => s.status === "setup")
-        .map(async (s) => [s.id, seasonProblems(await loadSeasonData(supabase, s))] as const),
+        .map(async (s) => {
+          const data = await loadSeasonData(supabase, s);
+          const contacts = await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players);
+          return [s.id, [...seasonProblems(data), ...contacts]] as const;
+        }),
     ),
   );
 

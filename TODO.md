@@ -11,19 +11,30 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       choice fields, "Draft #1 on my list" when it's your turn (no auto-pick; only that captain sees it)
 - [x] Captain team summary: contacts, Text team and Email team (after the draft, whole team)
 - [x] Join draft page: captain enters their email, gets a login link if it matches a captain
+- [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
+      one); captains need a phone and email
 - [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
 - [ ] Trades after the draft (N-for-N, admin approval), before lock
 - [ ] Link package deals from the player page (past seasons)
 
 ## 2. First after the MVP
 
-- [ ] Timer (priority 1): a clock on the board counting how long the team on the clock has been picking.
+- [ ] Email (priority 1): connect a custom SMTP provider (Resend or Brevo) in Supabase → Authentication →
+      SMTP Settings. Needed before anyone besides you gets email (admin invites, captain login links)
+  - [ ] With the same provider: email the site admins when a contact message comes in
+        (the inbox and red count already work without it)
+  - [ ] Update Supabase email templates to the `/auth/confirm` links in the README (may unlock once
+        custom SMTP is connected). Until then, email links only work in the same browser that requested them
+- [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
+      service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
+      "Send captain links" pop-up opens the admin's own messages app, one tap per captain
+- [ ] Timer (priority 3): a clock on the board counting how long the team on the clock has been picking.
       Display only: it doesn't skip or pick for anyone
-- [ ] Sponsor links (priority 2) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
+- [ ] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
-- [ ] Auto-drafting (priority 3): when a captain's time runs out (or they're marked away), draft the top
+- [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
 - [ ] Mock drafts: practice boards (admins and captains) that don't touch the real draft or history. Reuse the
@@ -36,13 +47,6 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 3. Go live
 
-- [ ] Connect a custom SMTP provider (Resend or Brevo) in Supabase → Authentication → SMTP Settings.
-      Needed before anyone besides you gets email (admin invites, captain login links)
-- [ ] With the same email provider: email the site admins when a contact message comes in
-      (the inbox and red count already work without it)
-- [ ] Update Supabase email templates to the `/auth/confirm` links in the README
-      (needs Pro, or may unlock once custom SMTP is connected). Until then, email
-      links only work in the same browser that requested them
 - [ ] Deploy (e.g. Vercel) and pick a domain; update Supabase Site URL and redirect URLs; add
       SITE_ADMIN_EMAILS to the hosting settings
 - [ ] Two-step verification (authenticator app) required for site admins

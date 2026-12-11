@@ -9,11 +9,12 @@ import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
 import { makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
+import { CaptainLinks } from "./captain-links";
 
 type Tab = "board" | "teams" | "available";
 
 /** Public draft board: live grid, team rosters, available players and player cards. */
-export function DraftBoard({ data }: { data: BoardData }) {
+export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; askToSendLinks?: boolean }) {
   const { board, players, positions, teams, season, league, preview } = data;
   const [tab, setTab] = useState<Tab>(board ? "board" : "available");
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
@@ -24,6 +25,12 @@ export function DraftBoard({ data }: { data: BoardData }) {
   useLiveRefresh(season.id);
   // Captains only: their private priority list
   const myList = useMyList(data);
+  // Admins: "Send login links to captains?" (right after starting, or from the admin bar)
+  const [linksOpen, setLinksOpen] = useState(askToSendLinks && !!data.captainContacts);
+  const closeLinks = () => {
+    setLinksOpen(false);
+    if (askToSendLinks) window.history.replaceState(null, "", window.location.pathname);
+  };
 
   // Picking: the captain on the clock, or any admin, can draft from the board
   const clock = !preview && season.status === "drafting" ? board?.onClock : null;
@@ -120,7 +127,8 @@ export function DraftBoard({ data }: { data: BoardData }) {
         )}
       </header>
 
-      <ViewerBanner data={data} canPick={canPick} myList={myList} />
+      <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
+      {linksOpen && <CaptainLinks data={data} onClose={closeLinks} />}
       {!data.viewer.signedIn && season.status !== "locked" && !season.archived && (
         <p className="text-sm text-neutral-500">
           Captain?{" "}
@@ -899,7 +907,17 @@ type PickContext = {
 };
 
 /** "You're on the clock", "3 picks until your turn", or admin controls. */
-function ViewerBanner({ data, canPick, myList }: { data: BoardData; canPick: boolean; myList: MyList | null }) {
+function ViewerBanner({
+  data,
+  canPick,
+  myList,
+  onSendLinks,
+}: {
+  data: BoardData;
+  canPick: boolean;
+  myList: MyList | null;
+  onSendLinks: () => void;
+}) {
   const { viewer, board, season, teams } = data;
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -976,6 +994,17 @@ function ViewerBanner({ data, canPick, myList }: { data: BoardData; canPick: boo
             className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
           >
             Draft #{myList!.rank(topPick)} on my list: {data.players[topPick]?.name}
+          </button>
+        )}
+        {viewer.isAdmin && data.captainContacts && season.status === "drafting" && (
+          <button
+            type="button"
+            onClick={onSendLinks}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+              mine ? "bg-white/20 hover:bg-white/30" : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+            }`}
+          >
+            Send captain links
           </button>
         )}
         {viewer.isAdmin && season.status === "complete" && !season.archived && (

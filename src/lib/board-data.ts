@@ -53,6 +53,8 @@ export interface BoardData {
   pickable: string[];
   /** Only for a captain viewing their own season: their private priority lists and team contacts */
   captain: CaptainData | null;
+  /** Only for admins: each captain's contact info, for sending login links */
+  captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
 }
 
 export interface CaptainData {
@@ -166,6 +168,24 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
 
   const captain = viewer.captainOf.length ? await loadCaptainData(viewer.captainOf, data) : null;
+  let captainContacts: BoardData["captainContacts"] = null;
+  if (viewer.isAdmin) {
+    const { data: rows } = await createAdminClient()
+      .from("player_contacts")
+      .select("player_id, phone, email")
+      .in("player_id", data.teams.map((t) => t.captain_player_id))
+      .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+    const byPlayer = new Map((rows ?? []).map((r) => [r.player_id, r]));
+    captainContacts = [...data.teams]
+      .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99))
+      .map((t) => ({
+        teamId: t.id,
+        playerId: t.captain_player_id,
+        name: playerName(data.players.get(t.captain_player_id)),
+        phone: byPlayer.get(t.captain_player_id)?.phone ?? null,
+        email: byPlayer.get(t.captain_player_id)?.email ?? null,
+      }));
+  }
 
   const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
 
@@ -201,6 +221,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
     pickable,
     captain,
+    captainContacts,
   };
 }
 

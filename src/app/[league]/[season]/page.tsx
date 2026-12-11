@@ -8,15 +8,17 @@ export async function generateMetadata({ params }: PageProps<"/[league]/[season]
   return { title: `${season} draft · ${league} · RecDraft` };
 }
 
-export default function BoardPage({ params }: PageProps<"/[league]/[season]">) {
+export default function BoardPage({ params, searchParams }: PageProps<"/[league]/[season]">) {
   return (
     <Suspense fallback={<p className="p-6 text-neutral-500">Loading the board…</p>}>
-      <Board params={params} />
+      <Board params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Board({ params }: { params: PageProps<"/[league]/[season]">["params"] }) {
+async function Board({ params, searchParams }: Pick<PageProps<"/[league]/[season]">, "params" | "searchParams">) {
   const { league, season } = await params;
-  return <DraftBoard data={await loadBoard(league, season)} />;
+  const { links } = await searchParams;
+  // ?links=1 right after Start Draft: offer to send captains their login links
+  return <DraftBoard data={await loadBoard(league, season)} askToSendLinks={links === "1"} />;
 }

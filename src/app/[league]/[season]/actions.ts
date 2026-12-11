@@ -1,5 +1,8 @@
 "use server";
 
+import { createClient as createStatelessClient } from "@supabase/supabase-js";
+import { headers } from "next/headers";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { refresh } from "next/cache";
 import { buildPickOrder, currentSlot, lastUndoablePick, validatePick } from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
@@ -128,4 +131,88 @@ export async function savePriorityList(leagueSlug: string, seasonSlug: string, t
     if (error) return { error: "Couldn't save your list." };
   }
   return {};
+}
+
+/** For the admin's "Send login links" pop-up: who to send to, checked as an admin. */
+async function captainsForLinks(leagueSlug: string, seasonSlug: string) {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." } as const;
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  if (!viewer.isAdmin) return { error: "Only league admins can send login links." } as const;
+  const { data: contacts } = await ctx.db
+    .from("player_contacts")
+    .select("player_id, phone, email")
+    .in("player_id", ctx.data.teams.map((t) => t.captain_player_id))
+    .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+  const by = new Map((contacts ?? []).map((c) => [c.player_id, c]));
+  const origin = (await headers()).get("origin") ?? "";
+  return {
+    ctx,
+    origin,
+    captains: ctx.data.teams.map((t) => ({
+      teamId: t.id,
+      firstName: ctx.data.players.get(t.captain_player_id)?.first_name ?? "",
+      email: by.get(t.captain_player_id)?.email?.trim().toLowerCase() || null,
+      phone: by.get(t.captain_player_id)?.phone?.trim() || null,
+    })),
+  };
+}
+
+type LinkResult = { teamId: string; error?: string };
+
+/** Emails every captain their login link (through the Supabase email setup). */
+export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string): Promise<{ error?: string; results?: LinkResult[] }> {
+  const r = await captainsForLinks(leagueSlug, seasonSlug);
+  if ("error" in r) return { error: r.error };
+  const auth = createStatelessClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false } }).auth;
+  const results: LinkResult[] = [];
+  for (const c of r.captains) {
+    if (!c.email) {
+      results.push({ teamId: c.teamId, error: "No email on file" });
+      continue;
+    }
+    const { error } = await auth.signInWithOtp({
+      email: c.email,
+      options: { shouldCreateUser: true, emailRedirectTo: `${r.origin}/${leagueSlug}/${seasonSlug}` },
+    });
+    results.push({
+      teamId: c.teamId,
+      error: !error
+        ? undefined
+        : error.status === 429
+          ? "Too many emails right now; try again soon"
+          : /not authorized/i.test(error.message)
+            ? "Email setup (SMTP) needed to reach this address"
+            : "Couldn't send",
+    });
+  }
+  return { results };
+}
+
+/**
+ * Personal login links for texting captains from the admin's own phone.
+ * Each link logs that captain straight in (once; it expires like email links do).
+ */
+export async function captainTextLinks(leagueSlug: string, seasonSlug: string): Promise<{ error?: string; links?: { teamId: string; link?: string; error?: string }[] }> {
+  const r = await captainsForLinks(leagueSlug, seasonSlug);
+  if ("error" in r) return { error: r.error };
+  const admin = createAdminClient().auth.admin;
+  const next = encodeURIComponent(`/${leagueSlug}/${seasonSlug}`);
+  const links: { teamId: string; link?: string; error?: string }[] = [];
+  for (const c of r.captains) {
+    if (!c.phone || !c.email) {
+      links.push({ teamId: c.teamId, error: !c.phone ? "No phone on file" : "No email on file" });
+      continue;
+    }
+    // Login links need an account: make one for first-time captains (already-exists errors are fine)
+    await admin.createUser({ email: c.email, email_confirm: true });
+    const { data, error } = await admin.generateLink({ type: "magiclink", email: c.email });
+    const hash = data?.properties?.hashed_token;
+    links.push(
+      error || !hash
+        ? { teamId: c.teamId, error: "Couldn't make a link" }
+        : { teamId: c.teamId, link: `${r.origin}/auth/confirm?token_hash=${hash}&type=magiclink&next=${next}` },
+    );
+  }
+  return { links };
 }

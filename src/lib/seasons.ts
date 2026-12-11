@@ -154,3 +154,20 @@ export async function teamCaptains(supabase: Db, seasonIds: string[]): Promise<M
     (data ?? []).map((t) => [`${t.season_id}:${t.name || defaultTeamName(t.captain ?? undefined)}`, playerName(t.captain ?? undefined)]),
   );
 }
+
+/**
+ * Captains need a phone and email: their login link goes out by text or email.
+ * Returns a message per captain who's missing one (pass the captains' player ids).
+ */
+export async function captainContactProblems(supabase: Db, captainIds: string[], players: Map<string, Player>): Promise<string[]> {
+  if (!captainIds.length) return [];
+  const { data } = await supabase
+    .from("player_contacts")
+    .select("player_id, phone, email")
+    .in("player_id", captainIds)
+    .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+  const ok = new Set((data ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
+  return captainIds
+    .filter((id) => !ok.has(id))
+    .map((id) => `Captain ${playerName(players.get(id))} needs a phone and email (Players page) to get their login link.`);
+}

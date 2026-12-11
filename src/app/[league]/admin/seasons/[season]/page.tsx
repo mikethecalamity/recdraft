@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { Card, Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { currentSlot, buildPickOrder, draftPool, requiredPlayerCount } from "@/lib/draft";
-import { loadSeason, loadSeasonData, playerName, seasonDates, seasonProblems } from "@/lib/seasons";
+import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonDates, seasonProblems } from "@/lib/seasons";
 import { displayUrl } from "@/lib/url";
 import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
@@ -23,7 +23,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
   const data = await loadSeasonData(supabase, season);
   const base = `/${league.slug}/admin/seasons/${season.slug}`;
 
-  const problems = season.status === "setup" ? seasonProblems(data) : [];
+  const problems =
+    season.status === "setup"
+      ? [...seasonProblems(data), ...(await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players))]
+      : [];
   const pool = draftPool(data.setup).length;
   const required = requiredPlayerCount(data.setup);
   const realPicks = data.picks.filter((p) => !p.is_locked).length;
