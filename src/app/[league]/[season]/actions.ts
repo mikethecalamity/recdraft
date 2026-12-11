@@ -210,13 +210,19 @@ async function permanentLinks(r: Extract<Awaited<ReturnType<typeof captainsForLi
 }
 
 /** Emails every captain their permanent link, from the league ("BVLA via RecDraft"). */
-export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string): Promise<{ error?: string; results?: LinkResult[] }> {
+export async function emailCaptainLinks(
+  leagueSlug: string,
+  seasonSlug: string,
+  /** Only these teams' captains (all when left out) */
+  teamIds?: string[],
+): Promise<{ error?: string; results?: LinkResult[] }> {
   const r = await captainsForLinks(leagueSlug, seasonSlug);
   if ("error" in r) return { error: r.error };
   const links = await permanentLinks(r);
   const minute = Math.floor(Date.now() / 60_000);
   const results: LinkResult[] = [];
   for (const c of r.captains) {
+    if (teamIds && !teamIds.includes(c.teamId)) continue;
     const link = links.get(c.teamId);
     if (!c.email || !link) {
       results.push({ teamId: c.teamId, link, error: "No email on file" });

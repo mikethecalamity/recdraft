@@ -36,6 +36,16 @@ export function CaptainLinks({
 }) {
   const team = new Map(Object.entries(teamNames));
   const [byEmail, setByEmail] = useState(captains.some((c) => c.email));
+  // Who gets sent their link (unchecked captains just get a Copy link button)
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(captains.filter((c) => c.email).map((c) => c.teamId)));
+  const toggle = (teamId: string) =>
+    setChosen((s) => {
+      const n = new Set(s);
+      if (n.has(teamId)) n.delete(teamId);
+      else n.add(teamId);
+      return n;
+    });
+  const sendTo = byEmail ? captains.filter((c) => chosen.has(c.teamId)) : [];
   // Texting comes later (automatic texting is on the to-do list)
   const byText = false;
   const [rows, setRows] = useState<Record<string, Row> | null>(null);
@@ -52,18 +62,21 @@ export function CaptainLinks({
     setSending(true);
     setError(null);
     const next: Record<string, Row> = Object.fromEntries(captains.map((c) => [c.teamId, {}]));
-    if (byEmail) {
-      const r = await emailCaptainLinks(leagueSlug, seasonSlug);
+    // Everyone's link (to copy), then email the checked captains
+    const all = await captainTextLinks(leagueSlug, seasonSlug);
+    if (all.error) setError(all.error);
+    for (const x of all.links ?? []) next[x.teamId].link = x.link;
+    if (sendTo.length) {
+      const r = await emailCaptainLinks(
+        leagueSlug,
+        seasonSlug,
+        sendTo.map((c) => c.teamId),
+      );
       if (r.error) setError(r.error);
       for (const x of r.results ?? []) {
         next[x.teamId].email = x.error ?? "sent";
-        next[x.teamId].link = x.link;
+        next[x.teamId].link = x.link ?? next[x.teamId].link;
       }
-    } else {
-      // Just the links, to copy
-      const r = await captainTextLinks(leagueSlug, seasonSlug);
-      if (r.error) setError(r.error);
-      for (const x of r.links ?? []) next[x.teamId].link = x.link;
     }
     if (byText) {
       const r = await captainTextLinks(leagueSlug, seasonSlug);
@@ -107,7 +120,7 @@ export function CaptainLinks({
                 />
                 <span>
                   <span className="text-sm font-medium">Email</span>
-                  <span className="block text-xs text-neutral-500">Sent automatically to each captain.</span>
+                  <span className="block text-xs text-neutral-500">Sent automatically to each checked captain.</span>
                 </span>
               </label>
               <label className="flex cursor-not-allowed items-start gap-3 opacity-50">
@@ -122,14 +135,26 @@ export function CaptainLinks({
             </fieldset>
             <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
               {captains.map((c) => (
-                <li key={c.teamId} className="flex flex-wrap justify-between gap-x-3 py-1.5">
-                  <span className="font-medium">
-                    {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
-                  </span>
-                  {/* Only what will actually be used: the email if Email is checked, the phone if Text is */}
-                  <span className="text-neutral-500">
-                    {[byText && (c.phone || "No phone"), byEmail && (c.email || "No email")].filter(Boolean).join(" · ")}
-                  </span>
+                <li key={c.teamId}>
+                  <label className={`flex items-start gap-3 py-1.5 ${byEmail && c.email ? "cursor-pointer" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={byEmail && chosen.has(c.teamId)}
+                      disabled={!byEmail || !c.email}
+                      onChange={() => toggle(c.teamId)}
+                      aria-label={`Send ${c.name} their link`}
+                      className="mt-0.5 h-4 w-4 accent-emerald-600"
+                    />
+                    <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
+                      <span className="font-medium">
+                        {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
+                      </span>
+                      {/* Only what will actually be used: the email if Email is checked, the phone if Text is */}
+                      <span className="text-neutral-500">
+                        {[byText && (c.phone || "No phone"), byEmail && (c.email || "No email")].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                  </label>
                 </li>
               ))}
             </ul>
@@ -148,7 +173,11 @@ export function CaptainLinks({
                 disabled={sending}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {sending ? "Sending…" : byEmail ? "Send links" : "Show links to copy"}
+                {sending
+                  ? "Sending…"
+                  : sendTo.length
+                    ? `Send to ${sendTo.length} captain${sendTo.length === 1 ? "" : "s"}`
+                    : "Show links to copy"}
               </button>
             </div>
           </>
@@ -163,7 +192,7 @@ export function CaptainLinks({
                       <span className="block font-medium">
                         {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
                       </span>
-                      {byEmail && (
+                      {row.email && (
                         <span
                           className={`block text-xs ${row.email === "sent" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
                         >
