@@ -61,6 +61,8 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
   const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
 
   useLiveRefresh(season.id);
+  // Live draft: a dot by each team shows whether its captain has the board open
+  const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
   const myList = useMyList(data);
   // Admins: "Send login links to captains?" (right after starting, or from the admin bar)
@@ -263,7 +265,14 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
 
       {tab === "board" && board && (
         <>
-          <Grid board={board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={preview} />
+          <Grid
+            board={board}
+            data={data}
+            colorOf={colorOf}
+            onOpen={setOpenPlayer}
+            preview={preview}
+            online={season.status === "drafting" ? online : undefined}
+          />
           <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
         </>
       )}
@@ -299,6 +308,35 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
 }
 
 /** Refreshes the page data whenever a pick, team or the season changes. */
+/**
+ * Which captains have the board open right now (Supabase Realtime presence).
+ * Captains announce their team(s) while the page is open; everyone listens.
+ */
+function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean): Set<string> {
+  const [online, setOnline] = useState<Set<string>>(new Set());
+  const teamsKey = myTeams.join(",");
+  useEffect(() => {
+    if (!live) return;
+    const supabase = createClient();
+    const channel = supabase.channel(`presence:${seasonId}`, { config: { presence: { key: crypto.randomUUID() } } });
+    channel
+      .on("presence", { event: "sync" }, () => {
+        const teams = new Set<string>();
+        for (const metas of Object.values(channel.presenceState<{ teams?: string[] }>())) {
+          for (const m of metas) for (const t of m.teams ?? []) teams.add(t);
+        }
+        setOnline(teams);
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED" && teamsKey) await channel.track({ teams: teamsKey.split(",") });
+      });
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [seasonId, teamsKey, live]);
+  return live ? online : new Set();
+}
+
 function useLiveRefresh(seasonId: string) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -341,12 +379,15 @@ function Grid({
   colorOf,
   onOpen,
   preview,
+  online,
 }: {
   board: NonNullable<BoardData["board"]>;
   data: BoardData;
   colorOf: ColorOf;
   onOpen: (id: string) => void;
   preview: boolean;
+  /** Live draft: teams whose captain has the board open */
+  online?: Set<string>;
 }) {
   const teamById = new Map(data.teams.map((t) => [t.id, t]));
   return (
@@ -370,7 +411,18 @@ function Grid({
                   <span className="block text-xs font-normal text-neutral-500">
                     {preview ? "\u00a0" : `#${board.teamOrder.indexOf(id) + 1}`}
                   </span>
-                  <TeamName data={data} team={team} className="text-sm font-bold lg:text-base" />
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {online && (
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${online.has(id) ? "bg-emerald-500" : "border border-neutral-400 dark:border-neutral-600"}`}
+                        title={online.has(id) ? "Captain is connected" : "Captain isn't connected"}
+                        aria-label={online.has(id) ? "Captain connected" : "Captain not connected"}
+                      />
+                    )}
+                    <span className="min-w-0">
+                      <TeamName data={data} team={team} className="text-sm font-bold lg:text-base" />
+                    </span>
+                  </span>
                 </th>
               );
             })}
