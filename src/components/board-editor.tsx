@@ -1,18 +1,10 @@
 "use client";
 
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  TouchSensor,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
+import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useState } from "react";
 import { movePlayer, occupants, overallPick, spotKey, type BoardShape, type Placement, type Spot } from "@/lib/board-edit";
+import { SelectedTouchSensor, mergeHandlers, useHold } from "./hold-select";
+import { useUndoToast } from "./undo-toast";
 
 export interface EditorPlayer {
   name: string;
@@ -25,9 +17,10 @@ export interface EditorPlayer {
 }
 
 /**
- * A draft board you can rearrange by dragging: player to another spot (swaps
- * with whoever's there), to the Undrafted tray, or from the tray into a spot.
- * Works with a mouse and with touch.
+ * A draft board you can rearrange: move a player to another spot (swaps with
+ * whoever's there), to the Undrafted tray, or from the tray into a spot.
+ * Mouse: just drag. Touch: hold a player to select them (✕ unselects), then
+ * press again and drag. Every move can be undone from the bar at the bottom.
  */
 export function BoardEditor({
   shape,
@@ -43,10 +36,12 @@ export function BoardEditor({
   onChange: (next: Placement) => void;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
+  // Held on a phone: highlighted and ready to drag
+  const [selected, setSelected] = useState<string | null>(null);
+  const undo = useUndoToast();
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    // Hold briefly on phones so the board can still scroll
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
   );
   const at = occupants(placement);
   const locked = new Set(Object.entries(players).filter(([, p]) => p.locked).map(([id]) => id));
@@ -54,15 +49,39 @@ export function BoardEditor({
     .filter((id) => !placement[id])
     .sort((a, b) => players[a].name.localeCompare(players[b].name));
 
+  const where = (spot: Spot | null) => (spot ? `${teams[spot.team]}, round ${spot.round}` : "Undrafted");
+
+  /** Moves a player, with an Undo. */
+  function move(id: string, to: Spot | null) {
+    const next = movePlayer(placement, id, to, locked);
+    if (next === placement) return;
+    setSelected(null);
+    const other = to ? at.get(spotKey(to)) : undefined;
+    const before = placement;
+    onChange(next);
+    undo.show(other && other !== id ? `Swapped ${players[id].name} and ${players[other].name}` : `Moved ${players[id].name} to ${where(to)}`, () =>
+      onChange(before),
+    );
+  }
+
   function onDragEnd(e: DragEndEvent) {
     setDragging(null);
-    const id = String(e.active.id);
-    const target = e.over?.id ? String(e.over.id) : null;
-    if (!target) return;
-    const to: Spot | null = target === "undrafted" ? null : { team: Number(target.split(":")[0]), round: Number(target.split(":")[1]) };
-    const next = movePlayer(placement, id, to, locked);
-    if (next !== placement) onChange(next);
+    const over = e.over?.id ? String(e.over.id) : null;
+    if (!over) return; // dropped nowhere: stays selected
+    const to: Spot | null = over === "undrafted" ? null : { team: Number(over.split(":")[0]), round: Number(over.split(":")[1]) };
+    move(String(e.active.id), to);
   }
+
+  const chip = (id: string) => (
+    <Chip
+      id={id}
+      player={players[id]}
+      hidden={dragging === id}
+      selected={selected === id}
+      onSelect={() => !locked.has(id) && setSelected(id)}
+      onUnselect={() => setSelected(null)}
+    />
+  );
 
   return (
     <DndContext
@@ -72,6 +91,15 @@ export function BoardEditor({
       onDragCancel={() => setDragging(null)}
     >
       <div className="space-y-4">
+        <p className="text-xs text-neutral-500">
+          {selected ? (
+            <span className="font-medium text-emerald-700 dark:text-emerald-400">
+              {players[selected].name} is selected: press and drag them where they go, or tap ✕ to unselect.
+            </span>
+          ) : (
+            "On a phone: hold a player to select them, then press again and drag."
+          )}
+        </p>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <table className="w-full min-w-max border-separate border-spacing-1">
             <thead>
@@ -97,7 +125,7 @@ export function BoardEditor({
                     return (
                       <td key={t} className="p-0 align-top">
                         <SpotCell spot={spot} overall={overallPick(shape, spot)} blocked={!!id && locked.has(id)}>
-                          {id && <Chip id={id} player={players[id]} hidden={dragging === id} />}
+                          {id && chip(id)}
                         </SpotCell>
                       </td>
                     );
@@ -110,18 +138,19 @@ export function BoardEditor({
         <Tray count={undrafted.length}>
           {undrafted.map((id) => (
             <div key={id} className="w-40">
-              <Chip id={id} player={players[id]} hidden={dragging === id} />
+              {chip(id)}
             </div>
           ))}
         </Tray>
       </div>
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          <div className="w-40 rotate-2 shadow-lg">
-            <ChipBody player={players[dragging]} />
+          <div className="w-40 rotate-2 scale-105 shadow-xl">
+            <ChipBody player={players[dragging]} selected />
           </div>
         )}
       </DragOverlay>
+      {undo.element}
     </DndContext>
   );
 }
@@ -155,31 +184,68 @@ function Tray({ count, children }: { count: number; children: React.ReactNode })
       {count ? (
         <div className="flex flex-wrap gap-2">{children}</div>
       ) : (
-        <p className="text-sm text-neutral-500">Drag a player here to take them off the board.</p>
+        <p className="text-sm text-neutral-500">Move a player here to take them off the board.</p>
       )}
     </div>
   );
 }
 
-function Chip({ id, player, hidden }: { id: string; player: EditorPlayer; hidden: boolean }) {
+function Chip({
+  id,
+  player,
+  hidden,
+  selected,
+  onSelect,
+  onUnselect,
+}: {
+  id: string;
+  player: EditorPlayer;
+  hidden: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  onUnselect: () => void;
+}) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id, disabled: player.locked });
+  const hold = useHold(onSelect);
   return (
     <div
       ref={setNodeRef}
-      {...listeners}
+      data-selected={selected ? "true" : "false"}
       {...attributes}
-      className={`h-14 ${player.locked ? "cursor-default" : "cursor-grab touch-manipulation active:cursor-grabbing"} ${hidden ? "opacity-30" : ""}`}
+      {...mergeHandlers(listeners, hold)}
+      // Selected players take the finger for dragging; everyone else lets the page scroll.
+      // No text selection or iPhone copy/share menu while holding.
+      className={`relative h-14 select-none [-webkit-touch-callout:none] ${selected ? "touch-none" : ""} ${
+        player.locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"
+      } ${hidden ? "opacity-30" : ""}`}
     >
-      <ChipBody player={player} />
+      <ChipBody player={player} selected={selected} />
+      {selected && (
+        <button
+          type="button"
+          aria-label={`Unselect ${player.name}`}
+          onTouchStart={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onUnselect();
+          }}
+          className="absolute -right-2 -top-2 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-neutral-800 text-xs text-white shadow"
+        >
+          ✕
+        </button>
+      )}
     </div>
   );
 }
 
-function ChipBody({ player }: { player: EditorPlayer }) {
+function ChipBody({ player, selected = false }: { player: EditorPlayer; selected?: boolean }) {
   const c = player.color;
   return (
     <div
-      className="relative flex h-14 flex-col justify-center rounded-md border border-neutral-200 bg-white px-2 dark:border-neutral-800 dark:bg-neutral-900"
+      className={`relative flex h-14 flex-col justify-center rounded-md border bg-white px-2 transition dark:bg-neutral-900 ${
+        selected ? "z-10 -translate-y-0.5 border-emerald-500 shadow-lg ring-2 ring-emerald-500" : "border-neutral-200 dark:border-neutral-800"
+      }`}
       // Position tint over the chip's own (light or dark) background
       style={c ? { backgroundImage: `linear-gradient(${c}2e, ${c}2e)`, borderLeft: `4px solid ${c}` } : undefined}
     >

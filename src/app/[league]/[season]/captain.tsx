@@ -1,9 +1,19 @@
 "use client";
 
-import { DndContext, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import {
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useRef, useState } from "react";
+import { SelectedTouchSensor, mergeHandlers, useHold } from "@/components/hold-select";
+import { useUndoToast } from "@/components/undo-toast";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { savePriorityList } from "./actions";
 
@@ -41,9 +51,12 @@ export function useMyList(data: BoardData): MyList | null {
       setError(r.error ?? null);
     }, 600);
   }
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   if (!teamId) return null;
   return {
@@ -100,15 +113,29 @@ export function MyListView({
   takenBy: (id: string) => string | undefined;
 }) {
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // Phones: hold ⠿ to select a row, then press again and drag (swiping never moves anything)
+    useSensor(SelectedTouchSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const undo = useUndoToast();
+  const [selected, setSelected] = useState<string | null>(null);
   const ids = list.ids.filter((id) => data.players[id]);
 
   function onDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
-    list.reorder(arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))));
+    setSelected(null);
+    const before = list.ids;
+    const from = ids.indexOf(String(e.active.id));
+    const to = ids.indexOf(String(e.over.id));
+    list.reorder(arrayMove(ids, from, to));
+    undo.show(`Moved ${data.players[String(e.active.id)]?.name} to #${to + 1}`, () => list.reorder(before));
+  }
+
+  function remove(id: string) {
+    const before = list.ids;
+    list.remove(id);
+    undo.show(`Removed ${data.players[id]?.name} from your list`, () => list.reorder(before));
   }
 
   if (!ids.length) {
@@ -121,7 +148,7 @@ export function MyListView({
   return (
     <div className="space-y-2">
       <p className="text-sm text-neutral-500">
-        Drag to reorder. Only you can see this list.
+        Drag ⠿ to reorder (on a phone, hold ⠿ first to select the row). Only you can see this list.
         {list.saving ? " Saving…" : ""}
         {list.error && <span className="text-red-600"> {list.error}</span>}
       </p>
@@ -129,11 +156,24 @@ export function MyListView({
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ol className="space-y-1.5">
             {ids.map((id, i) => (
-              <SortableRow key={id} id={id} index={i} player={data.players[id]} color={colorOf(id)} taken={takenBy(id)} onOpen={onOpen} onRemove={() => list.remove(id)} />
+              <SortableRow
+                key={id}
+                id={id}
+                index={i}
+                player={data.players[id]}
+                color={colorOf(id)}
+                taken={takenBy(id)}
+                onOpen={onOpen}
+                onRemove={() => remove(id)}
+                selected={selected === id}
+                onSelect={() => setSelected(id)}
+                onUnselect={() => setSelected(null)}
+              />
             ))}
           </ol>
         </SortableContext>
       </DndContext>
+      {undo.element}
     </div>
   );
 }
@@ -146,6 +186,9 @@ function SortableRow({
   taken,
   onOpen,
   onRemove,
+  selected,
+  onSelect,
+  onUnselect,
 }: {
   id: string;
   index: number;
@@ -154,25 +197,45 @@ function SortableRow({
   taken?: string;
   onOpen: (id: string) => void;
   onRemove: () => void;
+  selected: boolean;
+  onSelect: () => void;
+  onUnselect: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const hold = useHold(onSelect);
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, ...(color ? { backgroundColor: `${color}1a` } : {}) }}
       className={`flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-950 ${
-        isDragging ? "relative z-10 shadow-lg" : ""
-      } ${taken ? "opacity-45" : ""}`}
+        isDragging || selected ? "relative z-10 scale-[1.02] shadow-lg ring-2 ring-emerald-500" : ""
+      } ${taken && !selected ? "opacity-45" : ""}`}
     >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={`Move ${player.name}`}
-        className="cursor-grab touch-none px-1 text-lg leading-none text-neutral-400 active:cursor-grabbing"
-      >
-        ⠿
-      </button>
+      <span className="relative">
+        <button
+          type="button"
+          data-selected={selected ? "true" : "false"}
+          {...attributes}
+          {...mergeHandlers(listeners, hold)}
+          aria-label={`Move ${player.name}`}
+          // Selected: the finger drags instead of scrolling
+          className={`cursor-grab select-none px-1 text-lg leading-none [-webkit-touch-callout:none] active:cursor-grabbing ${
+            selected ? "touch-none text-emerald-600" : "text-neutral-400"
+          }`}
+        >
+          ⠿
+        </button>
+        {selected && (
+          <button
+            type="button"
+            aria-label={`Unselect ${player.name}`}
+            onClick={onUnselect}
+            className="absolute -left-3 -top-3 flex h-5 w-5 items-center justify-center rounded-full bg-neutral-800 text-[10px] text-white shadow"
+          >
+            ✕
+          </button>
+        )}
+      </span>
       <span className="w-6 text-right text-sm font-semibold text-neutral-500">{index + 1}</span>
       <button type="button" onClick={() => onOpen(id)} className="min-w-0 flex-1 text-left">
         <span className={`block truncate ${taken ? "line-through" : ""}`}>{player.name}</span>
@@ -183,9 +246,9 @@ function SortableRow({
         onClick={onRemove}
         aria-label={`Remove ${player.name} from my list`}
         title="Remove from my list"
-        className="rounded-full px-2 text-neutral-400 hover:text-red-600"
+        className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
       >
-        ✕
+        Remove
       </button>
     </li>
   );
