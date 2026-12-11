@@ -12,12 +12,37 @@ import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./c
 import { CaptainLinks } from "./captain-links";
 import { LockPrompt } from "./lock-prompt";
 
-type Tab = "board" | "teams" | "available";
+type Tab = "summary" | "board" | "teams" | "available";
+
+/** Everyone currently on a team: draft picks (after trades), plus the captain. */
+function teamMembers(data: BoardData, teamId: string): string[] {
+  const teamOf = new Map<string, string>();
+  for (const c of data.board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
+  for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
+  const captain = data.teams.find((t) => t.id === teamId)?.captainId;
+  const ids = [...teamOf].filter(([, tid]) => tid === teamId).map(([pid]) => pid);
+  return captain && !ids.includes(captain) ? [captain, ...ids] : ids;
+}
+
+/** Every spot in this team's column is filled. */
+function teamFull(data: BoardData, teamId: string): boolean {
+  if (!data.board || data.preview) return false;
+  return data.board.grid.every((row) => row.every((c) => c.teamId !== teamId || !!c.playerId));
+}
 
 /** Public draft board: live grid, team rosters, available players and player cards. */
 export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; askToSendLinks?: boolean }) {
   const { board, players, positions, teams, season, league, preview } = data;
-  const [tab, setTab] = useState<Tab>(board ? "board" : "available");
+  // Captains: once their team is full, a Summary tab comes first (and opens)
+  const myTeam = data.viewer.captainOf[0] ?? null;
+  const mineFull = !!myTeam && teamFull(data, myTeam);
+  const [tab, setTab] = useState<Tab>(mineFull ? "summary" : board ? "board" : "available");
+  const [wasFull, setWasFull] = useState(mineFull);
+  if (mineFull !== wasFull) {
+    setWasFull(mineFull);
+    if (mineFull) setTab("summary"); // their last pick just went in
+  }
+  const tabs: Tab[] = [...(mineFull ? (["summary"] as Tab[]) : []), ...(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[]))];
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
@@ -160,7 +185,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
       )}
 
       <nav className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit" role="tablist">
-        {(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[])).map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             role="tab"
@@ -170,7 +195,14 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
               tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
             }`}
           >
-            {{ board: "Board", teams: "Teams", available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)` }[t]}
+            {
+              {
+                summary: "Summary",
+                board: "Board",
+                teams: "Teams",
+                available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)`,
+              }[t]
+            }
           </button>
         ))}
       </nav>
@@ -192,6 +224,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
           <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
         </>
       )}
+      {tab === "summary" && myTeam && <TeamSummary data={data} teamId={myTeam} members={teamMembers(data, myTeam)} />}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
       {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} pick={pick} myList={myList} />}
 
@@ -476,19 +509,12 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
   const ordered = board
     ? board.teamOrder.map((id) => teams.find((t) => t.id === id)!)
     : [...teams].sort((a, b) => a.name.localeCompare(b.name));
-  // Everyone currently on a team (draft picks, then trades)
-  const teamOf = new Map<string, string>();
-  for (const c of board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
-  for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
-  const membersOf = (teamId: string) => {
-    const captain = teams.find((t) => t.id === teamId)?.captainId;
-    const ids = [...teamOf].filter(([, tid]) => tid === teamId).map(([pid]) => pid);
-    return captain && !ids.includes(captain) ? [captain, ...ids] : ids;
-  };
   return (
     <div className="space-y-4">
       {data.captain &&
-        data.viewer.captainOf.map((teamId) => <TeamSummary key={teamId} data={data} teamId={teamId} members={membersOf(teamId)} />)}
+        data.viewer.captainOf
+          .filter((teamId) => !teamFull(data, teamId))
+          .map((teamId) => <TeamSummary key={teamId} data={data} teamId={teamId} members={teamMembers(data, teamId)} />)}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {ordered.map((team) => {
         // Current roster: picks still on this team plus players traded in

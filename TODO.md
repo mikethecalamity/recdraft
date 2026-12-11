@@ -14,8 +14,10 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
       one); captains need a phone and email
 - [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
-- [ ] Trades after the draft (N-for-N, admin approval): a Trade button on the captain's team summary while the
-      draft is done but not locked (it goes away once locked; Text team appears then)
+- [ ] Trades after the draft (N-for-N, admin approval). The ⇄ Trade button is already on the captain's Summary
+      (greyed until every team is full, says "coming soon" after; gone once locked)
+- [x] Captain Summary tab: appears first once their team is full; contacts, Add to contacts (.vcf),
+      Text team / Email team after lock
 - [ ] Link package deals from the player page (past seasons)
 
 ## 2. First after the MVP
