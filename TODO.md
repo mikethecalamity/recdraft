@@ -27,7 +27,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
         custom SMTP is connected). Until then, email links only work in the same browser that requested them
 - [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
       service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
-      "Send captain links" pop-up opens the admin's own messages app, one tap per captain
+      "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)
 - [ ] Timer (priority 3): a clock on the board counting how long the team on the clock has been picking.
       Display only: it doesn't skip or pick for anyone
 - [ ] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.

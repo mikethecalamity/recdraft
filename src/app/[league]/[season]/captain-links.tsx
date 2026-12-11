@@ -22,7 +22,8 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
   const captains = data.captainContacts ?? [];
   const team = new Map(data.teams.map((t) => [t.id, t.name]));
   const [byEmail, setByEmail] = useState(captains.some((c) => c.email));
-  const [byText, setByText] = useState(captains.some((c) => c.phone));
+  // Texting comes later (automatic texting is on the to-do list)
+  const byText = false;
   const [rows, setRows] = useState<Record<string, Row> | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,12 +80,12 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                   <span className="block text-xs text-neutral-500">Sent automatically to each captain.</span>
                 </span>
               </label>
-              <label className="flex items-start gap-3">
-                <input type="checkbox" checked={byText} onChange={(e) => setByText(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
+              <label className="flex cursor-not-allowed items-start gap-3 opacity-50">
+                <input type="checkbox" checked={false} disabled className="mt-1 h-4 w-4" />
                 <span>
-                  <span className="text-sm font-medium">Text</span>
-                  <span className="block text-xs text-neutral-500">
-                    You&apos;ll get a Text button per captain that opens your messages with their link ready to send.
+                  <span className="text-sm font-medium">Text</span>{" "}
+                  <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-200">
+                    Coming soon
                   </span>
                 </span>
               </label>
@@ -108,7 +109,7 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                 type="button"
                 onClick={send}
                 disabled={sending || (!byEmail && !byText)}
-                title={!byEmail && !byText ? "Pick email, text, or both" : undefined}
+                title={!byEmail ? "Check Email to send" : undefined}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
                 {sending ? "Sending…" : "Send links"}
