@@ -8,18 +8,28 @@ import Link from "next/link";
 import { MergeAndFix, type MergePair } from "./merge-and-fix";
 import { PlayersTable } from "./players-table";
 
-export default function PlayersPage({ params }: PageProps<"/[league]/admin/players">) {
+export default function PlayersPage({ params, searchParams }: PageProps<"/[league]/admin/players">) {
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8">
       <Suspense fallback={<p className="text-neutral-500">Loading players…</p>}>
-        <Players params={params} />
+        <Players params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Players({ params }: { params: PageProps<"/[league]/admin/players">["params"] }) {
+async function Players({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/[league]/admin/players">["params"];
+  searchParams: PageProps<"/[league]/admin/players">["searchParams"];
+}) {
   const { league: slug } = await params;
+  // Just imported (from the Import players page)
+  const { added, updated } = await searchParams;
+  const count = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null);
+  const imported = count(added) !== null || count(updated) !== null ? { added: count(added) ?? 0, updated: count(updated) ?? 0 } : null;
   const { league, supabase } = await requireLeagueAdmin(slug);
   const [{ data: fields }, { data: players }, { data: memberships }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
@@ -66,6 +76,11 @@ async function Players({ params }: { params: PageProps<"/[league]/admin/players"
         </a>
         <h1 className="text-2xl font-bold">Players</h1>
       </div>
+      {imported && (
+        <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+          Imported: {imported.added} added, {imported.updated} updated.
+        </p>
+      )}
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">

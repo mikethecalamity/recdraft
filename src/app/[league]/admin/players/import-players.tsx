@@ -17,7 +17,6 @@ export function ImportPlayers({ slug }: { slug: string }) {
   const [fileName, setFileName] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Possible duplicates: line → existing slug ("same person") or "" ("new player"). */
   const [sameAs, setSameAs] = useState<Record<number, string>>({});
@@ -38,7 +37,6 @@ export function ImportPlayers({ slug }: { slug: string }) {
 
   async function load(text: string, name: string) {
     reset();
-    setDone(null);
     setBusy(true);
     setFileName(name);
     setCsv(text);
@@ -61,11 +59,8 @@ export function ImportPlayers({ slug }: { slug: string }) {
     const result = await importPlayers(slug, csv, sameAs, skip);
     setBusy(false);
     if (result.error) return setError(result.error);
-    reset();
-    setPasted("");
-    setPasting(false);
-    setDone(`Imported: ${result.added} added, ${approvedPlayers} updated.`);
-    router.refresh();
+    // Back to Players, which shows how many were added and updated
+    router.push(`/${slug}/admin/players?added=${result.added ?? 0}&updated=${approvedPlayers}`);
   }
 
   /** Answer a "same person?" question; the preview is recalculated with it. */
@@ -151,14 +146,6 @@ export function ImportPlayers({ slug }: { slug: string }) {
         )}
         {busy && !preview && <p className="text-sm text-neutral-500">Reading…</p>}
       </section>
-      {done && (
-        <p className="flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
-          {done}
-          <Link href={`/${slug}/admin/players`} className="font-medium underline">
-            Back to Players
-          </Link>
-        </p>
-      )}
 
       {preview && (
         <div className={`${card} text-sm`}>
