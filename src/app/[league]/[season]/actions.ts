@@ -367,7 +367,8 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
   if ("error" in ctx) return { error: ctx.error };
   if (!ctx.viewer.isAdmin) return { error: "Only league admins can approve trades." };
   const trade = await loadTrade(tradeId, ctx.season.id);
-  if (!trade || trade.status !== "accepted") return { error: "That trade isn't waiting for approval." };
+  // Admins can decide even before the other captain answers (e.g. they agreed in person)
+  if (!trade || (trade.status !== "accepted" && trade.status !== "proposed")) return { error: "That trade is already decided." };
   if (!approve) {
     await ctx.db.from("trades").update({ status: "rejected" }).eq("id", trade.id);
     refresh();
@@ -377,6 +378,7 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
   const receive = trade.trade_players.filter((p) => p.from_team_id === trade.to_team_id).map((p) => p.player_id);
   const check = validateTrade(ctx.data.setup, currentRosters(ctx.data), trade.from_team_id, trade.to_team_id, give, receive);
   if (!check.ok) return { error: check.error };
+  if (trade.status === "proposed") await ctx.db.from("trades").update({ status: "accepted" }).eq("id", trade.id);
   const { error } = await ctx.db.rpc("approve_trade", { p_trade: trade.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't approve the trade." };
   refresh();

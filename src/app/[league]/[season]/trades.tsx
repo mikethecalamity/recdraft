@@ -247,6 +247,11 @@ export function AdminTrades({ data }: { data: BoardData }) {
   const { pending, error, run } = useAction();
   if (!open.length) return null;
   const waiting = open.filter((t) => t.status === "accepted").length;
+  // "Did Joe agree?": the captain of the team the trade was offered to
+  const captainOf = (teamId: string) => {
+    const id = data.teams.find((x) => x.id === teamId)?.captainId;
+    return (id && data.players[id]?.firstName) || "the other captain";
+  };
   return (
     <section className="space-y-2 rounded-xl border border-sky-300 p-4 dark:border-sky-800">
       <h2 className="flex items-center gap-2 font-semibold">
@@ -257,28 +262,35 @@ export function AdminTrades({ data }: { data: BoardData }) {
       <ul className="space-y-2">
         {open.map((t) => (
           <TradeCard key={t.id} data={data} trade={t}>
-            <div className="flex flex-wrap gap-2">
-              {t.status === "accepted" && (
-                <>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => run(() => reviewTrade(data.league.slug, data.season.slug, t.id, true))}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => confirm("Reject this trade?") && run(() => reviewTrade(data.league.slug, data.season.slug, t.id, false))}
-                    className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                  >
-                    Reject
-                  </button>
-                </>
+            <div className="flex flex-wrap items-center gap-2">
+              {t.status === "proposed" && (
+                <span className="w-full text-xs text-neutral-500">The other captain hasn&apos;t answered yet.</span>
               )}
-              {t.status === "proposed" && <span className="text-xs text-neutral-500">The other captain hasn&apos;t answered yet.</span>}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  confirm(
+                    t.status === "proposed"
+                      ? `Are you sure? Did ${captainOf(t.toTeamId)} agree to this trade?`
+                      : "Are you sure you want to approve this trade?",
+                  ) && run(() => reviewTrade(data.league.slug, data.season.slug, t.id, true))
+                }
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  confirm("Are you sure you want to deny this trade?") &&
+                  run(() => reviewTrade(data.league.slug, data.season.slug, t.id, false))
+                }
+                className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                Deny
+              </button>
             </div>
           </TradeCard>
         ))}
