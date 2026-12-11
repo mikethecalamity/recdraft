@@ -20,6 +20,7 @@ export interface BoardPlayer {
   /** Package-deal partner(s) this season, as "A" or "A and B", for imported seasons (any pairs were allowed then) */
   partner: string | null;
   history: {
+    seasonId: string;
     season: string;
     round: number | null;
     overall: number | null;
@@ -76,6 +77,13 @@ export interface BoardData {
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** Only league admins ever see a private season */
   isPrivate: boolean;
+  /**
+   * After the draft is locked, captains of this season and admins see every
+   * player's phone and email on their card. Null otherwise.
+   */
+  contacts: Record<string, { phone: string | null; email: string | null }> | null;
+  /** The league's seasons before this one, most recent first: every player card lists them all (— if they didn't play) */
+  earlierSeasons: { id: string; name: string }[];
   /** Approved trades, oldest first, for everyone: who swapped with whom, with their original pick numbers */
   tradeHistory: TradeSummary[];
   /**
@@ -206,11 +214,13 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
         .filter((f) => p.field_values[f.id] !== undefined && p.field_values[f.id] !== "")
         .map((f) => ({ label: f.name, value: String(p.field_values[f.id]) })),
       partner: partnersOf(season.id, id, nameOf),
+      // Only drafts before this one (a past season's board shows what was known going into it)
       history: (history ?? [])
-        .filter((h) => h.player_id === id)
+        .filter((h) => h.player_id === id && (seasonIndex.get(h.season_id) ?? 0) < (seasonIndex.get(season.id) ?? 0))
         // Most recent first
         .sort((a, b) => (seasonIndex.get(b.season_id) ?? 0) - (seasonIndex.get(a.season_id) ?? 0))
         .map((h) => ({
+          seasonId: h.season_id,
           season: seasonName.get(h.season_id) ?? "",
           round: h.round,
           overall: h.overall,
@@ -365,6 +375,19 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     };
   });
 
+  let contacts: BoardData["contacts"] = null;
+  if (season.status === "locked" && (viewer.isAdmin || viewer.captainOf.length)) {
+    const ids = [...new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)])];
+    const { data: rows } = ids.length
+      ? await createAdminClient()
+          .from("player_contacts")
+          .select("player_id, phone, email")
+          .in("player_id", ids)
+          .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
+      : { data: [] };
+    contacts = Object.fromEntries((rows ?? []).map((r) => [r.player_id, { phone: r.phone, email: r.email }]));
+  }
+
   let captainContacts: BoardData["captainContacts"] = null;
   if (viewer.isAdmin) {
     const { data: rows } = await createAdminClient()
@@ -437,6 +460,11 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     isPrivate: season.is_private,
     pendingDeal,
     tradeHistory,
+    contacts,
+    earlierSeasons: seasonOrder
+      .filter((s) => (seasonIndex.get(s.id) ?? 0) < (seasonIndex.get(season.id) ?? 0) && !s.is_private)
+      .reverse()
+      .map((s) => ({ id: s.id, name: s.name })),
     // Server time, so every screen counts down the same even if a phone's clock is off
     clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },
   };

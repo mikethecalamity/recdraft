@@ -110,7 +110,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
             href={`/${league.slug}/admin/seasons/import`}
             className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
           >
-            + Import past season
+            + Import
           </Link>
         </div>
         {past.length > 0 ? (

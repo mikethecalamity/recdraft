@@ -775,7 +775,17 @@ function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
   );
 }
 
-function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data: BoardData; pick: PickContext; onClose: () => void }) {
+function PlayerCard({
+  player,
+  data,
+  pick,
+  onClose,
+}: {
+  player: BoardPlayer;
+  data: BoardData;
+  pick: PickContext;
+  onClose: () => void;
+}) {
   const position = data.positions.find((p) => p.id === player.positionId);
   const positionById = new Map(data.positions.map((p) => [p.id, p]));
   useEffect(() => {
@@ -816,6 +826,8 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
 
         {pick.canPick && data.available.includes(player.id) && <DraftButton player={player} data={data} pick={pick} onDone={onClose} />}
 
+        {data.contacts && <ContactLines contact={data.contacts[player.id]} />}
+
         {player.info.length > 0 && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
             {player.info.map((i) => (
@@ -828,25 +840,33 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
         )}
 
         <div className="space-y-2">
-          <h3 className="text-sm font-medium text-neutral-500">Draft history</h3>
-          {player.history.length ? (
-            <ul className="space-y-1 text-sm">
-              {player.history.slice(0, 5).map((h) => {
-                const pos = h.positionId ? positionById.get(h.positionId) : undefined;
+          <h3 className="text-sm font-medium text-neutral-500">Earlier drafts</h3>
+          {data.earlierSeasons.length ? (
+            // Every earlier season in the league (— when they didn't play); a long list scrolls inside the card
+            <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
+              {data.earlierSeasons.map((season) => {
+                const h = player.history.find((x) => x.seasonId === season.id);
+                const pos = h?.positionId ? positionById.get(h.positionId) : undefined;
                 return (
                   <li
-                    key={h.season}
+                    key={season.id}
                     className="border-l-4 border-neutral-200 pl-2 dark:border-neutral-800"
                     style={pos ? { borderLeftColor: pos.color } : undefined}
                     title={pos?.name}
                   >
-                    <HistoryLine h={h} />
+                    {h ? (
+                      <HistoryLine h={h} />
+                    ) : (
+                      <span className="text-neutral-400">
+                        <span className="font-medium">{season.name}</span> - —
+                      </span>
+                    )}
                   </li>
                 );
               })}
             </ul>
           ) : (
-            <p className="text-sm text-neutral-500">No past drafts yet.</p>
+            <p className="text-sm text-neutral-500">No earlier drafts.</p>
           )}
         </div>
       </div>
@@ -1444,5 +1464,65 @@ function TradeHistory({ data, onOpen }: { data: BoardData; onOpen: (id: string) 
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Phone and email with copy buttons (captains and admins, once the draft is locked). */
+function ContactLines({ contact }: { contact?: { phone: string | null; email: string | null } }) {
+  const rows = [
+    { label: "Phone", value: contact?.phone ?? null, href: contact?.phone ? `tel:${contact.phone}` : "" },
+    { label: "Email", value: contact?.email ?? null, href: contact?.email ? `mailto:${contact.email}` : "" },
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
+      {rows.map((r) => (
+        <div key={r.label} className="contents">
+          <dt className="text-neutral-500">{r.label}</dt>
+          <dd className="min-w-0 truncate">
+            {r.value ? (
+              <a href={r.href} className="text-emerald-700 hover:underline dark:text-emerald-400">
+                {r.value}
+              </a>
+            ) : (
+              <span className="text-neutral-400">None on file</span>
+            )}
+          </dd>
+          <dd>{r.value && <CopyIcon text={r.value} label={`Copy ${r.label.toLowerCase()}`} />}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function CopyIcon({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // No clipboard (e.g. plain http): let them copy it by hand
+      window.prompt(label, text);
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={label}
+      title={copied ? "Copied" : label}
+      className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+    >
+      {copied ? (
+        <span className="block h-4 w-4 text-center text-xs leading-4 text-emerald-600">✓</span>
+      ) : (
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4" aria-hidden>
+          <rect x="7" y="7" width="10" height="10" rx="2" />
+          <path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+        </svg>
+      )}
+    </button>
   );
 }
