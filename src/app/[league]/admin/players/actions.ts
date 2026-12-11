@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
@@ -17,11 +18,7 @@ async function leagueFields({ league, supabase }: Admin): Promise<CustomField[]>
 }
 
 async function leaguePlayers({ league, supabase }: Admin): Promise<NamedPlayer[]> {
-  const { data } = await supabase
-    .from("players")
-    .select("slug, first_name, last_name")
-    .eq("league_id", league.id)
-    .returns<NamedPlayer[]>();
+  const { data } = await supabase.from("players").select("slug, first_name, last_name").eq("league_id", league.id).returns<NamedPlayer[]>();
   return data ?? [];
 }
 
@@ -232,7 +229,10 @@ export async function importPlayers(
     const { data: currentContacts } = await supabase
       .from("player_contacts")
       .select("player_id, email, phone")
-      .in("player_id", withContact.map((p) => ids.get(p.slug)!))
+      .in(
+        "player_id",
+        withContact.map((p) => ids.get(p.slug)!),
+      )
       .returns<{ player_id: string; email: string | null; phone: string | null }[]>();
     const contactById = new Map((currentContacts ?? []).map((c) => [c.player_id, c]));
     const contactRows = withContact.map((p) => {
@@ -319,10 +319,10 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   if (!/^[0-9a-f-]{36}$/.test(keepId) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(dupeSlug)) return { error: "Invalid player." };
   const { data: pair } = await supabase
     .from("players")
-    .select("id, slug")
+    .select("id, slug, is_active")
     .eq("league_id", league.id)
     .or(`id.eq.${keepId},slug.eq.${dupeSlug}`)
-    .returns<Pick<Player, "id" | "slug">[]>();
+    .returns<Pick<Player, "id" | "slug" | "is_active">[]>();
   const keep = pair?.find((p) => p.id === keepId);
   const dupe = pair?.find((p) => p.slug === dupeSlug && p.id !== keepId);
   if (!keep || !dupe) return { error: "Pick another player from this league." };
@@ -331,6 +331,8 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   const { data: orphanPhoto, error } = await db.rpc("merge_players", { p_keep: keep.id, p_dupe: dupe.id });
   if (error) return { error: error.code === "P0001" ? error.message : "The merge failed; nothing was changed." };
   if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string]);
+  // Either one active (e.g. an imported placeholder merged into a current player): stays active
+  if (dupe.is_active && !keep.is_active) await db.from("players").update({ is_active: true }).eq("id", keep.id);
   return {};
 }
 
@@ -344,4 +346,15 @@ export async function dismissDuplicate(slug: string, idA: string, idB: string): 
     .from("player_merge_dismissals")
     .upsert({ league_id: league.id, player_a: a, player_b: b }, { ignoreDuplicates: true });
   return error ? { error: "Couldn't save that." } : {};
+}
+
+/** Marks players active or inactive (only active players can be checked into a season). */
+export async function setPlayersActive(slug: string, ids: string[], active: boolean): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  if (!ids.length) return {};
+  if (!ids.every((id) => /^[0-9a-f-]{36}$/.test(id))) return { error: "Invalid player." };
+  const { error } = await supabase.from("players").update({ is_active: active }).eq("league_id", league.id).in("id", ids);
+  if (error) return { error: "Couldn't update them." };
+  refresh();
+  return {};
 }

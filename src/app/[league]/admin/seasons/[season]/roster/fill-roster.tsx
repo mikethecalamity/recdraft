@@ -28,11 +28,20 @@ export function FillRoster({
   const none = others.length === 0;
 
   function fill(season: SeasonOption) {
-    if (!confirm(`Replace this roster with ${season.name}'s players and their positions? Captains and package-deal partners stay checked in.`)) return;
+    if (
+      !confirm(`Replace this roster with ${season.name}'s players and their positions? Captains and package-deal partners stay checked in.`)
+    )
+      return;
     start(async () => {
       setNote(null);
       const r = await fillRoster(leagueSlug, seasonSlug, season.id);
-      setNote(r.error ? { error: r.error } : { message: `Filled from ${season.name}: ${r.count} players checked in.${r.skipped ? ` ${r.skipped} skipped (no phone or email on file).` : ""}` });
+      setNote(
+        r.error
+          ? { error: r.error }
+          : {
+              message: `Filled from ${season.name}: ${r.count} players checked in.${r.skipped ? ` ${r.skipped} skipped (no phone or email on file).` : ""}${r.inactive ? ` ${r.inactive} inactive left out.` : ""}`,
+            },
+      );
     });
   }
 

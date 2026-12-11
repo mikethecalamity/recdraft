@@ -172,7 +172,8 @@ export async function setSeasonLogo(slug: string, seasonSlug: string, path: stri
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const next = path === "league" ? league.logo_path : path;
   if (next && !next.startsWith(`${league.id}/logo-`)) return { error: "Invalid logo." };
-  const { error } = await supabase.from("seasons").update({ logo_path: next }).eq("id", season.id);
+  // Seasons are only written with the server key (there's no admin update policy on them)
+  const { error } = await createAdminClient().from("seasons").update({ logo_path: next }).eq("id", season.id);
   if (error) return { error: "Couldn't save the logo." };
   if (season.logo_path !== next) await removeLogoIfUnused(league.id, season.logo_path);
   refresh();

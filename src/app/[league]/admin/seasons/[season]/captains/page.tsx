@@ -28,7 +28,10 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
       .filter((d) => d.team_id === t.id)
       .map((d) => ({ key: `${t.id}:${d.player_id}`, playerId: d.player_id, round: d.round, saved: d.player_id })),
   }));
+  const used = new Set([...data.teams.map((t) => t.captain_player_id), ...data.deals.map((d) => d.player_id)]);
   const players = [...data.players.values()]
+    // Inactive players can't be picked (ones already set up this season stay)
+    .filter((p) => p.is_active || used.has(p.id))
     .map((p) => ({ id: p.id, name: playerName(p) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -39,8 +42,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         {season.captain_on_team
           ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
           : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
-        Package-deal partners come from the Roster.
-        Changes save as you go.
+        Package-deal partners come from the Roster. Changes save as you go.
       </p>
       <CaptainsEditor
         // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
@@ -51,11 +53,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         teamCount={season.team_count}
         captainOnTeam={season.captain_on_team}
         setupOpen={season.status === "setup" && !season.archived_at}
-        readOnlyReason={
-          season.archived_at
-            ? "This season is archived, so it's read-only. Unarchive it to make changes."
-            : undefined
-        }
+        readOnlyReason={season.archived_at ? "This season is archived, so it's read-only. Unarchive it to make changes." : undefined}
         initial={teams}
         players={players}
         rosterIds={data.roster.map((r) => r.player_id)}

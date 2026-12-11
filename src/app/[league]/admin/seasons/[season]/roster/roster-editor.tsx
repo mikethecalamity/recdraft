@@ -15,6 +15,8 @@ export interface RosterPlayer {
   lockedReason?: string;
   /** Player page, when they're missing a phone or email and can't be checked in */
   needsContact?: string;
+  /** Marked inactive (only listed because they're already checked in) */
+  inactive?: boolean;
 }
 
 /** Check players in and out of a season; each change saves immediately. */
@@ -90,7 +92,9 @@ export function RosterEditor({
     ...byPosition
       .filter((x) => !x.ok)
       .map((x) =>
-        x.have < x.need ? `add ${x.need - x.have} ${x.p.name}${x.need - x.have === 1 ? "" : "s"}` : `remove ${x.have - x.need} ${x.p.name}${x.have - x.need === 1 ? "" : "s"}`,
+        x.have < x.need
+          ? `add ${x.need - x.have} ${x.p.name}${x.need - x.have === 1 ? "" : "s"}`
+          : `remove ${x.have - x.need} ${x.p.name}${x.have - x.need === 1 ? "" : "s"}`,
       ),
     ...(missingPosition ? [`set a position for ${missingPosition} player${missingPosition === 1 ? "" : "s"}`] : []),
   ];
@@ -110,7 +114,10 @@ export function RosterEditor({
         {byPosition.length > 0 && (
           <div className="flex flex-wrap gap-3 text-xs">
             {byPosition.map(({ p, have, need, any, ok }) => (
-              <span key={p.id} className={`flex items-center gap-1 ${ok ? "text-neutral-500" : "font-medium text-amber-700 dark:text-amber-400"}`}>
+              <span
+                key={p.id}
+                className={`flex items-center gap-1 ${ok ? "text-neutral-500" : "font-medium text-amber-700 dark:text-amber-400"}`}
+              >
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
                 {any ? (
                   `${p.name} ${have} (any number)`
@@ -126,9 +133,7 @@ export function RosterEditor({
           </div>
         )}
         {fixes.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            To fix: {fixes.join(" · ").replace(/^./, (c) => c.toUpperCase())}
-          </p>
+          <p className="text-xs text-amber-700 dark:text-amber-400">To fix: {fixes.join(" · ").replace(/^./, (c) => c.toUpperCase())}</p>
         )}
         <input
           type="search"
@@ -146,49 +151,57 @@ export function RosterEditor({
         {visible.map((r) => {
           const color = positionsEnabled && r.included ? positions.find((p) => p.id === r.positionId)?.color : undefined;
           return (
-          <li
-            key={r.id}
-            className="-mx-2 rounded-lg px-2 py-2"
-            // Light tint of the player's position color once they're checked in with one
-            style={color ? { backgroundColor: `${color}1f` } : undefined}
-          >
-            <div className="flex items-center gap-3">
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={r.included}
-                  disabled={locked || (!!r.lockedReason && r.included) || (!!r.needsContact && !r.included) || saving.has(r.id)}
-                  onChange={(e) => change(r.id, { included: e.target.checked })}
-                  className="h-5 w-5 shrink-0 accent-emerald-600"
-                />
-                <span className={`truncate ${r.included ? "" : "text-neutral-500"}`}>{r.name}</span>
-                {r.lockedReason && <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason}</span>}
-              </label>
-              {r.needsContact && !r.included && (
-                <a href={r.needsContact} className="shrink-0 text-xs text-amber-700 hover:underline dark:text-amber-400">
-                  Needs phone &amp; email
-                </a>
-              )}
-              {positionsEnabled && (
-                <select
-                  value={r.positionId ?? ""}
-                  disabled={locked || !r.included || saving.has(r.id)}
-                  onChange={(e) => change(r.id, { positionId: e.target.value || null })}
-                  aria-label={`${r.name}'s position`}
-                  className={`${inputClass} py-1 text-sm disabled:opacity-40`}
-                >
-                  {/* The blank choice only shows until a position is picked */}
-                  {!r.positionId && <option value="">Position</option>}
-                  {positions.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            {errors[r.id] && <p className="pl-8 text-xs text-red-600 dark:text-red-400">{errors[r.id]}</p>}
-          </li>
+            <li
+              key={r.id}
+              className="-mx-2 rounded-lg px-2 py-2"
+              // Light tint of the player's position color once they're checked in with one
+              style={color ? { backgroundColor: `${color}1f` } : undefined}
+            >
+              <div className="flex items-center gap-3">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={r.included}
+                    disabled={locked || (!!r.lockedReason && r.included) || (!!r.needsContact && !r.included) || saving.has(r.id)}
+                    onChange={(e) => change(r.id, { included: e.target.checked })}
+                    className="h-5 w-5 shrink-0 accent-emerald-600"
+                  />
+                  <span className={`truncate ${r.included ? "" : "text-neutral-500"}`}>{r.name}</span>
+                  {r.inactive && (
+                    <span
+                      className="shrink-0 rounded-full bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                      title="Inactive: once unchecked they can't be checked back in"
+                    >
+                      Inactive
+                    </span>
+                  )}
+                  {r.lockedReason && <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason}</span>}
+                </label>
+                {r.needsContact && !r.included && (
+                  <a href={r.needsContact} className="shrink-0 text-xs text-amber-700 hover:underline dark:text-amber-400">
+                    Needs phone &amp; email
+                  </a>
+                )}
+                {positionsEnabled && (
+                  <select
+                    value={r.positionId ?? ""}
+                    disabled={locked || !r.included || saving.has(r.id)}
+                    onChange={(e) => change(r.id, { positionId: e.target.value || null })}
+                    aria-label={`${r.name}'s position`}
+                    className={`${inputClass} py-1 text-sm disabled:opacity-40`}
+                  >
+                    {/* The blank choice only shows until a position is picked */}
+                    {!r.positionId && <option value="">Position</option>}
+                    {positions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {errors[r.id] && <p className="pl-8 text-xs text-red-600 dark:text-red-400">{errors[r.id]}</p>}
+            </li>
           );
         })}
       </ul>

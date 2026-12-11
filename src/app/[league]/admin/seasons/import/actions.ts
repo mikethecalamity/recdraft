@@ -227,6 +227,17 @@ export async function importSeason(
             : "The import failed; nothing was saved.",
     };
   }
+  // Players this import added (names the league didn't have) start out inactive
+  if (newPlayers.length) {
+    await createAdminClient()
+      .from("players")
+      .update({ is_active: false })
+      .eq("league_id", league.id)
+      .in(
+        "slug",
+        newPlayers.map((p) => p.slug),
+      );
+  }
   // Starts with the league's logo; an old season's own logo can be set in its Draft settings
   await createAdminClient().from("seasons").update({ logo_path: league.logo_path }).eq("league_id", league.id).eq("slug", slug);
   redirect(`/${league.slug}/admin/seasons/${slug}`);

@@ -92,6 +92,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] Private seasons: new seasons start private (admins only, no captain links) until made public
 - [x] Pick timer: admin starts/pauses it and changes its length mid-draft (30s–5 min, default 2 min in
       Draft settings); red glow around the screen with 10 seconds left
+- [x] Active/inactive players (bulk checkboxes on Players); only active players go on new seasons;
+      past-season imports add new players as inactive
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links

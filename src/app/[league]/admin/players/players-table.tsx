@@ -6,7 +6,7 @@ import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import type { NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
-import { deletePlayer, savePlayerRow } from "./actions";
+import { deletePlayer, savePlayerRow, setPlayersActive } from "./actions";
 
 type Values = {
   first_name: string;
@@ -21,6 +21,8 @@ type Row = {
   id?: string;
   slug?: string;
   photo_path: string | null;
+  /** Only active players can be checked into a season */
+  active: boolean;
   /** What's saved */
   saved: Values;
   /** What's in the inputs while editing */
@@ -44,7 +46,7 @@ function toRow(p: PlayerWithContact): Row {
     phone: p.player_contacts?.phone ?? "",
     fields: Object.fromEntries(Object.entries(p.field_values).map(([k, v]) => [k, String(v)])),
   };
-  return { key: p.id, id: p.id, slug: p.slug, photo_path: p.photo_path, saved: values, draft: values, editing: false };
+  return { key: p.id, id: p.id, slug: p.slug, photo_path: p.photo_path, active: p.is_active, saved: values, draft: values, editing: false };
 }
 
 const cell = `${inputClass} w-full min-w-0 py-1.5 text-sm`;
@@ -54,6 +56,10 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
   const [rows, setRows] = useState<Row[]>(() => initial.map(toRow));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ by: "last_name", dir: 1 });
+  const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const update = (key: string, patch: Partial<Row> | ((r: Row) => Partial<Row>)) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...(typeof patch === "function" ? patch(r) : patch) } : r)));
@@ -62,7 +68,7 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
 
   function add() {
     const key = `new-${crypto.randomUUID()}`;
-    setRows((rs) => [...rs, { key, photo_path: null, saved: blank, draft: blank, editing: true }]);
+    setRows((rs) => [...rs, { key, photo_path: null, active: true, saved: blank, draft: blank, editing: true }]);
     setQuery("");
   }
 
@@ -86,7 +92,13 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
     });
     if (result.possibleMatches) return update(row.key, { saving: false, matches: result.possibleMatches });
     if (result.error) return update(row.key, { saving: false, error: result.error });
-    const clean: Values = { ...d, first_name: d.first_name.trim(), last_name: d.last_name.trim(), email: d.email.trim(), phone: d.phone.trim() };
+    const clean: Values = {
+      ...d,
+      first_name: d.first_name.trim(),
+      last_name: d.last_name.trim(),
+      email: d.email.trim(),
+      phone: d.phone.trim(),
+    };
     update(row.key, { id: result.id, slug: result.slug, saved: clean, draft: clean, editing: false, saving: false });
   }
 
@@ -101,9 +113,24 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
     setSort((s) => (s.by === by ? { by, dir: s.dir === 1 ? -1 : 1 } : { by, dir: 1 }));
   }
 
+  /** Bulk: mark the checked players active or inactive. */
+  async function markSelected(active: boolean) {
+    const ids = rows.filter((r) => r.id && selected.has(r.id)).map((r) => r.id!);
+    if (!ids.length) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    const r = await setPlayersActive(slug, ids, active);
+    setBulkBusy(false);
+    if (r.error) return setBulkError(r.error);
+    setRows((rs) => rs.map((row) => (row.id && ids.includes(row.id) ? { ...row, active } : row)));
+    setSelected(new Set());
+  }
+
   const q = query.trim().toLowerCase();
+  const counts = { active: rows.filter((r) => r.id && r.active).length, inactive: rows.filter((r) => r.id && !r.active).length };
   const other = sort.by === "first_name" ? "last_name" : "first_name";
   const visible = rows
+    .filter((r) => !r.id || r.editing || status === "all" || r.active === (status === "active"))
     .filter((r) => !r.id || r.editing || !q || `${r.saved.first_name} ${r.saved.last_name} ${r.saved.email}`.toLowerCase().includes(q))
     .sort((a, b) => {
       if (!a.id || !b.id) return Number(!a.id) - Number(!b.id); // new rows stay at the bottom
@@ -115,9 +142,22 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
     });
 
   // Fixed widths: the table scrolls sideways on phones instead of squashing cells
-  const columns = `2.5rem 7.5rem 7.5rem 12rem 8rem ${fields.map((f) => (f.type === "text" ? "9rem" : "6.5rem")).join(" ")} 4.75rem`;
+  const selectable = visible.filter((r) => r.id).map((r) => r.id!);
+  const allChecked = selectable.length > 0 && selectable.every((id) => selected.has(id));
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const columns = `1.5rem 2.5rem 7.5rem 7.5rem 12rem 8rem ${fields.map((f) => (f.type === "text" ? "9rem" : "6.5rem")).join(" ")} 4.75rem`;
   const sortHeader = (by: Sort["by"], label: string) => (
-    <button type="button" onClick={() => toggleSort(by)} className="flex items-center gap-1 text-left hover:text-neutral-900 dark:hover:text-neutral-100">
+    <button
+      type="button"
+      onClick={() => toggleSort(by)}
+      className="flex items-center gap-1 text-left hover:text-neutral-900 dark:hover:text-neutral-100"
+    >
       {label}
       <span aria-hidden className={sort.by === by ? "" : "opacity-30"}>
         {sort.by === by && sort.dir === -1 ? "▼" : "▲"}
@@ -127,18 +167,83 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
 
   return (
     <div className="space-y-3">
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={`Search ${rows.filter((r) => r.id).length} players`}
-        aria-label="Search players"
-        className={`${inputClass} w-full max-w-xs`}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={`Search ${rows.filter((r) => r.id).length} players`}
+          aria-label="Search players"
+          className={`${inputClass} w-full max-w-xs`}
+        />
+        <div className="flex gap-1 rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900" role="tablist" aria-label="Show">
+          {(
+            [
+              ["active", `Active (${counts.active})`],
+              ["inactive", `Inactive (${counts.inactive})`],
+              ["all", "All"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={status === value}
+              onClick={() => {
+                setStatus(value);
+                setSelected(new Set());
+              }}
+              className={`rounded-md px-3 py-1 ${
+                status === value
+                  ? "bg-white shadow-sm dark:bg-neutral-800"
+                  : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-neutral-500">
+        Only active players can be checked into a new season. Check boxes to change several at once.
+      </p>
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm dark:bg-emerald-950/40">
+          <span className="font-medium">{selected.size} selected</span>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => markSelected(true)}
+            className="rounded-lg bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            Mark active
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => markSelected(false)}
+            className="rounded-lg border border-neutral-300 px-3 py-1 font-medium hover:bg-white disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Mark inactive
+          </button>
+          <button type="button" onClick={() => setSelected(new Set())} className="px-2 py-1 text-neutral-500 hover:underline">
+            Clear
+          </button>
+          {bulkError && <span className="text-red-600 dark:text-red-400">{bulkError}</span>}
+        </div>
+      )}
 
       <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <div className="min-w-max space-y-1">
           <div className="grid items-end gap-1.5 px-1 text-xs font-medium text-neutral-500" style={{ gridTemplateColumns: columns }}>
+            <input
+              type="checkbox"
+              aria-label="Select all shown"
+              checked={allChecked}
+              disabled={!selectable.length}
+              onChange={() => setSelected(allChecked ? new Set() : new Set(selectable))}
+              className="h-4 w-4 accent-emerald-600"
+            />
             <span />
             {sortHeader("first_name", "First name")}
             {sortHeader("last_name", "Last name")}
@@ -164,7 +269,21 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
                 }
               }}
             >
-              <div className="grid min-h-10 items-center gap-1.5" style={{ gridTemplateColumns: columns }}>
+              <div
+                className={`grid min-h-10 items-center gap-1.5 ${row.active ? "" : "opacity-60"}`}
+                style={{ gridTemplateColumns: columns }}
+              >
+                {row.id ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${row.saved.first_name} ${row.saved.last_name}`}
+                    checked={selected.has(row.id)}
+                    onChange={() => toggle(row.id!)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                ) : (
+                  <span />
+                )}
                 <Avatar row={row} slug={slug} />
                 {row.editing ? (
                   <>
@@ -217,14 +336,24 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
                 ) : (
                   <>
                     <Text>{row.saved.first_name}</Text>
-                    <Text>{row.saved.last_name}</Text>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Text>{row.saved.last_name}</Text>
+                      {!row.active && (
+                        <span className="shrink-0 rounded-full bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          Inactive
+                        </span>
+                      )}
+                    </span>
                     <Text>{row.saved.email}</Text>
                     <Text>{row.saved.phone}</Text>
                     {fields.map((f) => (
                       <Text key={f.id}>{row.saved.fields[f.id]}</Text>
                     ))}
                     <span className="flex">
-                      <IconButton label={`Edit ${row.saved.first_name}`} onClick={() => update(row.key, { editing: true, error: undefined })}>
+                      <IconButton
+                        label={`Edit ${row.saved.first_name}`}
+                        onClick={() => update(row.key, { editing: true, error: undefined })}
+                      >
                         <path strokeLinecap="round" strokeLinejoin="round" d="M16.9 4.1a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4L16.9 4.1Z" />
                       </IconButton>
                       <TrashButton label={`Delete ${row.saved.first_name}`} onClick={() => destroy(row)} />
@@ -267,7 +396,15 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
             </div>
           ))}
           {visible.length === 0 && (
-            <p className="px-1 py-6 text-sm text-neutral-500">{rows.length ? "No players match that search." : "No players yet."}</p>
+            <p className="px-1 py-6 text-sm text-neutral-500">
+              {!rows.length
+                ? "No players yet."
+                : q
+                  ? "No players match that search."
+                  : status === "inactive"
+                    ? "No inactive players."
+                    : "No players here."}
+            </p>
           )}
         </div>
       </div>
@@ -303,7 +440,14 @@ function IconButton({
         ? "text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
         : "text-neutral-400 hover:bg-neutral-100 hover:text-emerald-700 dark:hover:bg-neutral-800";
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-label={label} title={label} className={`rounded-lg p-2 transition disabled:opacity-40 ${color}`}>
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={`rounded-lg p-2 transition disabled:opacity-40 ${color}`}
+    >
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
         {children}
       </svg>

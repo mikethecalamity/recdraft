@@ -42,7 +42,10 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
   // "Last season": the latest one that starts before this one (or the latest at all if this one has no start)
   const before = sortedOthers.filter((s) => compareSeasons(s, season) < 0);
   const last = (before.length ? before : sortedOthers).at(-1);
-  const newestFirst = sortedOthers.slice().reverse().map((s) => ({ id: s.id, name: s.name }));
+  const newestFirst = sortedOthers
+    .slice()
+    .reverse()
+    .map((s) => ({ id: s.id, name: s.name }));
   const lastPosition = new Map<string, { rank: number; position: string }>();
   for (const h of history ?? []) {
     const rank = order.get(h.season_id);
@@ -56,7 +59,10 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
   const partners = new Set(data.deals.map((d) => d.player_id));
 
   const players: RosterPlayer[] = [...data.players.values()]
+    // Inactive players can't be checked in; ones already on this season stay listed
+    .filter((p) => p.is_active || inSeason.has(p.id))
     .map((p) => ({
+      inactive: !p.is_active,
       id: p.id,
       name: playerName(p),
       included: inSeason.has(p.id),
@@ -73,7 +79,9 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
         Check in everyone playing this season{season.positions_enabled ? " and set their position for it" : ""}. Changes save as you go.
       </p>
       {season.archived_at && (
-        <p className="text-sm text-amber-700 dark:text-amber-400">This season is archived, so it&apos;s read-only. Unarchive it to make changes.</p>
+        <p className="text-sm text-amber-700 dark:text-amber-400">
+          This season is archived, so it&apos;s read-only. Unarchive it to make changes.
+        </p>
       )}
       <FillRoster
         leagueSlug={league.slug}
@@ -83,7 +91,10 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
         disabled={season.status !== "setup" || !!season.archived_at}
       />
       <RosterEditor
-        key={data.roster.map((r) => `${r.player_id}:${r.position_id}`).sort().join()}
+        key={data.roster
+          .map((r) => `${r.player_id}:${r.position_id}`)
+          .sort()
+          .join()}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         initial={players}

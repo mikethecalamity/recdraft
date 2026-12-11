@@ -58,6 +58,8 @@ export interface Player {
   photo_path: string | null;
   /** { [custom_field_id]: number | string } */
   field_values: Record<string, string | number>;
+  /** Only active players can be checked into a new season */
+  is_active: boolean;
   created_at: string;
 }
 

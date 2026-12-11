@@ -223,7 +223,12 @@ export async function setRosterPlayer(
   if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
 
   const db = createAdminClient();
-  const { data: player } = await db.from("players").select("id").eq("id", playerId).eq("league_id", league.id).maybeSingle();
+  const { data: player } = await db
+    .from("players")
+    .select("id, is_active")
+    .eq("id", playerId)
+    .eq("league_id", league.id)
+    .maybeSingle<{ id: string; is_active: boolean }>();
   if (!player) return { error: "Player not found." };
 
   if (!included) {
@@ -237,6 +242,10 @@ export async function setRosterPlayer(
     const { error } = await db.from("season_players").delete().eq("season_id", season.id).eq("player_id", playerId);
     return error ? { error: "Couldn't update the roster." } : {};
   }
+
+  // Already on the roster (e.g. changing their position) is fine; new check-ins must be active
+  const onRoster = await db.from("season_players").select("player_id").eq("season_id", season.id).eq("player_id", playerId).maybeSingle();
+  if (!player.is_active && !onRoster.data) return { error: "They're inactive. Mark them active on the Players page first." };
 
   const { data: contact } = await db.from("player_contacts").select("phone, email").eq("player_id", playerId).maybeSingle();
   if (!contact?.phone?.trim() || !contact?.email?.trim()) {
@@ -420,7 +429,7 @@ export async function fillRoster(
   leagueSlug: string,
   seasonSlug: string,
   fromSeasonId: string,
-): Promise<{ error?: string; count?: number; skipped?: number }> {
+): Promise<{ error?: string; count?: number; skipped?: number; inactive?: number }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
@@ -453,9 +462,19 @@ export async function fillRoster(
     )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
   const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim() && c.email?.trim()).map((c) => c.player_id));
-  const skipped = source.filter((r) => !reachable.has(r.player_id)).length;
-  const usable = source.filter((r) => reachable.has(r.player_id));
-  if (!usable.length) return { error: "Nobody from that season has both a phone and email on file." };
+  // Inactive players stay behind (unless they're this season's captain or package deal)
+  const { data: inactiveRows } = await db
+    .from("players")
+    .select("id")
+    .eq("league_id", league.id)
+    .eq("is_active", false)
+    .returns<{ id: string }[]>();
+  const inactiveIds = new Set((inactiveRows ?? []).map((p) => p.id));
+  const isInactive = (id: string) => inactiveIds.has(id) && !keep.has(id);
+  const inactive = source.filter((r) => isInactive(r.player_id)).length;
+  const skipped = source.filter((r) => !isInactive(r.player_id) && !reachable.has(r.player_id)).length;
+  const usable = source.filter((r) => reachable.has(r.player_id) && !isInactive(r.player_id));
+  if (!usable.length) return { error: "Nobody from that season is active with both a phone and email on file." };
 
   const remove = data.roster.filter((r) => !keep.has(r.player_id)).map((r) => r.player_id);
   if (remove.length) {
@@ -472,7 +491,7 @@ export async function fillRoster(
   const { error } = await db.from("season_players").upsert(rows);
   if (error) return { error: "Couldn't fill the roster." };
   refresh();
-  return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size, skipped };
+  return { count: new Set([...rows.map((r) => r.player_id), ...keep]).size, skipped, inactive };
 }
 
 /** Locks a finished draft: picks become final and go into each player's draft history. */
@@ -554,7 +573,8 @@ export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, i
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.status !== "setup") return { error: "Only seasons that haven't started drafting can change this." };
-  const { error } = await supabase.from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
+  // Seasons are only written with the server key (there's no admin update policy on them)
+  const { error } = await createAdminClient().from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
   if (error) return { error: "Couldn't save that." };
   refresh();
   return {};
