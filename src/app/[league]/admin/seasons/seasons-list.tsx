@@ -19,7 +19,11 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
         .filter((s) => s.status === "setup")
         .map(async (s) => {
           const data = await loadSeasonData(supabase, s);
-          const contacts = await captainContactProblems(supabase, data.teams.map((t) => t.captain_player_id), data.players);
+          const contacts = await captainContactProblems(
+            supabase,
+            data.teams.map((t) => t.captain_player_id),
+            data.players,
+          );
           return [s.id, [...seasonProblems(data), ...contacts]] as const;
         }),
     ),
@@ -42,14 +46,12 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Active seasons</h2>
-          <span className="flex gap-4">
-            <Link href={`/${league.slug}/admin/seasons/import`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-              Import past season
-            </Link>
-            <Link href={`/${league.slug}/admin/seasons/new`} className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-              + New season
-            </Link>
-          </span>
+          <Link
+            href={`/${league.slug}/admin/seasons/new`}
+            className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            + New season
+          </Link>
         </div>
         {active.length ? (
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
@@ -60,7 +62,10 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                   {s.status === "setup" && (
                     <>
                       {(problems.get(s.id)?.length ?? 0) > 0 && (
-                        <Link href={`/${league.slug}/admin/seasons/${s.slug}`} className="text-xs text-amber-600 hover:underline dark:text-amber-400">
+                        <Link
+                          href={`/${league.slug}/admin/seasons/${s.slug}`}
+                          className="text-xs text-amber-600 hover:underline dark:text-amber-400"
+                        >
                           {problems.get(s.id)!.length} to fix
                         </Link>
                       )}
@@ -94,9 +99,17 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
         )}
       </section>
 
-      {past.length > 0 && (
-        <section className="space-y-2">
+      <section className="space-y-2">
+        <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Past seasons</h2>
+          <Link
+            href={`/${league.slug}/admin/seasons/import`}
+            className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            + Import past season
+          </Link>
+        </div>
+        {past.length > 0 ? (
           <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 p-4 dark:divide-neutral-800 dark:border-neutral-800">
             {past.map((s) =>
               row(
@@ -110,8 +123,10 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
               ),
             )}
           </ul>
-        </section>
-      )}
+        ) : (
+          <p className="text-sm text-neutral-500">Archived seasons and drafts imported from before RecDraft show up here.</p>
+        )}
+      </section>
     </div>
   );
 }
