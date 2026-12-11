@@ -53,6 +53,8 @@ export interface BoardData {
   pickable: string[];
   /** Only for a captain viewing their own season: their private priority lists and team contacts */
   captain: CaptainData | null;
+  /** Before the draft: captains and package deals per team (they aren't on the board without an order) */
+  locked: { teamId: string; playerId: string; round: number; marker: "captain" | "deal" }[];
   /** Only for admins: each captain's contact info, for sending login links */
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
 }
@@ -153,6 +155,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const started = data.teams.length > 0 && data.teams.every((t) => t.draft_slot);
   const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
   let board: Board | null = null;
+  let locked: BoardData["locked"] = [];
   if (started) {
     board = buildBoard(data.setup, picks);
   } else if (data.teams.length) {
@@ -164,6 +167,10 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     );
     // No draft order yet, so nobody has a spot: the board stays empty (captains and
     // package deals land in their rounds once the draft starts and the order is set)
+    locked = shape.grid
+      .flat()
+      .filter((c) => c.playerId && c.marker)
+      .map((c) => ({ teamId: c.teamId, playerId: c.playerId!, round: c.round, marker: c.marker! }));
     board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
   const viewer = await getViewer(league.id, data.teams);
@@ -190,7 +197,10 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       }));
   }
 
-  const drafted = new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])]);
+  // Before the order is set, captains and package deals are still "Undrafted"
+  const drafted = started
+    ? new Set([...data.picks.map((p) => p.player_id), ...data.deals.map((d) => d.player_id), ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : [])])
+    : new Set<string>();
 
   return {
     league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(league.logo_path) },
@@ -225,6 +235,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     pickable,
     captain,
     captainContacts,
+    locked,
   };
 }
 

@@ -538,12 +538,30 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                   ))}
                 </>
               ) : (
-                <li className="flex items-center gap-2">
-                  <span className="text-amber-500">★</span>
-                  <button type="button" onClick={() => onOpen(team.captainId)} className="truncate hover:underline">
-                    {players[team.captainId]?.name ?? "Captain"}
-                  </button>
-                </li>
+                // Before the draft: the captain and package deals, in their rounds
+                (() => {
+                  const mine = data.locked.filter((l) => l.teamId === team.id).sort((x, y) => x.round - y.round);
+                  // Captains who don't play (coaches) have no round: list them first
+                  const rows = mine.some((l) => l.marker === "captain")
+                    ? mine
+                    : [{ teamId: team.id, playerId: team.captainId, round: 0, marker: "captain" as const }, ...mine];
+                  return rows.map((l) => (
+                    <li key={l.playerId} className="flex items-center gap-2">
+                      <span className="w-7 shrink-0 text-xs text-neutral-500">{l.round ? `R${l.round}` : ""}</span>
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: colorOf(l.playerId) ?? "transparent" }}
+                        aria-hidden
+                      />
+                      <button type="button" onClick={() => onOpen(l.playerId)} className="min-w-0 truncate text-left hover:underline">
+                        {players[l.playerId]?.name ?? "Captain"}
+                      </button>
+                      <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : "Package deal"}>
+                        {l.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                      </span>
+                    </li>
+                  ));
+                })()
               )}
             </ul>
           </section>
@@ -680,7 +698,11 @@ function Players({
   for (const c of data.board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
   for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
   const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
-  const markers = new Map((data.board?.grid.flat() ?? []).filter((c) => c.marker && c.playerId).map((c) => [c.playerId!, c.marker]));
+  const markers = new Map([
+    ...(data.board?.grid.flat() ?? []).filter((c) => c.marker && c.playerId).map((c) => [c.playerId!, c.marker] as const),
+    // Before the draft, captains/package deals aren't on the board yet
+    ...data.locked.map((l) => [l.playerId, l.marker] as const),
+  ]);
   const undraftedIds = new Set(data.available);
 
   const fieldValue = (p: BoardPlayer, name: string) => p.info.find((i) => i.label === name)?.value ?? "";
