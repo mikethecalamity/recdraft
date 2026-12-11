@@ -112,7 +112,7 @@ export function DraftBoard({
           style={{ backgroundImage: `url(${league.logoUrl})`, backgroundSize: "min(70vw, 70vh)" }}
         />
       )}
-      <header className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             {data.viewer.isAdmin ? (
@@ -155,11 +155,12 @@ export function DraftBoard({
             </p>
           </div>
         </div>
-        <div className="justify-self-center">
+        {/* Phones: timer in the top-right corner next to the season name; wider screens: top middle */}
+        <div className="col-start-2 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-center">
           <DraftClock data={data} />
         </div>
         {preview && (
-          <div className="text-sm text-neutral-500 sm:justify-self-end sm:text-right">
+          <div className="col-span-2 text-sm text-neutral-500 sm:col-span-1 sm:justify-self-end sm:text-right">
             <p className="font-medium text-neutral-800 dark:text-neutral-200">The draft hasn&apos;t started yet</p>
             <p>
               {teams.length} teams · {Object.keys(players).length} players
@@ -167,7 +168,7 @@ export function DraftBoard({
           </div>
         )}
         {board && !preview && (
-          <div className="text-sm sm:justify-self-end sm:text-right">
+          <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
