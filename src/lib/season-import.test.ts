@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSeasonCsv, resolveNames, seasonCsv, splitName } from "./season-import";
+import { exampleSeasonCsv, readSeasonCsv, resolveNames, seasonCsv, splitName } from "./season-import";
 
 const POS = ["Hitter", "Setter"];
 
@@ -133,5 +133,19 @@ describe("export round trip", () => {
   it("splits names into first and last", () => {
     expect(splitName("  Mary  Jo   Smith ")).toEqual({ first: "Mary", last: "Jo Smith" });
     expect(splitName("Cher")).toEqual({ first: "Cher", last: "" });
+  });
+});
+
+describe("example season CSV", () => {
+  it("imports cleanly with the league's positions", () => {
+    const r = readSeasonCsv(exampleSeasonCsv(["Setter", "Hitter"]), ["Setter", "Hitter"]);
+    expect(r.errors).toEqual([]);
+    expect(r.settings?.teamCount).toBe(4);
+    expect(r.settings?.rounds).toBe(4);
+    expect(r.settings?.format).toBe("snake");
+    expect(r.links).toHaveLength(1);
+  });
+  it("works without positions", () => {
+    expect(readSeasonCsv(exampleSeasonCsv([]), []).errors).toEqual([]);
   });
 });

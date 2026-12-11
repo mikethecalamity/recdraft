@@ -76,6 +76,12 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
           <button type="button" onClick={() => setPasting((p) => !p)} aria-expanded={pasting} className={button}>
             Paste
           </button>
+          <a
+            href={`/${leagueSlug}/admin/seasons/import/example`}
+            className="rounded-lg px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+          >
+            Download example CSV
+          </a>
         </div>
         {pasting && (
           <div className="space-y-2">

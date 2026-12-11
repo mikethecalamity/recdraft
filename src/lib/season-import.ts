@@ -287,3 +287,41 @@ export function seasonCsv(picks: ExportPick[]): string {
       .map((p) => [p.pick, p.team, p.player, p.position, p.captain ? "Captain" : "", p.partner]),
   ]);
 }
+
+const EXAMPLE_NAMES = [
+  "Alex Rivera", "Jordan Lee", "Sam Patel", "Taylor Kim", "Casey Brooks", "Riley Chen", "Morgan Diaz", "Jamie Fox",
+  "Drew Carter", "Avery Lopez", "Quinn Murphy", "Reese Walker", "Parker Hayes", "Rowan Price", "Skyler Grant", "Emerson Cole",
+];
+
+/**
+ * A small, valid example draft (4 teams × 4 rounds, snake) for the import screen,
+ * using the league's own position names so it imports as-is.
+ */
+export function exampleSeasonCsv(positionNames: string[]): string {
+  const teams = ["Team Alex", "Team Jordan", "Team Sam", "Team Taylor"];
+  const rounds = 4;
+  const picks: ExportPick[] = [];
+  let n = 0;
+  for (let r = 1; r <= rounds; r++) {
+    const order = r % 2 === 1 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+    for (const t of order) {
+      n++;
+      // Round 1 = the captains (one per team); every team gets the same positions
+      const player = r === 1 ? EXAMPLE_NAMES[t] : EXAMPLE_NAMES[(r - 1) * 4 + t];
+      picks.push({
+        pick: n,
+        team: teams[t],
+        player,
+        position: positionNames.length ? positionNames[(r - 1) % positionNames.length] : "",
+        captain: r === 1,
+        partner: "",
+      });
+    }
+  }
+  // A package deal: Team Alex's captain with their round-2 pick
+  const captain = picks.find((p) => p.team === teams[0] && p.captain)!;
+  const partner = picks.find((p) => p.team === teams[0] && !p.captain)!;
+  captain.partner = partner.player;
+  partner.partner = captain.player;
+  return seasonCsv(picks);
+}
