@@ -22,14 +22,14 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 2. First after the MVP
 
-- [ ] Email (priority 1): sending through Resend from mail.recdraft.app
+- [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
   - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
   - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
         open/click tracking off, DMARC TXT `_dmarc` = `v=DMARC1; p=none;`
-  - [ ] Resend API key: Sending access, mail.recdraft.app only ("Supabase SMTP")
-  - [ ] Supabase → Authentication → Emails → SMTP Settings: sender noreply@mail.recdraft.app, name RecDraft,
+  - [x] Resend API key: Sending access, mail.recdraft.app only ("Supabase SMTP")
+  - [x] Supabase → Authentication → Emails → SMTP Settings: sender noreply@mail.recdraft.app, name RecDraft,
         smtp.resend.com:465, user `resend`, password = the key. Then Rate Limits → ~150 emails/hour
-  - [ ] Test: Forgot password to an email outside the Supabase team; check delivery in Resend's logs
+  - [x] Test: Forgot password to an email outside the Supabase team; check delivery in Resend's logs
   - [ ] League emails from the league: send captain links (and later team emails) ourselves through
         Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@mail.recdraft.app>", with the login link made
         by Supabase (generateLink); needs RESEND_API_KEY in .env.local. Account emails (sign up, password
