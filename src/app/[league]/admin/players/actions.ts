@@ -6,7 +6,16 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { findNameMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
-import { dropRejected, importChanges, readPlayersCsv, type CurrentPlayer, type FieldValues, type PlayerChanges } from "@/lib/player-import";
+import { contactClashes, emailKey, phoneKey } from "@/lib/contact-keys";
+import {
+  dropRejected,
+  importChanges,
+  readPlayersCsv,
+  type ImportedPlayer,
+  type CurrentPlayer,
+  type FieldValues,
+  type PlayerChanges,
+} from "@/lib/player-import";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CustomField, FormState, Player } from "@/lib/types";
 
@@ -76,6 +85,8 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   if ("error" in fv) return { error: fv.error };
   const em = cleanEmail(input.email);
   if ("error" in em) return { error: em.error };
+  const taken = await contactTaken(admin, input.id ?? null, em.email, input.phone.trim() || null);
+  if (taken) return { error: taken };
 
   const row = { first_name: first, last_name: input.last_name.trim(), field_values: fv.values };
   let player: Pick<Player, "id" | "slug">;
@@ -112,7 +123,15 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   const { error: contactError } = await supabase
     .from("player_contacts")
     .upsert({ player_id: player.id, email: em.email, phone: input.phone.trim() || null });
-  if (contactError) return { error: "Saved, but couldn't save the contact info." };
+  if (contactError) {
+    // One email and phone per player in a league
+    return {
+      error:
+        contactError.code === "P0001"
+          ? `Saved, but not the contact info: ${contactError.message}`
+          : "Saved, but couldn't save the contact info.",
+    };
+  }
 
   return { id: player.id, slug: player.slug };
 }
@@ -148,21 +167,70 @@ function displayName(p: { first_name?: string; last_name?: string; slug: string 
  * Reads the CSV and reports what importing it would do, without changing
  * anything: new players, and before → after for every value that changes.
  */
-export async function previewImport(slug: string, csv: string, sameAs: Record<number, string> = {}): Promise<ImportPreview> {
-  const admin = await requireLeagueAdmin(slug);
-  const fields = await leagueFields(admin);
+/** The league's players with their contact info, for comparing an import against. */
+async function currentPlayers(admin: Admin): Promise<CurrentPlayer[]> {
   const { data } = await admin.supabase
     .from("players")
     .select("slug, first_name, last_name, field_values, player_contacts(email, phone)")
     .eq("league_id", admin.league.id)
     .returns<(Omit<CurrentPlayer, "email" | "phone"> & { player_contacts: { email: string | null; phone: string | null } | null })[]>();
-  const current: CurrentPlayer[] = (data ?? []).map((p) => ({
-    ...p,
-    email: p.player_contacts?.email ?? null,
-    phone: p.player_contacts?.phone ?? null,
-  }));
+  return (data ?? []).map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null }));
+}
 
-  const { players, errors, warnings } = readPlayersCsv(csv, fields, current, sameAs);
+/** Who else in the league already has this email or phone (one of each per player). */
+async function contactTaken(admin: Admin, playerId: string | null, email: string | null, phone: string | null): Promise<string | null> {
+  if (!emailKey(email) && !phoneKey(phone)) return null;
+  const current = await currentPlayersWithIds(admin);
+  for (const c of current) {
+    if (c.id === playerId) continue;
+    const name = `${c.first_name} ${c.last_name}`.trim();
+    if (emailKey(email) && emailKey(c.email) === emailKey(email)) return `${name} already has that email. Each player needs their own.`;
+    if (phoneKey(phone) && phoneKey(c.phone) === phoneKey(phone))
+      return `${name} already has that phone number. Each player needs their own.`;
+  }
+  return null;
+}
+
+async function currentPlayersWithIds(admin: Admin) {
+  const { data } = await admin.supabase
+    .from("players")
+    .select("id, first_name, last_name, player_contacts(email, phone)")
+    .eq("league_id", admin.league.id)
+    .returns<
+      { id: string; first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }[]
+    >();
+  return (data ?? []).map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null }));
+}
+
+/** One email and phone per player in a league: problems the import would cause. */
+function importClashes(players: ImportedPlayer[], current: CurrentPlayer[]): string[] {
+  const bySlug = new Map(current.map((c) => [c.slug, c]));
+  const inFile = new Set(players.map((p) => p.slug));
+  const name = (first?: string, last?: string) => `${first ?? ""} ${last ?? ""}`.trim();
+  return contactClashes(
+    players.map((p) => {
+      const c = bySlug.get(p.slug);
+      return {
+        slug: p.slug,
+        name: name(p.first_name ?? c?.first_name, p.last_name ?? c?.last_name),
+        email: p.email ?? c?.email ?? null,
+        phone: p.phone ?? c?.phone ?? null,
+      };
+    }),
+    current
+      .filter((c) => !inFile.has(c.slug))
+      .map((c) => ({ slug: c.slug, name: name(c.first_name, c.last_name), email: c.email, phone: c.phone })),
+  );
+}
+
+export async function previewImport(slug: string, csv: string, sameAs: Record<number, string> = {}): Promise<ImportPreview> {
+  const admin = await requireLeagueAdmin(slug);
+  const fields = await leagueFields(admin);
+  const current = await currentPlayers(admin);
+
+  const read = readPlayersCsv(csv, fields, current, sameAs);
+  const { players, warnings } = read;
+  const errors = read.errors.length ? read.errors : importClashes(players, current);
   const changed = importChanges(players, current, fields);
   return {
     errors,
@@ -189,9 +257,10 @@ export async function importPlayers(
 ): Promise<{ error?: string; added?: number; updated?: number }> {
   const admin = await requireLeagueAdmin(slug);
   const { league, supabase } = admin;
-  const read = readPlayersCsv(csv, await leagueFields(admin), await leaguePlayers(admin), sameAs);
-  const { errors } = read;
+  const current = await currentPlayers(admin);
+  const read = readPlayersCsv(csv, await leagueFields(admin), current, sameAs);
   const players = dropRejected(read.players, rejected);
+  const errors = read.errors.length ? read.errors : importClashes(players, current);
   if (errors.length) return { error: errors[0] };
   if (players.some((p) => p.possibleMatches.length)) return { error: "Answer the possible duplicates first." };
 
@@ -241,7 +310,14 @@ export async function importPlayers(
       return { player_id: id, email: p.email ?? current?.email ?? null, phone: p.phone ?? current?.phone ?? null };
     });
     const { error: contactError } = await supabase.from("player_contacts").upsert(contactRows);
-    if (contactError) return { error: "Players were imported, but contact info failed to save. Try the import again." };
+    if (contactError) {
+      return {
+        error:
+          contactError.code === "P0001"
+            ? `Players were imported, but contact info couldn't be saved: ${contactError.message}`
+            : "Players were imported, but contact info failed to save. Try the import again.",
+      };
+    }
   }
 
   return { added: players.filter((p) => p.isNew).length, updated: players.filter((p) => !p.isNew).length };
@@ -293,6 +369,8 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
   if ("error" in fv) return { error: fv.error };
   const em = cleanEmail(String(formData.get("email") ?? ""));
   if ("error" in em) return { error: em.error };
+  const taken = await contactTaken(admin, playerId, em.email, String(formData.get("phone") ?? "").trim() || null);
+  if (taken) return { error: taken };
 
   const { error } = await supabase
     .from("players")
@@ -304,7 +382,15 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
   const { error: contactError } = await supabase
     .from("player_contacts")
     .upsert({ player_id: playerId, email: em.email, phone: String(formData.get("phone") ?? "").trim() || null });
-  if (contactError) return { error: "Saved, but couldn't save the contact info." };
+  if (contactError) {
+    // One email and phone per player in a league
+    return {
+      error:
+        contactError.code === "P0001"
+          ? `Saved, but not the contact info: ${contactError.message}`
+          : "Saved, but couldn't save the contact info.",
+    };
+  }
 
   redirect(`/${league.slug}/admin/players/${newSlug}`);
 }

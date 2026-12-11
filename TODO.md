@@ -63,8 +63,6 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 ## 3. Go live
 
 - [ ] Let search engines in: set ALLOW_INDEXING=true where the site is hosted (until then every page is noindex)
-- [ ] One email per player: once testing is done, don't allow two players in a league to share an email
-      (right now it's allowed so one person can test several captains)
 
 - [ ] Deploy (e.g. Vercel) on recdraft.app (DNS on Cloudflare, records "DNS only"); update Supabase Site URL and redirect URLs; add
       SITE_ADMIN_EMAILS to the hosting settings
@@ -101,6 +99,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       past-season imports add new players as inactive
 - [x] Invite-only beta: home page Request access → Site admin inbox → Approve & email invite; only approved
       people, site admins and league owners can create leagues; logged-in admins see Go to your leagues
+- [x] One email and one phone number per player in a league (database rule + clear messages, CSV preview too)
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
