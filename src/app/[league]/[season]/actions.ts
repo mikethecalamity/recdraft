@@ -22,7 +22,9 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
   if (!season) return null;
   const data = await loadSeasonData(db, season);
   const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
-  const order = buildPickOrder(data.setup);
+  // No pick order until the draft starts (pre-draft teams have no slot yet); pick actions check the status first
+  const started = data.setup.teams.length > 0 && data.setup.teams.every((t) => t.draftSlot != null);
+  const order = started ? buildPickOrder(data.setup) : [];
   return { db, league, season, data, picks, order };
 }
 
