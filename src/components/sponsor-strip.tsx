@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Sponsor } from "@/lib/sponsors";
 import type { SponsorTile } from "@/lib/sponsor-tile";
 
@@ -7,10 +8,14 @@ export const tileClass = (tile: SponsorTile) =>
 
 /**
  * Sponsor logos at the bottom of a page. Phones: one column, full-width tiles.
- * Wider screens: centered rows that wrap.
+ * Wider screens: centered rows sized to fit the page, wrapping as more are added.
  */
 export function SponsorStrip({ sponsors }: { sponsors: Sponsor[] }) {
   if (!sponsors.length) return null;
+  // Wider screens: every tile the same width, sharing the row (up to 28rem each); once they'd be narrower
+  // than 12rem they stay 12rem and wrap, with the last row centered
+  const n = sponsors.length;
+  const tileWidth = `clamp(12rem, calc((100% - ${(n - 1) * 0.75}rem) / ${n}), 28rem)`;
   return (
     <section aria-label="Sponsors" className="space-y-3 pt-4">
       <h2 className="text-center text-xs font-semibold uppercase tracking-wide text-neutral-500">Sponsors</h2>
@@ -20,9 +25,10 @@ export function SponsorStrip({ sponsors }: { sponsors: Sponsor[] }) {
             // eslint-disable-next-line @next/next/no-img-element -- storage URL
             <img src={s.logoUrl} alt={s.name} className="h-full w-full object-contain" />
           );
-          const box = `flex h-24 w-full items-center justify-center rounded-xl border p-3 sm:h-20 sm:w-48 ${tileClass(s.tile)}`;
+          // Phones: full width. Wider screens: see tileWidth
+          const box = `flex h-24 w-full items-center justify-center rounded-xl border p-3 sm:aspect-[5/2] sm:h-auto ${tileClass(s.tile)}`;
           return (
-            <li key={s.id}>
+            <li key={s.id} className="sm:w-(--tile)" style={{ "--tile": tileWidth } as CSSProperties}>
               {s.url ? (
                 <a href={s.url} target="_blank" rel="noreferrer sponsored" title={s.name} className={`${box} transition hover:shadow-md`}>
                   {logo}

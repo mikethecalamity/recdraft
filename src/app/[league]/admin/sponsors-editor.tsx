@@ -5,11 +5,30 @@ import { inputClass } from "@/components/autosave";
 import { tileClass } from "@/components/sponsor-strip";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { decodeImage, resizeLogo } from "@/lib/resize-image";
-import { tileFor, type SponsorTile } from "@/lib/sponsor-tile";
+import { contentBox, tileFor, type SponsorTile } from "@/lib/sponsor-tile";
 import type { Sponsor } from "@/lib/sponsors";
 import { createClient } from "@/lib/supabase/client";
 import { usePasteImages } from "@/lib/use-paste-images";
 import { addSponsor, createSponsorUpload, deleteSponsor, reorderSponsors, updateSponsor } from "./sponsor-actions";
+
+/** Cuts blank margins off a logo (transparent or a solid box) so it fills its tile. */
+async function trimLogo(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return blob;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const box = contentBox(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  if (!box) return blob;
+  const out = document.createElement("canvas");
+  out.width = box.w;
+  out.height = box.h;
+  out.getContext("2d")!.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  return new Promise((resolve) => out.toBlob((b) => resolve(b ?? blob), "image/png"));
+}
 
 /** Looks at a logo's colors to pick the tile it shows on (see tileFor). */
 async function suggestTile(blob: Blob): Promise<SponsorTile> {
@@ -80,7 +99,7 @@ export function SponsorsEditor({ slug, seasonSlug, initial }: { slug: string; se
     setError(null);
     try {
       await decodeImage(file).then((b) => b.close()); // clear message for files that aren't images
-      const blob = await resizeLogo(file);
+      const blob = await trimLogo(await resizeLogo(file));
       const tile = await suggestTile(blob);
       if (draft) URL.revokeObjectURL(draft.preview);
       setDraft({ blob, preview: URL.createObjectURL(blob), tile, name: "", link: "" });

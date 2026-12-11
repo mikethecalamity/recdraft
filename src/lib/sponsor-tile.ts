@@ -23,3 +23,43 @@ export function tileFor(pixels: Uint8ClampedArray): SponsorTile {
   if (!visible || visible / total > 0.95) return "light";
   return light / visible > 0.7 ? "dark" : "light";
 }
+
+/**
+ * The part of a logo that isn't blank margin: transparent pixels, or a solid
+ * background matching all four corners (e.g. a logo saved on a white box).
+ * Returns null when there's nothing to trim.
+ */
+export function contentBox(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { x: number; y: number; w: number; h: number } | null {
+  const at = (x: number, y: number) => (y * width + x) * 4;
+  const corners = [at(0, 0), at(width - 1, 0), at(0, height - 1), at(width - 1, height - 1)];
+  const near = (i: number, j: number) =>
+    Math.abs(pixels[i] - pixels[j]) < 24 && Math.abs(pixels[i + 1] - pixels[j + 1]) < 24 && Math.abs(pixels[i + 2] - pixels[j + 2]) < 24;
+  // A solid background: every corner opaque and the same color
+  const solid = corners.every((c) => pixels[c + 3] > 240 && near(c, corners[0]));
+  const blank = (i: number) => pixels[i + 3] < 16 || (solid && pixels[i + 3] > 240 && near(i, corners[0]));
+
+  let minX = width,
+    minY = height,
+    maxX = -1,
+    maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (blank(at(x, y))) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return null; // all blank
+  // Keep a little breathing room
+  const pad = Math.round(Math.max(maxX - minX, maxY - minY) * 0.03);
+  const x = Math.max(0, minX - pad);
+  const y = Math.max(0, minY - pad);
+  const box = { x, y, w: Math.min(width, maxX + pad + 1) - x, h: Math.min(height, maxY + pad + 1) - y };
+  return box.w === width && box.h === height ? null : box;
+}
