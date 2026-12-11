@@ -28,8 +28,7 @@ export function WhoMakesIt({
           href={selfHref}
           className="rounded-xl border border-neutral-300 p-4 hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
         >
-          <span className="block font-semibold">✏️ I&apos;ll make it myself</span>
-          <span className="text-sm text-neutral-500">Put the players on the board here</span>
+          <span className="block font-semibold">Myself</span>
         </Link>
         <button
           type="button"
@@ -38,8 +37,7 @@ export function WhoMakesIt({
             sending ? "border-emerald-500" : "border-neutral-300 dark:border-neutral-700"
           }`}
         >
-          <span className="block font-semibold">✉️ Send it to someone</span>
-          <span className="text-sm text-neutral-500">They get a link to make it (no account needed)</span>
+          <span className="block font-semibold">Someone else</span>
         </button>
       </div>
       {sending && <ShareForm leagueSlug={leagueSlug} seasonSlug={seasonSlug} people={people} />}

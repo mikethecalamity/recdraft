@@ -868,7 +868,7 @@ function Players({
 }) {
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"position" | "az" | "list">(data.positions.length ? "position" : "az");
+  const [sort, setSort] = useState<"position" | "az">(data.positions.length ? "position" : "az");
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
   const q = query.trim().toLowerCase();
@@ -1075,7 +1075,6 @@ function Players({
         >
           {data.positions.length > 0 && <option value="position">By position</option>}
           <option value="az">A–Z</option>
-          {canList && <option value="list">My list{myList!.ids.length ? ` (${myList!.ids.length})` : ""}</option>}
         </select>
         {choiceFields.map((f) => (
           <select
@@ -1113,7 +1112,8 @@ function Players({
           </div>
         )}
       </div>
-      {sort === "list" && canList ? (
+      {/* Captains: their priority list sits above Undrafted once they've added someone with + */}
+      {canList && myList!.ids.length > 0 && (
         <MyListView
           list={myList!}
           data={data}
@@ -1121,12 +1121,9 @@ function Players({
           onOpen={onOpen}
           takenBy={(id) => (undraftedIds.has(id) ? undefined : (teamName.get(teamOf.get(id) ?? "") ?? "a team"))}
         />
-      ) : (
-        <>
-          {section("Undrafted", undrafted, false)}
-          {section("Drafted", drafted, true)}
-        </>
       )}
+      {section("Undrafted", canList ? undrafted.filter((p) => !myList!.rank(p.id)) : undrafted, false)}
+      {section("Drafted", drafted, true)}
     </div>
   );
 }

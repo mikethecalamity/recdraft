@@ -75,7 +75,7 @@ export function useMyList(data: BoardData): MyList | null {
   };
 }
 
-/** "+ List" / "#3" button on a player row. */
+/** "+" on a player row: adds them to the bottom of My priority. */
 export function ListToggle({ list, playerId }: { list: MyList; playerId: string }) {
   const rank = list.rank(playerId);
   return (
@@ -85,15 +85,15 @@ export function ListToggle({ list, playerId }: { list: MyList; playerId: string 
         e.stopPropagation();
         list.toggle(playerId);
       }}
-      title={rank ? "Remove from my list" : "Add to my list"}
-      aria-label={rank ? `Remove from my list (#${rank})` : "Add to my list"}
-      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+      title={rank ? "Remove from my priority list" : "Add to my priority list"}
+      aria-label={rank ? `Remove from my priority list (#${rank})` : "Add to my priority list"}
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-base font-semibold leading-none ${
         rank
-          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+          ? "bg-emerald-600 text-xs text-white hover:bg-emerald-700"
           : "border border-neutral-300 text-neutral-500 hover:border-emerald-500 hover:text-emerald-700 dark:border-neutral-700"
       }`}
     >
-      {rank ? `#${rank}` : "+ List"}
+      {rank ? `#${rank}` : "+"}
     </button>
   );
 }
@@ -147,9 +147,12 @@ export function MyListView({
     );
   }
   return (
-    <div className="space-y-2">
+    <section className="space-y-2">
+      <h2 className="text-lg font-bold">
+        My priority <span className="font-normal text-neutral-500">({ids.length})</span>
+      </h2>
       <p className="text-sm text-neutral-500">
-        Drag players up or down to set your order (on a phone, hold a row for a moment, then drag). Only you can see this list.
+        Hold and drag to change the order (on a phone, hold a row for a moment first). Only you can see this.
         {list.saving ? " Saving…" : ""}
         {list.error && <span className="text-red-600"> {list.error}</span>}
       </p>
@@ -178,7 +181,7 @@ export function MyListView({
         </SortableContext>
       </DndContext>
       {undo.element}
-    </div>
+    </section>
   );
 }
 
