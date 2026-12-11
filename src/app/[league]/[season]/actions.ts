@@ -205,7 +205,6 @@ export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string):
   const r = await captainsForLinks(leagueSlug, seasonSlug);
   if ("error" in r) return { error: r.error };
   const links = await permanentLinks(r);
-  const teamName = new Map(r.ctx.data.teams.map((t) => [t.id, t.name]));
   const minute = Math.floor(Date.now() / 60_000);
   const results: LinkResult[] = [];
   for (const c of r.captains) {
@@ -218,7 +217,6 @@ export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string):
       firstName: c.firstName,
       league: r.ctx.league.name,
       season: r.ctx.season.name,
-      team: teamName.get(c.teamId) ?? "your team",
       link,
     });
     const { error } = await sendEmail({

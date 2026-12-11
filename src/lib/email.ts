@@ -46,19 +46,19 @@ export async function sendEmail(email: {
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** A captain's permanent link email. */
-export function captainLinkEmail(p: { firstName: string; league: string; season: string; team: string; link: string }) {
+export function captainLinkEmail(p: { firstName: string; league: string; season: string; link: string }) {
   const hi = p.firstName ? `Hi ${p.firstName}!` : "Hi!";
   const text = `${hi}
 
-You're captaining ${p.team} in the ${p.league} ${p.season} draft. This is your personal link: it logs you in and opens the draft board. Use the same link before the draft (to set up your list), on draft day, and afterwards to look back.
+You're a captain in the ${p.league} ${p.season} draft. This is your personal link: it logs you in and opens the draft board. Use the same link before the draft (to set up your list), on draft day, and afterwards to look back.
 
 ${p.link}
 
 Keep it to yourself, since anyone with it can draft for your team.`;
   const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#171717">
   <p style="font-size:22px;font-weight:800;margin:0 0 24px">${escape(p.league)}</p>
-  <h1 style="font-size:20px;margin:0 0 12px">${escape(hi)} You're captaining ${escape(p.team)}</h1>
-  <p style="font-size:15px;line-height:1.5;margin:0 0 24px">This is your personal link for the ${escape(p.season)} draft. It logs you in and opens the draft board. Use the same link before the draft to set up your list, on draft day to pick, and afterwards to look back.</p>
+  <h1 style="font-size:20px;margin:0 0 12px">${escape(hi)} You're a captain in the ${escape(p.season)} draft</h1>
+  <p style="font-size:15px;line-height:1.5;margin:0 0 24px">This is your personal link. It logs you in and opens the draft board. Use the same link before the draft to set up your list, on draft day to pick, and afterwards to look back.</p>
   <p style="margin:0 0 24px"><a href="${escape(p.link)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">Open the draft board</a></p>
   <p style="font-size:13px;line-height:1.5;color:#737373;margin:0">Keep this email to yourself: anyone with the link can draft for your team. Sent by RecDraft for ${escape(p.league)}.</p>
 </div>`;
