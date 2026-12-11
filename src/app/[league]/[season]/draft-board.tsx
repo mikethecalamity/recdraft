@@ -775,19 +775,13 @@ function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
   );
 }
 
-function PlayerCard({
-  player,
-  data,
-  pick,
-  onClose,
-}: {
-  player: BoardPlayer;
-  data: BoardData;
-  pick: PickContext;
-  onClose: () => void;
-}) {
+function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data: BoardData; pick: PickContext; onClose: () => void }) {
   const position = data.positions.find((p) => p.id === player.positionId);
   const positionById = new Map(data.positions.map((p) => [p.id, p]));
+  // Most recent first, stopping at the first season they played in
+  const played = new Set(player.history.map((h) => h.seasonId));
+  const oldest = data.earlierSeasons.findLastIndex((x) => played.has(x.id));
+  const seasonsShown = data.earlierSeasons.slice(0, oldest + 1);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", esc);
@@ -841,10 +835,10 @@ function PlayerCard({
 
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-neutral-500">Earlier drafts</h3>
-          {data.earlierSeasons.length ? (
-            // Every earlier season in the league (— when they didn't play); a long list scrolls inside the card
+          {seasonsShown.length ? (
+            // Earlier seasons back to their first one (— when they didn't play); a long list scrolls inside the card
             <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
-              {data.earlierSeasons.map((season) => {
+              {seasonsShown.map((season) => {
                 const h = player.history.find((x) => x.seasonId === season.id);
                 const pos = h?.positionId ? positionById.get(h.positionId) : undefined;
                 return (
