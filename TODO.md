@@ -36,7 +36,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [ ] Other league emails from the league (e.g. team emails), same sender. Account emails (sign up,
         password reset) stay noreply@mail.recdraft.app
   - [ ] Optional: hello@recdraft.app forwarding to Gmail (Cloudflare Email Routing) for the Contact page
-  - [ ] With the same provider: email the site admins when a contact message comes in
+  - [x] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
   - [x] RecDraft email templates pasted into Supabase (links go through /auth/confirm)
 - [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting

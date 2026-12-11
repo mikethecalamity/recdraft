@@ -3,7 +3,10 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { getUser } from "@/lib/auth";
-import { isTopic } from "@/lib/contact";
+import { isTopic, TOPICS } from "@/lib/contact";
+import { contactAlertEmail, EMAIL_DOMAIN, sendEmail } from "@/lib/email";
+import { settingsSiteAdmins } from "@/lib/site-admin";
+import { linkOrigin } from "@/lib/site-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
 
@@ -47,17 +50,45 @@ export async function sendContactMessage(_: FormState, formData: FormData): Prom
   if ((count ?? 0) >= PER_HOUR) return { error: "You've sent a few messages already. Try again in an hour." };
 
   const user = await getUser();
-  const { error } = await db.from("contact_messages").insert({
-    topic,
+  const { data: saved, error } = await db
+    .from("contact_messages")
+    .insert({
+      topic,
+      name: name || null,
+      email,
+      league: league || null,
+      page: page || null,
+      message,
+      user_id: user?.id ?? null,
+      sender_key: senderKey,
+    })
+    .select("id")
+    .single<{ id: string }>();
+  if (error) return { error: "Couldn't send that. Try again in a minute." };
+
+  // Let the site admins know (the message is saved either way)
+  const { data: admins } = await db.from("site_admins").select("email").returns<{ email: string }[]>();
+  const to = [...new Set([...settingsSiteAdmins(), ...(admins ?? []).map((a) => a.email.toLowerCase())])];
+  const alert = contactAlertEmail({
+    topic: TOPICS.find((t) => t.value === topic)!.label,
     name: name || null,
     email,
     league: league || null,
     page: page || null,
     message,
-    user_id: user?.id ?? null,
-    sender_key: senderKey,
+    inboxLink: `${await linkOrigin()}/system/messages`,
   });
-  if (error) return { error: "Couldn't send that. Try again in a minute." };
+  await Promise.all(
+    to.map((admin) =>
+      sendEmail({
+        from: `"RecDraft" <noreply@${EMAIL_DOMAIN}>`,
+        to: admin,
+        replyTo: email,
+        ...alert,
+        idempotencyKey: `contact-${saved.id}-${admin}`,
+      }),
+    ),
+  );
   return {
     message:
       topic === "access"
