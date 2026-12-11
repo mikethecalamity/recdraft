@@ -56,10 +56,6 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
       )}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {league.logoUrl && (
-            // eslint-disable-next-line @next/next/no-img-element -- storage URL
-            <img src={league.logoUrl} alt="" className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16" />
-          )}
           <div className="min-w-0">
             <p className="text-sm text-neutral-500">
               {league.homepageUrl ? (

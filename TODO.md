@@ -47,6 +47,9 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 ## 3. Go live
 
+- [ ] One email per player: once testing is done, don't allow two players in a league to share an email
+      (right now it's allowed so one person can test several captains)
+
 - [ ] Deploy (e.g. Vercel) and pick a domain; update Supabase Site URL and redirect URLs; add
       SITE_ADMIN_EMAILS to the hosting settings
 - [ ] Two-step verification (authenticator app) required for site admins
