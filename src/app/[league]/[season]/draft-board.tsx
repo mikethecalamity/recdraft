@@ -190,7 +190,16 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
       </header>
 
       <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
-      {linksOpen && <CaptainLinks data={data} onClose={closeLinks} />}
+      {linksOpen && (
+        <CaptainLinks
+          leagueSlug={league.slug}
+          seasonSlug={season.slug}
+          seasonName={season.name}
+          captains={data.captainContacts ?? []}
+          teamNames={Object.fromEntries(teams.map((t) => [t.id, t.name]))}
+          onClose={closeLinks}
+        />
+      )}
       {data.viewer.isAdmin && season.status === "complete" && <AdminTrades data={data} />}
       {askToLock && (
         <LockPrompt

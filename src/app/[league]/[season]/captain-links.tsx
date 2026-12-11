@@ -18,9 +18,23 @@ function textHref(phone: string, body: string): string {
  * the admin bar). Email goes out automatically; texts open the admin's own
  * messaging app, one tap per captain, with that captain's personal link.
  */
-export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () => void }) {
-  const captains = data.captainContacts ?? [];
-  const team = new Map(data.teams.map((t) => [t.id, t.name]));
+export function CaptainLinks({
+  leagueSlug,
+  seasonSlug,
+  seasonName,
+  captains,
+  teamNames,
+  onClose,
+}: {
+  leagueSlug: string;
+  seasonSlug: string;
+  seasonName: string;
+  captains: NonNullable<BoardData["captainContacts"]>;
+  /** Team id → name */
+  teamNames: Record<string, string>;
+  onClose: () => void;
+}) {
+  const team = new Map(Object.entries(teamNames));
   const [byEmail, setByEmail] = useState(captains.some((c) => c.email));
   // Texting comes later (automatic texting is on the to-do list)
   const byText = false;
@@ -39,7 +53,7 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
     setError(null);
     const next: Record<string, Row> = Object.fromEntries(captains.map((c) => [c.teamId, {}]));
     if (byEmail) {
-      const r = await emailCaptainLinks(data.league.slug, data.season.slug);
+      const r = await emailCaptainLinks(leagueSlug, seasonSlug);
       if (r.error) setError(r.error);
       for (const x of r.results ?? []) {
         next[x.teamId].email = x.error ?? "sent";
@@ -47,12 +61,12 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
       }
     } else {
       // Just the links, to copy
-      const r = await captainTextLinks(data.league.slug, data.season.slug);
+      const r = await captainTextLinks(leagueSlug, seasonSlug);
       if (r.error) setError(r.error);
       for (const x of r.links ?? []) next[x.teamId].link = x.link;
     }
     if (byText) {
-      const r = await captainTextLinks(data.league.slug, data.season.slug);
+      const r = await captainTextLinks(leagueSlug, seasonSlug);
       if (r.error) setError(r.error);
       for (const x of r.links ?? []) {
         next[x.teamId].link = x.link;
@@ -178,10 +192,7 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                     )}
                     {byText && row.link && c.phone && (
                       <a
-                        href={textHref(
-                          c.phone,
-                          `Hi ${c.name.split(" ")[0]}! Here's your login for the ${data.season.name} draft: ${row.link}`,
-                        )}
+                        href={textHref(c.phone, `Hi ${c.name.split(" ")[0]}! Here's your login for the ${seasonName} draft: ${row.link}`)}
                         onClick={() => setRows((rs) => ({ ...rs!, [c.teamId]: { ...row, texted: true } }))}
                         className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
                           row.texted
@@ -214,5 +225,18 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
         )}
       </div>
     </div>
+  );
+}
+
+/** "Send captain links ✉" on the season's admin page: opens the same pop-up right there. */
+export function SendCaptainLinks(props: Omit<Parameters<typeof CaptainLinks>[0], "onClose">) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+        Send captain links ✉
+      </button>
+      {open && <CaptainLinks {...props} onClose={() => setOpen(false)} />}
+    </>
   );
 }

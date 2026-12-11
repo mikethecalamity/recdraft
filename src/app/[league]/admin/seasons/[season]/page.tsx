@@ -7,6 +7,8 @@ import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonD
 import { displayUrl } from "@/lib/url";
 import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, PrivacyButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
+import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
+import { createAdminClient } from "@/lib/supabase/server";
 
 export default function SeasonPage({ params }: PageProps<"/[league]/admin/seasons/[season]">) {
   return (
@@ -52,6 +54,23 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
     .eq("season_id", season.id)
     .is("team_id", null)
     .maybeSingle<{ updated_at: string }>();
+  // For the Send captain links pop-up (admins only)
+  const { data: contactRows } = await createAdminClient()
+    .from("player_contacts")
+    .select("player_id, phone, email")
+    .in(
+      "player_id",
+      data.teams.map((t) => t.captain_player_id),
+    )
+    .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+  const contactOf = new Map((contactRows ?? []).map((c) => [c.player_id, c]));
+  const captainContacts = data.teams.map((t) => ({
+    teamId: t.id,
+    playerId: t.captain_player_id,
+    name: playerName(data.players.get(t.captain_player_id)),
+    phone: contactOf.get(t.captain_player_id)?.phone ?? null,
+    email: contactOf.get(t.captain_player_id)?.email ?? null,
+  }));
   const greyLink = "cursor-not-allowed font-medium text-neutral-400 dark:text-neutral-600";
   const link = "font-medium text-emerald-700 hover:underline dark:text-emerald-400";
 
@@ -86,9 +105,13 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
               Send captain links ✉
             </span>
           ) : (
-            <a href={`/${league.slug}/${season.slug}?links=1`} className={link}>
-              Send captain links ✉
-            </a>
+            <SendCaptainLinks
+              leagueSlug={league.slug}
+              seasonSlug={season.slug}
+              seasonName={season.name}
+              captains={captainContacts}
+              teamNames={Object.fromEntries(data.teams.map((t) => [t.id, t.name]))}
+            />
           ))}
         {season.status === "setup" && !season.archived_at && (
           <span className="ml-auto">
