@@ -10,6 +10,7 @@ import { PhotoCropper } from "@/components/photo-cropper";
 import { centerCrop, cropToJpeg, decodeImage, type Crop } from "@/lib/resize-image";
 import { createClient } from "@/lib/supabase/client";
 import { createPhotoUpload, setPlayerPhoto } from "../actions";
+import { uid } from "@/lib/uid";
 
 type PlayerOption = {
   id: string;
@@ -60,7 +61,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
           setItems((it) => [
             ...it,
             {
-              key: crypto.randomUUID(),
+              key: uid(),
               file: f.name,
               playerId: "",
               guessed: false,
@@ -89,7 +90,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
         setItems((it) => [
           ...it,
           {
-            key: crypto.randomUUID(),
+            key: uid(),
             file: f.name,
             url,
             blob,
@@ -104,7 +105,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
         setItems((it) => [
           ...it,
           {
-            key: crypto.randomUUID(),
+            key: uid(),
             file: f.name,
             playerId: "",
             guessed: false,

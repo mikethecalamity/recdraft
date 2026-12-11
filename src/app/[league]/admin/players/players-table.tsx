@@ -7,6 +7,7 @@ import type { NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
 import { deletePlayer, savePlayerRow, setPlayersActive } from "./actions";
+import { uid } from "@/lib/uid";
 
 type Values = {
   first_name: string;
@@ -68,7 +69,7 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
   const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
 
   function add() {
-    const key = `new-${crypto.randomUUID()}`;
+    const key = `new-${uid()}`;
     setRows((rs) => [...rs, { key, photo_path: null, active: true, saved: blank, draft: blank, editing: true }]);
     setQuery("");
   }

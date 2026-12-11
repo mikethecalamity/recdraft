@@ -14,6 +14,7 @@ import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
 import { CaptainMock } from "./captain-mock";
+import { uid } from "@/lib/uid";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
 
@@ -340,7 +341,7 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   useEffect(() => {
     if (!live) return;
     const supabase = createClient();
-    const channel = supabase.channel(`presence:${seasonId}`, { config: { presence: { key: crypto.randomUUID() } } });
+    const channel = supabase.channel(`presence:${seasonId}`, { config: { presence: { key: uid() } } });
     channel
       .on("presence", { event: "sync" }, () => {
         const teams = new Set<string>();

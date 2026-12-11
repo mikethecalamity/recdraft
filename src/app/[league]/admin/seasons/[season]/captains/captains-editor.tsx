@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import { deleteTeam, removePackageDeal, savePackageDeal, saveTeam } from "../../actions";
+import { uid } from "@/lib/uid";
 
 export interface TeamDraft {
   key: string;
@@ -261,7 +262,7 @@ export function CaptainsEditor({
               {setupOpen && team.deals.length === 0 && (
                 <AddButton
                   onClick={() =>
-                    patch(team.key, (t) => ({ deals: [...t.deals, { key: crypto.randomUUID(), playerId: "", round: null }] }))
+                    patch(team.key, (t) => ({ deals: [...t.deals, { key: uid(), playerId: "", round: null }] }))
                   }
                 >
                   Add package deal
@@ -280,7 +281,7 @@ export function CaptainsEditor({
           <div className="flex items-center gap-3">
             <AddButton
               onClick={() =>
-                setTeams((ts) => [...ts, { key: crypto.randomUUID(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
+                setTeams((ts) => [...ts, { key: uid(), name: "", captainPlayerId: "", captainRound: null, deals: [] }])
               }
             >
               Add captain

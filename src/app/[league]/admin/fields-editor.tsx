@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { AddButton, inputClass, focusLeft, SaveBar, StatusText, TrashButton, type RowStatus } from "@/components/autosave";
 import type { CustomField, FieldType } from "@/lib/types";
 import { deleteCustomField, saveCustomField } from "./actions";
+import { uid } from "@/lib/uid";
 
 type Row = {
   key: string;
@@ -16,7 +17,7 @@ type Row = {
 };
 
 /** New choices get a random key (only ever created in event handlers, never while rendering). */
-const option = (value = "") => ({ key: crypto.randomUUID(), value });
+const option = (value = "") => ({ key: uid(), value });
 
 /** Custom player fields with auto-save on leaving the row. */
 export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomField[] }) {
@@ -49,7 +50,7 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
   }
 
   function add() {
-    const key = `new-${crypto.randomUUID()}`;
+    const key = `new-${uid()}`;
     commitRows([...rowsRef.current, { key, name: "", type: "text", options: [], dirty: true, status: { state: "idle" } }]);
     setFocusKey(key);
   }

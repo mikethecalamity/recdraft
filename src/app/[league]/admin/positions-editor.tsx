@@ -12,6 +12,7 @@ import {
 } from "@/components/autosave";
 import type { Position } from "@/lib/types";
 import { deletePosition, savePosition } from "./actions";
+import { uid } from "@/lib/uid";
 
 type Row = {
   key: string;
@@ -56,7 +57,7 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
   }
 
   function add() {
-    const key = `new-${crypto.randomUUID()}`;
+    const key = `new-${uid()}`;
     const color = PALETTE[rowsRef.current.length % PALETTE.length];
     commitRows([
       ...rowsRef.current,
