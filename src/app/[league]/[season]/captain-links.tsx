@@ -96,7 +96,10 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                   <span className="font-medium">
                     {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
                   </span>
-                  <span className="text-neutral-500">{[c.phone, c.email].filter(Boolean).join(" · ") || "No contact info"}</span>
+                  {/* Only what will actually be used: the email if Email is checked, the phone if Text is */}
+                  <span className="text-neutral-500">
+                    {[byText && (c.phone || "No phone"), byEmail && (c.email || "No email")].filter(Boolean).join(" · ")}
+                  </span>
                 </li>
               ))}
             </ul>
