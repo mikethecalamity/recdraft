@@ -70,7 +70,16 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     };
   }
 
-  // This team's priority list drops players it can no longer take (e.g. its Setter spots are full)
+  // A drafted player comes off every captain's priority list in the season
+  await db
+    .from("priority_lists")
+    .delete()
+    .eq("player_id", playerId)
+    .in(
+      "team_id",
+      data.teams.map((t) => t.id),
+    );
+  // This team's list also drops players it can no longer take (e.g. its Setter spots are full)
   const after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
   const stillOk = new Set(availablePlayers(data.setup, after, slot.teamId));
   const { data: listed } = await db
@@ -79,9 +88,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     .eq("team_id", slot.teamId)
     .order("rank")
     .returns<{ player_id: string; rank: number }[]>();
-  // Taken players stay (crossed out); ones this team can't take anymore come off
-  const drafted = new Set(after.map((p) => p.playerId));
-  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id) || drafted.has(l.player_id)).map((l) => l.player_id);
+  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id)).map((l) => l.player_id);
   if (listed && keep.length !== listed.length) {
     await db.from("priority_lists").delete().eq("team_id", slot.teamId);
     if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: slot.teamId, player_id, rank: i + 1 })));

@@ -120,9 +120,9 @@ export function MyListView({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const undo = useUndoToast();
-  // Players the team can no longer take drop off (taken players stay, crossed out)
+  // Drafted players, and ones the team can no longer take, drop off the list
   const eligible = new Set(data.captain?.eligible[list.teamId] ?? []);
-  const ids = list.ids.filter((id) => data.players[id] && (eligible.has(id) || takenBy(id)));
+  const ids = list.ids.filter((id) => data.players[id] && eligible.has(id) && !takenBy(id));
 
   function onDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
