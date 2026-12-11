@@ -1,5 +1,5 @@
 /**
- * Where to send someone after a login link. Accepts a path ("/admin/bvla") or a
+ * Where to send someone after a login link. Accepts a path ("/bvla/admin") or a
  * full URL on this same site (Supabase passes {{ .RedirectTo }} as a full URL);
  * anything else falls back, so links can't redirect off-site.
  */

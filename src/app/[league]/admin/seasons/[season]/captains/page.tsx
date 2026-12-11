@@ -1,0 +1,68 @@
+import { Suspense } from "react";
+import { Page } from "@/components/ui";
+import { requireLeagueAdmin } from "@/lib/auth";
+import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
+import { CaptainsEditor, type TeamDraft } from "./captains-editor";
+
+export default function CaptainsPage({ params }: PageProps<"/[league]/admin/seasons/[season]/captains">) {
+  return (
+    <Suspense fallback={<Page title="Captains">Loading…</Page>}>
+      <Captains params={params} />
+    </Suspense>
+  );
+}
+
+async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons/[season]/captains">["params"] }) {
+  const { league: leagueSlug, season: seasonSlug } = await params;
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const data = await loadSeasonData(supabase, season);
+
+  const teams: TeamDraft[] = data.teams.map((t) => ({
+    key: t.id,
+    id: t.id,
+    name: t.custom_name ? t.name : "",
+    captainPlayerId: t.captain_player_id,
+    captainRound: t.captain_round,
+    deals: data.deals
+      .filter((d) => d.team_id === t.id)
+      .map((d) => ({ key: `${t.id}:${d.player_id}`, playerId: d.player_id, round: d.round, saved: d.player_id })),
+  }));
+  const players = [...data.players.values()]
+    .map((p) => ({ id: p.id, name: playerName(p) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <Page title="Captains" back={{ href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }}>
+      <p className="-mt-2 text-sm text-neutral-500">
+        One team per captain.{" "}
+        {season.captain_on_team
+          ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
+          : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
+        Package-deal partners come from the Roster.
+        Changes save as you go.
+      </p>
+      <CaptainsEditor
+        // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
+        key={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
+        leagueSlug={league.slug}
+        seasonSlug={season.slug}
+        rounds={season.rounds}
+        teamCount={season.team_count}
+        captainOnTeam={season.captain_on_team}
+        setupOpen={season.status === "setup" && !season.archived_at}
+        readOnlyReason={
+          season.archived_at
+            ? "This season is archived, so it's read-only. Unarchive it to make changes."
+            : season.status === "locked"
+              ? "This draft is locked."
+              : undefined
+        }
+        initial={teams}
+        players={players}
+        rosterIds={data.roster.map((r) => r.player_id)}
+        rosterHref={`/${league.slug}/admin/seasons/${season.slug}/roster`}
+      />
+    </Page>
+  );
+}

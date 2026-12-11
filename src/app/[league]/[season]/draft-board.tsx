@@ -872,7 +872,7 @@ function ViewerBanner({ data, canPick }: { data: BoardData; canPick: boolean }) 
         {error && <span className="text-xs text-red-600 dark:text-red-300">{error}</span>}
         {viewer.isAdmin && season.status === "complete" && !season.archived && (
           <a
-            href={`/admin/${data.league.slug}/seasons/${season.slug}/board`}
+            href={`/${data.league.slug}/admin/seasons/${season.slug}/board`}
             className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
             Edit board

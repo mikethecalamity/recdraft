@@ -62,6 +62,7 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 - [x] SITE_ADMIN_EMAILS setting + invited site admins; /system dashboard with every league, open any league (banner, logged)
 - [x] Account page to set/change a password
+- [x] League admin pages live under the league: /bvla/admin/... (old /admin/bvla/... links forward); shared list of blocked league/season names
 - [x] Footer: About, Contact, Report a problem; contact messages land in the Site admin inbox with a red count
 - [ ] Two-step verification (authenticator app) required for site admins
 - [ ] Privacy policy and Terms pages (before charging or going public)
@@ -69,6 +70,10 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 ## Future
 
+- [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
+      RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
+      maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
+      /bvla/now that always goes to the current draft board
 - [ ] Payments: after the MVP. Lean toward a one-time flat fee per league (maybe by number of teams or
       players) rather than monthly subscriptions. Decide what's free vs paid, then add a payment
       service (e.g. Stripe) and a plan field per league that the Site admin dashboard can change

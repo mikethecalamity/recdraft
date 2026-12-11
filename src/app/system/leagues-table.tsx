@@ -55,7 +55,7 @@ export function LeaguesTable({ rows }: { rows: LeagueRow[] }) {
                 <a href={`/${r.slug}`} className="text-neutral-500 hover:underline">
                   Public page
                 </a>
-                <a href={`/admin/${r.slug}`} className="font-medium text-violet-700 hover:underline dark:text-violet-400">
+                <a href={`/${r.slug}/admin`} className="font-medium text-violet-700 hover:underline dark:text-violet-400">
                   Open as admin
                 </a>
               </div>

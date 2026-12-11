@@ -40,7 +40,7 @@ async function Leagues() {
           {leagues.map((league) => (
             <li key={league.id}>
               <Link
-                href={`/admin/${league.slug}`}
+                href={`/${league.slug}/admin`}
                 className="flex items-center gap-3 rounded-xl border border-neutral-200 p-4 hover:border-emerald-500 dark:border-neutral-800"
               >
                 {league.logo_path && (

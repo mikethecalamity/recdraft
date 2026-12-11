@@ -1,5 +1,6 @@
 "use server";
 
+import { RESERVED_LEAGUE_SLUGS } from "@/lib/reserved";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient as createStatelessClient } from "@supabase/supabase-js";
@@ -10,8 +11,6 @@ import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
 
-/** League slugs that would clash with the app's own pages at /<slug>. */
-const RESERVED_SLUGS = new Set(["admin", "auth", "api", "join", "board", "login", "signup", "settings", "app", "about"]);
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export async function signIn(_: FormState, formData: FormData): Promise<FormState> {
@@ -83,7 +82,7 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
 
   if (!name) return { error: "Give your league a name." };
   if (!SLUG_PATTERN.test(slug)) return { error: "The URL can only use lowercase letters, numbers and dashes." };
-  if (RESERVED_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Try another URL.` };
+  if (RESERVED_LEAGUE_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Try another URL.` };
 
   // Leagues have no insert policy for regular users, so create with the secret key
   // after the checks above, then make the creator its owner.
@@ -101,5 +100,5 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
     return { error: "Couldn't create the league." };
   }
 
-  redirect(`/admin/${slug}`);
+  redirect(`/${slug}/admin`);
 }
