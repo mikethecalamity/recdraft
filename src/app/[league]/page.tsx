@@ -3,7 +3,9 @@ import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SponsorStrip } from "@/components/sponsor-strip";
 import { StatusBadge } from "@/components/status-badge";
+import { loadSponsors, toSponsor } from "@/lib/sponsors";
 import { compareSeasons, seasonDates } from "@/lib/seasons";
 import { createClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
@@ -27,7 +29,10 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
   const supabase = await createClient();
   const { data: league } = await supabase.from("leagues").select("*").eq("slug", slug).maybeSingle<League>();
   if (!league) notFound();
-  const { data } = await supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>();
+  const [{ data }, sponsors] = await Promise.all([
+    supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
+    loadSponsors(supabase, league.id),
+  ]);
   const seasons = [...(data ?? [])].sort(compareSeasons).reverse();
   // Admins (and site admins) get a way back into managing the league
   const isAdmin = (await supabase.rpc("is_league_admin", { p_league: league.id })).data === true;
@@ -84,6 +89,7 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
           <ul className="space-y-2">{past.map((s) => seasonLink(s, false))}</ul>
         </section>
       )}
+      <SponsorStrip sponsors={sponsors.map(toSponsor)} />
     </>
   );
 }

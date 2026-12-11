@@ -8,6 +8,7 @@ import { getViewer, type Viewer } from "./viewer";
 import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
+import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
 
 export interface BoardPlayer {
   id: string;
@@ -84,6 +85,8 @@ export interface BoardData {
   contacts: Record<string, { phone: string | null; email: string | null }> | null;
   /** The league's seasons before this one, most recent first: every player card lists them all (— if they didn't play) */
   earlierSeasons: { id: string; name: string }[];
+  /** Sponsor logos for the bottom of the board (the season's own list, or the league's) */
+  sponsors: Sponsor[];
   /** Approved trades, oldest first, for everyone: who swapped with whom, with their original pick numbers */
   tradeHistory: TradeSummary[];
   /**
@@ -459,6 +462,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     captainMock,
     isPrivate: season.is_private,
     pendingDeal,
+    sponsors: (await loadSponsors(supabase, league.id, season)).map(toSponsor),
     tradeHistory,
     contacts,
     earlierSeasons: seasonOrder

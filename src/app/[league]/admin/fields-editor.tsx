@@ -41,9 +41,7 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
   const [focusKey, setFocusKey] = useState<string | null>(null);
 
   function update(key: string, patch: Partial<Row> | ((r: Row) => Partial<Row>)) {
-    commitRows(rowsRef.current.map((r) =>
-      r.key === key ? { ...r, ...(typeof patch === "function" ? patch(r) : patch) } : r,
-    ));
+    commitRows(rowsRef.current.map((r) => (r.key === key ? { ...r, ...(typeof patch === "function" ? patch(r) : patch) } : r)));
   }
   function remove(key: string) {
     commitRows(rowsRef.current.filter((r) => r.key !== key));

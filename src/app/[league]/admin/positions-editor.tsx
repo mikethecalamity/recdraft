@@ -1,15 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import {
-  AddButton,
-  inputClass,
-  SaveBar,
-  focusLeft,
-  StatusText,
-  TrashButton,
-  type RowStatus,
-} from "@/components/autosave";
+import { AddButton, inputClass, SaveBar, focusLeft, StatusText, TrashButton, type RowStatus } from "@/components/autosave";
 import type { Position } from "@/lib/types";
 import { deletePosition, savePosition } from "./actions";
 import { uid } from "@/lib/uid";
@@ -59,10 +51,7 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
   function add() {
     const key = `new-${uid()}`;
     const color = PALETTE[rowsRef.current.length % PALETTE.length];
-    commitRows([
-      ...rowsRef.current,
-      { key, name: "", color, count: "", dirty: true, status: { state: "idle" } },
-    ]);
+    commitRows([...rowsRef.current, { key, name: "", color, count: "", dirty: true, status: { state: "idle" } }]);
     setFocusKey(key);
   }
 
@@ -73,7 +62,8 @@ export function PositionsEditor({ slug, rounds, initial }: { slug: string; round
     if (!row.dirty || row.status.state === "saving") return;
 
     if (!row.name.trim()) {
-      if (!row.id) remove(key); // an untouched new row just disappears
+      if (!row.id)
+        remove(key); // an untouched new row just disappears
       else update(key, { status: { state: "error", error: "Name the position." } });
       return;
     }

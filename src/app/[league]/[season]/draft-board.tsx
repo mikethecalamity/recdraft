@@ -15,6 +15,7 @@ import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
 import { CaptainMock } from "./captain-mock";
 import { PendingDeal } from "./pending-deal";
+import { SponsorStrip } from "@/components/sponsor-strip";
 import { uid } from "@/lib/uid";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
@@ -326,6 +327,8 @@ export function DraftBoard({
           <span>🔗 Package deal</span>
         </footer>
       )}
+
+      <SponsorStrip sponsors={data.sponsors} />
 
       {openPlayer && players[openPlayer] && (
         <PlayerCard player={players[openPlayer]} data={data} pick={pick} onClose={() => setOpenPlayer(null)} />
@@ -1208,6 +1211,14 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
                             </span>
                           )}
                           <span className="ml-auto shrink-0 pl-1 text-xs text-neutral-500">(Round {lockedIn.get(p.id)!.round})</span>
+                        </span>
+                      ) : p.partner ? (
+                        // Paired with other regular players: drafting one brings the rest
+                        <span className="flex items-center gap-1">
+                          <span className="truncate">{p.name}</span>
+                          <span className="text-xs" title={`Package deal with ${p.partner}`}>
+                            🔗
+                          </span>
                         </span>
                       ) : (
                         p.name

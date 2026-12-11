@@ -11,6 +11,8 @@ import { loadSeason, loadSeasonData } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
 import { saveSeasonSettings } from "../../actions";
 import { LogoEditor } from "../../../logo-editor";
+import { SeasonSponsors } from "../../../season-sponsors";
+import { loadSponsors, toSponsor } from "@/lib/sponsors";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/settings">): Promise<Metadata> {
   return leagueTitle(params, "Draft settings");
@@ -29,7 +31,11 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const currentYear = new Date().getFullYear(); // after the request-time data above
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  const { positions, limits } = await loadSeasonData(supabase, season);
+  const [{ positions, limits }, leagueSponsors, ownSponsors] = await Promise.all([
+    loadSeasonData(supabase, season),
+    loadSponsors(supabase, league.id),
+    loadSponsors(supabase, league.id, { id: season.id, own_sponsors: true }),
+  ]);
   const locked = season.status !== "setup";
   const total = positions.reduce((sum, p) => sum + (limits[p.id] ?? p.roster_count), 0);
 
@@ -45,6 +51,16 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
           <LogoEditor slug={league.slug} logoPath={season.logo_path} season={{ slug: season.slug, leagueLogoPath: league.logo_path }} />
         </Card>
       )}
+      <Card title="Sponsors">
+        <SeasonSponsors
+          slug={league.slug}
+          seasonSlug={season.slug}
+          own={season.own_sponsors}
+          leagueCount={leagueSponsors.length}
+          initial={ownSponsors.map(toSponsor)}
+          readOnly={!!season.archived_at}
+        />
+      </Card>
       <ActionForm action={saveSeasonSettings.bind(null, league.slug, season.slug)} className="space-y-6">
         <fieldset disabled={!!season.archived_at} className="contents">
           <Card title="Season">

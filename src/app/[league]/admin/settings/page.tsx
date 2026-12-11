@@ -9,6 +9,8 @@ import { saveLeagueSettings } from "../actions";
 import { FieldsEditor } from "../fields-editor";
 import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
+import { SponsorsEditor } from "../sponsors-editor";
+import { loadSponsors, toSponsor } from "@/lib/sponsors";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/settings">): Promise<Metadata> {
   return leagueTitle(params, "Settings");
@@ -25,9 +27,10 @@ export default function LeagueSettingsPage({ params }: PageProps<"/[league]/admi
 async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/settings">["params"] }) {
   const { league: slug } = await params;
   const { league, supabase } = await requireLeagueAdmin(slug);
-  const [{ data: positions }, { data: fields }] = await Promise.all([
+  const [{ data: positions }, { data: fields }, sponsors] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
+    loadSponsors(supabase, league.id),
   ]);
 
   return (
@@ -47,6 +50,13 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
       <Card title="Player info fields">
         <p className="text-sm text-neutral-500">Extra info for every player, shown on their card and usable as filters during the draft.</p>
         <FieldsEditor slug={league.slug} initial={fields ?? []} />
+      </Card>
+      <Card title="Sponsors">
+        <p className="text-sm text-neutral-500">
+          Shown at the bottom of the league page and every draft board, in this order. A season can use its own list instead (in its Draft
+          settings).
+        </p>
+        <SponsorsEditor slug={league.slug} initial={sponsors.map(toSponsor)} />
       </Card>
     </Page>
   );

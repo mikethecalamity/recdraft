@@ -96,6 +96,8 @@ export interface Season extends DraftSettingsRow {
   logo_path: string | null;
   /** Only league admins can see it (new seasons start private; made public before captains get links) */
   is_private: boolean;
+  /** Shows its own sponsors instead of the league's */
+  own_sponsors: boolean;
   /** Unarchived by hand: don't auto-archive when the end month passes */
   keep_active: boolean;
   draft_started_at: string | null;

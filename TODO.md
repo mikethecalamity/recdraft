@@ -44,7 +44,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)
 - [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
       in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
-- [ ] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
+- [x] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
