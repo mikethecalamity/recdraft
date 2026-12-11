@@ -59,6 +59,7 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
   const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const update = (key: string, patch: Partial<Row> | ((r: Row) => Partial<Row>)) =>
@@ -119,11 +120,18 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
     if (!ids.length) return;
     setBulkBusy(true);
     setBulkError(null);
+    setBulkNote(null);
     const r = await setPlayersActive(slug, ids, active);
     setBulkBusy(false);
     if (r.error) return setBulkError(r.error);
-    setRows((rs) => rs.map((row) => (row.id && ids.includes(row.id) ? { ...row, active } : row)));
+    const changed = new Set(r.changed ?? []);
+    setRows((rs) => rs.map((row) => (row.id && changed.has(row.id) ? { ...row, active } : row)));
     setSelected(new Set());
+    if (r.blocked?.length) {
+      setBulkNote(
+        `Still active (on a season that isn't archived yet): ${r.blocked.map((b) => `${b.name} (${b.season})`).join(", ")}. They can be marked inactive once that season is archived.`,
+      );
+    }
   }
 
   const q = query.trim().toLowerCase();
@@ -205,8 +213,17 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
         </div>
       </div>
       <p className="text-xs text-neutral-500">
-        Only active players can be checked into a new season. Check boxes to change several at once.
+        Only active players can be checked into a new season. Players on a season that isn&apos;t archived yet stay active. Check boxes to
+        change several at once.
       </p>
+      {bulkNote && (
+        <p className="flex items-start justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {bulkNote}
+          <button type="button" onClick={() => setBulkNote(null)} aria-label="Dismiss" className="px-1 text-amber-700 dark:text-amber-300">
+            ✕
+          </button>
+        </p>
+      )}
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm dark:bg-emerald-950/40">
           <span className="font-medium">{selected.size} selected</span>

@@ -348,13 +348,65 @@ export async function dismissDuplicate(slug: string, idA: string, idB: string): 
   return error ? { error: "Couldn't save that." } : {};
 }
 
-/** Marks players active or inactive (only active players can be checked into a season). */
-export async function setPlayersActive(slug: string, ids: string[], active: boolean): Promise<{ error?: string }> {
+/**
+ * Marks players active or inactive (only active players can be checked into a
+ * season). Players on a season that isn't archived yet stay active; those are
+ * left alone and returned in `blocked`. Unarchiving never changes anyone.
+ */
+export async function setPlayersActive(
+  slug: string,
+  ids: string[],
+  active: boolean,
+): Promise<{ error?: string; changed?: string[]; blocked?: { name: string; season: string }[] }> {
   const { league, supabase } = await requireLeagueAdmin(slug);
-  if (!ids.length) return {};
+  if (!ids.length) return { changed: [] };
   if (!ids.every((id) => /^[0-9a-f-]{36}$/.test(id))) return { error: "Invalid player." };
-  const { error } = await supabase.from("players").update({ is_active: active }).eq("league_id", league.id).in("id", ids);
-  if (error) return { error: "Couldn't update them." };
-  refresh();
-  return {};
+
+  let blocked: { id: string; name: string; season: string }[] = [];
+  if (!active) {
+    const db = createAdminClient();
+    const { data: seasons } = await db
+      .from("seasons")
+      .select("id, name")
+      .eq("league_id", league.id)
+      .is("archived_at", null)
+      .eq("is_historical", false)
+      .returns<{ id: string; name: string }[]>();
+    const seasonName = new Map((seasons ?? []).map((s) => [s.id, s.name]));
+    if (seasonName.size) {
+      const seasonIds = [...seasonName.keys()];
+      const [{ data: onRoster }, { data: captains }, { data: players }] = await Promise.all([
+        db
+          .from("season_players")
+          .select("player_id, season_id")
+          .in("season_id", seasonIds)
+          .in("player_id", ids)
+          .returns<{ player_id: string; season_id: string }[]>(),
+        db
+          .from("teams")
+          .select("captain_player_id, season_id")
+          .in("season_id", seasonIds)
+          .in("captain_player_id", ids)
+          .returns<{ captain_player_id: string; season_id: string }[]>(),
+        db
+          .from("players")
+          .select("id, first_name, last_name")
+          .in("id", ids)
+          .returns<{ id: string; first_name: string; last_name: string }[]>(),
+      ]);
+      const nameOf = new Map((players ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`.trim()]));
+      const busy = new Map<string, string>();
+      for (const r of onRoster ?? []) busy.set(r.player_id, seasonName.get(r.season_id)!);
+      for (const t of captains ?? []) busy.set(t.captain_player_id, seasonName.get(t.season_id)!);
+      blocked = [...busy].map(([id, season]) => ({ id, name: nameOf.get(id) ?? "A player", season }));
+    }
+  }
+  const blockedIds = new Set(blocked.map((b) => b.id));
+  const changed = ids.filter((id) => !blockedIds.has(id));
+  if (changed.length) {
+    const { error } = await supabase.from("players").update({ is_active: active }).eq("league_id", league.id).in("id", changed);
+    if (error) return { error: "Couldn't update them." };
+    refresh();
+  }
+  return { changed, blocked: blocked.map(({ name, season }) => ({ name, season })) };
 }
