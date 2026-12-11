@@ -57,7 +57,8 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
       <section className={`${card} ${step === "board" ? "hidden" : ""}`}>
         <p className="text-sm text-neutral-500">
           One row per pick: <span className="font-mono">Pick, Team, Player, Position, Captain, Package deal</span>. Mark captains with
-          &ldquo;Captain&rdquo;, and put a package-deal partner&apos;s name in the last column.
+          &ldquo;Captain&rdquo;, and put a package-deal partner&apos;s name in the last column (more than one: separate them with
+          &ldquo;;&rdquo;).
         </p>
         <div className="flex flex-wrap gap-2">
           <label className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
@@ -392,8 +393,8 @@ function ReviewBoard({
         <div>
           <h2 className="text-lg font-semibold">Review the board</h2>
           <p className="text-sm text-neutral-500">
-            Fix anything that came in wrong: tap a player, then tap where they go (an open spot, another player to swap with, or Undrafted to
-            take them off the board). On a computer you can drag too. Captains (★) stay put.
+            Fix anything that came in wrong: tap a player, then tap where they go (an open spot, another player to swap with, or Undrafted
+            to take them off the board). On a computer you can drag too. Captains (★) stay put.
           </p>
         </div>
         {changed && (

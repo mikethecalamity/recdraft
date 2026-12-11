@@ -4,7 +4,12 @@ import { exampleSeasonCsv, readSeasonCsv, resolveNames, seasonCsv, splitName } f
 const POS = ["Hitter", "Setter"];
 
 /** Build a draft: teams in round-1 order, `order(round)` gives each round's team order. */
-function draft(teams: string[], rounds: number, order: (round: number) => string[], opts: { captainRound?: (team: string) => number } = {}) {
+function draft(
+  teams: string[],
+  rounds: number,
+  order: (round: number) => string[],
+  opts: { captainRound?: (team: string) => number } = {},
+) {
   const lines = ["Pick,Team,Player,Position,Captain,Package deal"];
   let pick = 1;
   for (let r = 1; r <= rounds; r++) {
@@ -41,13 +46,21 @@ describe("readSeasonCsv: working out the settings", () => {
   });
 
   it("snake without a reversed last round", () => {
-    const result = readSeasonCsv(draft(T, 7, (r) => (r % 2 ? fwd() : back())), POS);
+    const result = readSeasonCsv(
+      draft(T, 7, (r) => (r % 2 ? fwd() : back())),
+      POS,
+    );
     expect(result.settings).toMatchObject({ format: "snake", reverseFinalRound: false });
   });
 
   it("linear, with and without the last round reversed", () => {
     expect(readSeasonCsv(draft(T, 4, fwd), POS).settings).toMatchObject({ format: "linear", reverseFinalRound: false });
-    expect(readSeasonCsv(draft(T, 4, (r) => (r === 4 ? back() : fwd())), POS).settings).toMatchObject({
+    expect(
+      readSeasonCsv(
+        draft(T, 4, (r) => (r === 4 ? back() : fwd())),
+        POS,
+      ).settings,
+    ).toMatchObject({
       format: "linear",
       reverseFinalRound: true,
     });
@@ -65,6 +78,22 @@ describe("readSeasonCsv: working out the settings", () => {
     expect(result.errors).toEqual([]);
     expect(result.links).toEqual([["Cy Three", "Dee Four"]]);
     expect(result.rows.filter((r) => r.captain).map((r) => r.player)).toEqual(["Ann One", "Cy Three"]);
+  });
+
+  it("more than one package deal for a player, separated by ;", () => {
+    const csv = [
+      "Pick,Team,Player,Position,Captain,Package deal",
+      "1,A,Ann One,Setter,Captain,Dee Four; Bo Two",
+      "2,B,Bo Two,Setter,Captain,Ann One",
+      "3,B,Cy Three,Hitter,,",
+      "4,A,Dee Four,Hitter,,",
+    ].join("\r\n");
+    const result = readSeasonCsv(csv, POS);
+    expect(result.errors).toEqual([]);
+    expect(result.links).toEqual([
+      ["Ann One", "Dee Four"],
+      ["Ann One", "Bo Two"],
+    ]);
   });
 });
 
@@ -110,7 +139,16 @@ describe("resolveNames", () => {
     { slug: "mike-weber", first_name: "Mike", last_name: "Weber" },
   ];
   it("links identical names, asks about nicknames, and leaves the rest as new", () => {
-    const rows = ["MIKE WEBER", "Cait Drewes", "Brand New"].map((player, i) => ({ line: i + 2, pick: i + 1, team: "A", player, position: "", captain: false, partner: "", round: 1 }));
+    const rows = ["MIKE WEBER", "Cait Drewes", "Brand New"].map((player, i) => ({
+      line: i + 2,
+      pick: i + 1,
+      team: "A",
+      player,
+      position: "",
+      captain: false,
+      partner: "",
+      round: 1,
+    }));
     const r = resolveNames(rows, league);
     expect(r[0]).toMatchObject({ exact: "mike-weber", matches: [] });
     expect(r[1].matches.map((m) => m.slug)).toEqual(["caitlin-drewes"]);
@@ -124,7 +162,9 @@ describe("export round trip", () => {
     const csv = draft(T, 7, (r) => (r === 7 ? back() : r % 2 ? fwd() : back()));
     const read = readSeasonCsv(csv, POS);
     const again = readSeasonCsv(
-      seasonCsv(read.rows.map((r) => ({ pick: r.pick, team: r.team, player: r.player, position: r.position, captain: r.captain, partner: "" }))),
+      seasonCsv(
+        read.rows.map((r) => ({ pick: r.pick, team: r.team, player: r.player, position: r.position, captain: r.captain, partner: "" })),
+      ),
       POS,
     );
     expect(again.settings).toEqual(read.settings);

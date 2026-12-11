@@ -60,6 +60,17 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
     if (!prev || rank > prev.rank) lastPosition.set(h.player_id, { rank, position: h.position_id });
   }
 
+  // Imported seasons: package deals are any pairs, edited here (new seasons use the Captains page)
+  const links: Record<string, string[]> = {};
+  if (season.is_historical) {
+    const { data: rows } = await supabase
+      .from("season_links")
+      .select("player_id, partner_id")
+      .eq("season_id", season.id)
+      .returns<{ player_id: string; partner_id: string }[]>();
+    for (const l of rows ?? []) (links[l.player_id] ??= []).push(l.partner_id);
+  }
+
   const inSeason = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
   const captains = new Set(data.teams.map((t) => t.captain_player_id));
   const partners = new Set(data.deals.map((d) => d.player_id));
@@ -112,6 +123,8 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
         exact={season.count_mode === "exact"}
         coachIds={season.captain_on_team ? [] : [...captains]}
         locked={season.status !== "setup" || !!season.archived_at}
+        links={season.is_historical ? links : undefined}
+        linksLocked={!!season.archived_at}
       />
     </Page>
   );

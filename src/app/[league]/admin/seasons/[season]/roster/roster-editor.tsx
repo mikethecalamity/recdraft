@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
 import type { Position } from "@/lib/types";
-import { setRosterPlayer } from "../../actions";
+import { setRosterPlayer, setSeasonLink } from "../../actions";
 
 export interface RosterPlayer {
   id: string;
@@ -32,6 +32,8 @@ export function RosterEditor({
   exact,
   coachIds,
   locked,
+  links: initialLinks,
+  linksLocked,
 }: {
   leagueSlug: string;
   seasonSlug: string;
@@ -45,11 +47,32 @@ export function RosterEditor({
   /** Captains who only coach (not on a team) don't count toward the roster */
   coachIds: string[];
   locked: boolean;
+  /** Imported seasons: package-deal partners by player, editable with the 🔗 button */
+  links?: Record<string, string[]>;
+  linksLocked?: boolean;
 }) {
   const [rows, setRows] = useState(initial);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<Record<string, string[]>>(initialLinks ?? {});
+  const [linking, setLinking] = useState<string | null>(null);
+  const nameOf = (id: string) => rows.find((r) => r.id === id)?.name ?? "Someone";
+
+  async function link(id: string, partnerId: string, on: boolean) {
+    const before = links;
+    const edit = (l: Record<string, string[]>, a: string, b: string) => ({
+      ...l,
+      [a]: on ? [...(l[a] ?? []), b] : (l[a] ?? []).filter((x) => x !== b),
+    });
+    setLinks((l) => edit(edit(l, id, partnerId), partnerId, id));
+    if (on) setLinking(null);
+    const result = await setSeasonLink(leagueSlug, seasonSlug, id, partnerId, on);
+    if (result.error) {
+      setLinks(before);
+      setErrors((e) => ({ ...e, [id]: result.error! }));
+    }
+  }
 
   async function change(id: string, patch: Partial<RosterPlayer>) {
     const before = rows.find((r) => r.id === id)!;
@@ -145,7 +168,14 @@ export function RosterEditor({
         />
       </div>
 
-      {locked && <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>}
+      {locked && !initialLinks && (
+        <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>
+      )}
+      {initialLinks && !linksLocked && (
+        <p className="text-sm text-neutral-500">
+          This season was imported, so the roster is locked. Tap 🔗 next to a player to add a package deal.
+        </p>
+      )}
 
       <ul className="space-y-1">
         {visible.map((r) => {
@@ -177,6 +207,20 @@ export function RosterEditor({
                   )}
                   {r.lockedReason && <span className="shrink-0 text-xs text-neutral-500">{r.lockedReason}</span>}
                 </label>
+                {initialLinks && r.included && !linksLocked && (
+                  <button
+                    type="button"
+                    onClick={() => setLinking(linking === r.id ? null : r.id)}
+                    aria-label={`Add a package deal for ${r.name}`}
+                    aria-expanded={linking === r.id}
+                    title="Add a package deal"
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
+                      linking === r.id || links[r.id]?.length ? "" : "opacity-40 grayscale"
+                    }`}
+                  >
+                    🔗
+                  </button>
+                )}
                 {r.needsContact && !r.included && (
                   <a href={r.needsContact} className="shrink-0 text-xs text-amber-700 hover:underline dark:text-amber-400">
                     Needs phone &amp; email
@@ -200,6 +244,45 @@ export function RosterEditor({
                   </select>
                 )}
               </div>
+              {(links[r.id]?.length || linking === r.id) && r.included ? (
+                <div className="mt-1 space-y-1 pl-8">
+                  {(links[r.id] ?? []).map((pid) => (
+                    <div key={pid} className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                      <span aria-hidden>🔗</span>
+                      <span className="truncate">Package deal with {nameOf(pid)}</span>
+                      {!linksLocked && (
+                        <button
+                          type="button"
+                          onClick={() => link(r.id, pid, false)}
+                          aria-label={`Remove package deal with ${nameOf(pid)}`}
+                          title="Remove"
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-xs leading-none text-neutral-500 hover:border-red-400 hover:text-red-600 dark:border-neutral-700"
+                        >
+                          −
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {linking === r.id && (
+                    <select
+                      autoFocus
+                      value=""
+                      onChange={(e) => e.target.value && link(r.id, e.target.value, true)}
+                      aria-label={`Package deal partner for ${r.name}`}
+                      className={`${inputClass} w-full py-1 text-sm sm:w-auto`}
+                    >
+                      <option value="">Package deal with…</option>
+                      {rows
+                        .filter((o) => o.included && o.id !== r.id && !(links[r.id] ?? []).includes(o.id))
+                        .map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.name}
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              ) : null}
               {errors[r.id] && <p className="pl-8 text-xs text-red-600 dark:text-red-400">{errors[r.id]}</p>}
             </li>
           );

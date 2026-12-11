@@ -45,7 +45,7 @@ export interface SeasonImport {
 const HEADERS: Record<string, keyof Omit<ImportRow, "line" | "round">> = {
   pick: "pick",
   "pick #": "pick",
-  "overall": "pick",
+  overall: "pick",
   "overall pick": "pick",
   team: "team",
   "team name": "team",
@@ -81,7 +81,8 @@ export function readSeasonCsv(text: string, leaguePositions: string[]): SeasonIm
   if (table.length < 2) return empty("The file has no picks under the header.");
   const cols = table[0].map((h) => HEADERS[norm(h)]);
   for (const need of ["pick", "team", "player"] as const) {
-    if (!cols.includes(need)) return empty(`The header needs a "${need === "pick" ? "Pick" : need === "team" ? "Team" : "Player"}" column.`);
+    if (!cols.includes(need))
+      return empty(`The header needs a "${need === "pick" ? "Pick" : need === "team" ? "Team" : "Player"}" column.`);
   }
   table[0].forEach((h, i) => {
     if (!cols[i] && h.trim()) warnings.push(`Column "${h.trim()}" isn't used.`);
@@ -113,7 +114,8 @@ export function readSeasonCsv(text: string, leaguePositions: string[]): SeasonIm
   // Picks must be 1..N with no gaps or repeats; players appear once
   rows.sort((a, b) => a.pick - b.pick);
   rows.forEach((r, i) => {
-    if (r.pick !== i + 1) errors.push(rows.some((o) => o !== r && o.pick === r.pick) ? `Pick ${r.pick} appears more than once.` : `Pick ${i + 1} is missing.`);
+    if (r.pick !== i + 1)
+      errors.push(rows.some((o) => o !== r && o.pick === r.pick) ? `Pick ${r.pick} appears more than once.` : `Pick ${i + 1} is missing.`);
   });
   const seenPlayers = new Map<string, ImportRow>();
   for (const r of rows) {
@@ -180,7 +182,9 @@ export function readSeasonCsv(text: string, leaguePositions: string[]): SeasonIm
       else r.position = known.get(norm(r.position))!;
     }
     if (unknown.size) {
-      errors.push(`Position${unknown.size > 1 ? "s" : ""} ${[...unknown].map((p) => `"${p}"`).join(", ")} ${unknown.size > 1 ? "aren't" : "isn't"} in League settings. Add ${unknown.size > 1 ? "them" : "it"} there first, or fix the file.`);
+      errors.push(
+        `Position${unknown.size > 1 ? "s" : ""} ${[...unknown].map((p) => `"${p}"`).join(", ")} ${unknown.size > 1 ? "aren't" : "isn't"} in League settings. Add ${unknown.size > 1 ? "them" : "it"} there first, or fix the file.`,
+      );
     }
     const perTeam = teamNames.map((t) => {
       const counts: Record<string, number> = {};
@@ -203,21 +207,23 @@ export function readSeasonCsv(text: string, leaguePositions: string[]): SeasonIm
     }
   }
 
-  // Package deals: partner must be someone else in this file
+  // Package deals: each partner must be someone else in this file. More than one: "A; B"
   const byName = new Map(rows.map((r) => [nameKey(r.player), r]));
   const pairs = new Map<string, [string, string]>();
   for (const r of rows.filter((x) => x.partner)) {
-    const partner = byName.get(nameKey(r.partner));
-    if (!partner) errors.push(`Line ${r.line}: package-deal partner "${r.partner}" isn't in this file.`);
-    else if (partner === r) errors.push(`Line ${r.line}: ${r.player} can't be their own package deal.`);
-    else {
-      const key = [r.player, partner.player].sort().join("\u0000");
-      pairs.set(key, [r.player, partner.player].sort() as [string, string]);
+    for (const name of r.partner
+      .split(";")
+      .map((n) => n.trim())
+      .filter(Boolean)) {
+      const partner = byName.get(nameKey(name));
+      if (!partner) errors.push(`Line ${r.line}: package-deal partner "${name}" isn't in this file.`);
+      else if (partner === r) errors.push(`Line ${r.line}: ${r.player} can't be their own package deal.`);
+      else {
+        const key = [r.player, partner.player].sort().join("\u0000");
+        pairs.set(key, [r.player, partner.player].sort() as [string, string]);
+      }
     }
   }
-  const partnered = new Map<string, number>();
-  for (const [a, b] of pairs.values()) for (const p of [a, b]) partnered.set(p, (partnered.get(p) ?? 0) + 1);
-  for (const [p, n] of partnered) if (n > 1) errors.push(`${p} is in more than one package deal.`);
 
   return {
     rows,
@@ -282,15 +288,27 @@ export interface ExportPick {
 export function seasonCsv(picks: ExportPick[]): string {
   return toCsv([
     ["Pick", "Team", "Player", "Position", "Captain", "Package deal"],
-    ...picks
-      .sort((a, b) => a.pick - b.pick)
-      .map((p) => [p.pick, p.team, p.player, p.position, p.captain ? "Captain" : "", p.partner]),
+    ...picks.sort((a, b) => a.pick - b.pick).map((p) => [p.pick, p.team, p.player, p.position, p.captain ? "Captain" : "", p.partner]),
   ]);
 }
 
 const EXAMPLE_NAMES = [
-  "Alex Rivera", "Jordan Lee", "Sam Patel", "Taylor Kim", "Casey Brooks", "Riley Chen", "Morgan Diaz", "Jamie Fox",
-  "Drew Carter", "Avery Lopez", "Quinn Murphy", "Reese Walker", "Parker Hayes", "Rowan Price", "Skyler Grant", "Emerson Cole",
+  "Alex Rivera",
+  "Jordan Lee",
+  "Sam Patel",
+  "Taylor Kim",
+  "Casey Brooks",
+  "Riley Chen",
+  "Morgan Diaz",
+  "Jamie Fox",
+  "Drew Carter",
+  "Avery Lopez",
+  "Quinn Murphy",
+  "Reese Walker",
+  "Parker Hayes",
+  "Rowan Price",
+  "Skyler Grant",
+  "Emerson Cole",
 ];
 
 /**

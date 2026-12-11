@@ -22,26 +22,29 @@ export async function GET(_request: Request, { params }: RouteContext<"/[league]
   const positionName = new Map(data.positions.map((p) => [p.id, p.name]));
 
   // Partners: imported links, plus this season's captain ↔ package deal pairs
-  const partner = new Map((links ?? []).map((l) => [l.player_id, l.partner_id]));
+  const partners = new Map<string, Set<string>>();
+  const add = (a: string, b: string) => partners.set(a, (partners.get(a) ?? new Set()).add(b));
+  for (const l of links ?? []) add(l.player_id, l.partner_id);
   for (const d of data.deals) {
     const captain = data.teams.find((t) => t.id === d.team_id)?.captain_player_id;
     if (!captain) continue;
-    partner.set(d.player_id, captain);
-    partner.set(captain, d.player_id);
+    add(d.player_id, captain);
+    add(captain, d.player_id);
   }
   const captains = new Set(data.teams.map((t) => t.captain_player_id));
   const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
 
   const picks: ExportPick[] = data.picks.map((p) => {
     const pos = positionOf.get(p.player_id);
-    const mate = partner.get(p.player_id);
+    const mates = [...(partners.get(p.player_id) ?? [])];
     return {
       pick: p.overall,
       team: teamName.get(p.team_id) ?? "",
       player: name(p.player_id),
       position: (pos && positionName.get(pos)) || "",
       captain: captains.has(p.player_id),
-      partner: mate ? name(mate) : "",
+      // More than one partner: "A; B" (the import reads it back the same way)
+      partner: mates.map(name).sort().join("; "),
     };
   });
 

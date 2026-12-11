@@ -17,7 +17,7 @@ export interface BoardPlayer {
   positionId: string | null;
   /** Custom field values, in field order */
   info: { label: string; value: string }[];
-  /** Package-deal partner this season, for imported seasons (any pair was allowed then) */
+  /** Package-deal partner(s) this season, as "A" or "A and B", for imported seasons (any pairs were allowed then) */
   partner: string | null;
   history: {
     season: string;
@@ -166,7 +166,16 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   // Imported seasons show names as written in the file
   const shownName = new Map(data.roster.filter((r) => r.display_name).map((r) => [r.player_id, r.display_name!]));
   const nameOf = (id: string) => shownName.get(id) ?? playerName(data.players.get(id));
-  const partnerIn = new Map((links ?? []).map((l) => [`${l.season_id}:${l.player_id}`, l.partner_id]));
+  // A player can have more than one package deal in an imported season
+  const partnerIn = new Map<string, string[]>();
+  for (const l of links ?? []) {
+    const key = `${l.season_id}:${l.player_id}`;
+    partnerIn.set(key, [...(partnerIn.get(key) ?? []), l.partner_id]);
+  }
+  const partnersOf = (seasonId: string, id: string, name: (id: string) => string) => {
+    const ids = partnerIn.get(`${seasonId}:${id}`);
+    return ids?.length ? andList(ids.map(name).sort()) : null;
+  };
   const players: Record<string, BoardPlayer> = {};
   for (const id of rosterIds) {
     const p = data.players.get(id);
@@ -180,7 +189,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       info: (fields ?? [])
         .filter((f) => p.field_values[f.id] !== undefined && p.field_values[f.id] !== "")
         .map((f) => ({ label: f.name, value: String(p.field_values[f.id]) })),
-      partner: partnerIn.has(`${season.id}:${id}`) ? nameOf(partnerIn.get(`${season.id}:${id}`)!) : null,
+      partner: partnersOf(season.id, id, nameOf),
       history: (history ?? [])
         .filter((h) => h.player_id === id)
         // Most recent first
@@ -193,7 +202,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
           team: h.team_name,
           captain: h.team_name ? (captainOf.get(`${h.season_id}:${h.team_name}`) ?? null) : null,
           wasCaptain: h.is_captain,
-          partner: partnerIn.has(`${h.season_id}:${id}`) ? playerName(data.players.get(partnerIn.get(`${h.season_id}:${id}`)!)) : null,
+          partner: partnersOf(h.season_id, id, (pid) => playerName(data.players.get(pid))),
         })),
     };
   }
@@ -405,4 +414,9 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
     eligible: Object.fromEntries(teamIds.map((id) => [id, availablePlayers(data.setup, picks, id)])),
     contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, { phone: c.phone, email: c.email }])),
   };
+}
+
+/** "A", "A and B", "A, B and C" */
+function andList(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }

@@ -668,3 +668,40 @@ export async function deleteMockDraft(leagueSlug: string, seasonSlug: string): P
   if (error) return { error: "Couldn't delete the mock draft." };
   redirect(`/${league.slug}/admin/seasons/${season.slug}`);
 }
+
+/** Add or remove a package deal between two players in an imported season (stored both ways). */
+export async function setSeasonLink(
+  leagueSlug: string,
+  seasonSlug: string,
+  playerId: string,
+  partnerId: string,
+  linked: boolean,
+): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  if (!season.is_historical) return { error: "Package deals for this season are set on the Captains page." };
+  if (playerId === partnerId) return { error: "A player can't be their own package deal." };
+
+  const db = createAdminClient();
+  const { data: onRoster } = await db
+    .from("season_players")
+    .select("player_id")
+    .eq("season_id", season.id)
+    .in("player_id", [playerId, partnerId])
+    .returns<{ player_id: string }[]>();
+  if ((onRoster ?? []).length !== 2) return { error: "Both players have to be in this season." };
+
+  const rows = [
+    { season_id: season.id, player_id: playerId, partner_id: partnerId },
+    { season_id: season.id, player_id: partnerId, partner_id: playerId },
+  ];
+  const { error } = linked
+    ? await db.from("season_links").upsert(rows, { ignoreDuplicates: true })
+    : await db
+        .from("season_links")
+        .delete()
+        .eq("season_id", season.id)
+        .or(`and(player_id.eq.${playerId},partner_id.eq.${partnerId}),and(player_id.eq.${partnerId},partner_id.eq.${playerId})`);
+  return error ? { error: "Couldn't save the package deal." } : {};
+}
