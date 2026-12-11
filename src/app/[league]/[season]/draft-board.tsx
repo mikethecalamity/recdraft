@@ -1112,7 +1112,7 @@ function Players({
           </div>
         )}
       </div>
-      {/* Captains: their priority list sits above Undrafted once they've added someone with + */}
+      {/* Captains: their queue sits above Undrafted once they've added someone with + */}
       {canList && myList!.ids.length > 0 && (
         <MyListView
           list={myList!}
@@ -1322,7 +1322,7 @@ function ViewerBanner({
             disabled={pending}
             className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
           >
-            Draft #{myList!.rank(topPick)} on my list: {data.players[topPick]?.name}
+            Draft #{myList!.rank(topPick)} in my queue: {data.players[topPick]?.name}
           </button>
         )}
         {viewer.isAdmin && data.captainContacts && season.status === "drafting" && (

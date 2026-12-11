@@ -75,7 +75,7 @@ export function useMyList(data: BoardData): MyList | null {
   };
 }
 
-/** "+" on a player row: adds them to the bottom of My priority. */
+/** "+" on a player row: adds them to the bottom of My queue. */
 export function ListToggle({ list, playerId }: { list: MyList; playerId: string }) {
   const rank = list.rank(playerId);
   return (
@@ -85,8 +85,8 @@ export function ListToggle({ list, playerId }: { list: MyList; playerId: string 
         e.stopPropagation();
         list.toggle(playerId);
       }}
-      title={rank ? "Remove from my priority list" : "Add to my priority list"}
-      aria-label={rank ? `Remove from my priority list (#${rank})` : "Add to my priority list"}
+      title={rank ? "Remove from my queue" : "Add to my queue"}
+      aria-label={rank ? `Remove from my queue (#${rank})` : "Add to my queue"}
       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-base font-semibold leading-none ${
         rank
           ? "bg-emerald-600 text-xs text-white hover:bg-emerald-700"
@@ -98,7 +98,7 @@ export function ListToggle({ list, playerId }: { list: MyList; playerId: string 
   );
 }
 
-/** My list, in order: drag rows up and down (on a phone, hold a row for a moment first). Taken players are greyed out. */
+/** My queue, in order: drag rows up and down (on a phone, hold a row for a moment first). Taken players are greyed out. */
 export function MyListView({
   list,
   data,
@@ -136,7 +136,7 @@ export function MyListView({
   function remove(id: string) {
     const before = list.ids;
     list.remove(id);
-    undo.show(`Removed ${data.players[id]?.name} from your list`, () => list.reorder(before));
+    undo.show(`Removed ${data.players[id]?.name} from your queue`, () => list.reorder(before));
   }
 
   if (!ids.length) {
@@ -149,7 +149,7 @@ export function MyListView({
   return (
     <section className="space-y-2">
       <h2 className="text-lg font-bold">
-        My priority <span className="font-normal text-neutral-500">({ids.length})</span>
+        My queue <span className="font-normal text-neutral-500">({ids.length})</span>
       </h2>
       <p className="text-sm text-neutral-500">
         Hold and drag to change the order (on a phone, hold a row for a moment first). Only you can see this.
@@ -226,8 +226,8 @@ function SortableRow({
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Remove ${player.name} from my list`}
-        title="Remove from my list"
+        aria-label={`Remove ${player.name} from my queue`}
+        title="Remove from my queue"
         className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950"
       >
         Remove
