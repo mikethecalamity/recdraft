@@ -1,3 +1,5 @@
+import { emailKey, phoneKey } from "./contact-keys";
+
 /**
  * "Is this the same person?" matching for player names: catches nicknames
  * (Mike/Michael), shortenings (Cait/Caitlin) and small typos (Caitlyn/Caitlin),
@@ -8,13 +10,16 @@ export interface NamedPlayer {
   slug: string;
   first_name: string;
   last_name: string;
+  /** When known: an exact email or phone match counts as a likely match too */
+  email?: string | null;
+  phone?: string | null;
 }
 
 export interface NameMatch {
   slug: string;
   name: string;
   /** Why we think it's them, e.g. "nickname". */
-  reason: "same name" | "nickname" | "short for" | "similar spelling";
+  reason: "same email" | "same phone" | "same name" | "nickname" | "short for" | "similar spelling";
 }
 
 // Common English nicknames → full name. Matching works in both directions.
@@ -149,7 +154,14 @@ export function findNameMatches(first: string, last: string, existing: NamedPlay
   const f = normalizeName(first);
   const l = normalizeName(last);
   if (!f) return [];
-  const rank: Record<NameMatch["reason"], number> = { "same name": 0, nickname: 1, "short for": 2, "similar spelling": 3 };
+  const rank: Record<NameMatch["reason"], number> = {
+    "same email": 0,
+    "same phone": 0,
+    "same name": 0,
+    nickname: 1,
+    "short for": 2,
+    "similar spelling": 3,
+  };
 
   const matches: (NameMatch & { score: number })[] = [];
   for (const p of existing) {
@@ -175,6 +187,31 @@ export function findNameMatches(first: string, last: string, existing: NamedPlay
   return matches.sort((a, b) => a.score - b.score).map((m) => ({ slug: m.slug, name: m.name, reason: m.reason }));
 }
 
+/** True for matches found by email or phone (the same person for sure: two players can't share them). */
+export const isContactMatch = (reason: NameMatch["reason"]) => reason === "same email" || reason === "same phone";
+
+/**
+ * Existing players who might be this person: an exact email or phone match
+ * first (case and phone formatting ignored), then similar names.
+ */
+export function findPlayerMatches(
+  first: string,
+  last: string,
+  email: string | null | undefined,
+  phone: string | null | undefined,
+  existing: NamedPlayer[],
+): NameMatch[] {
+  const e = emailKey(email);
+  const ph = phoneKey(phone);
+  const byContact: NameMatch[] = [];
+  for (const p of existing) {
+    const reason = e && emailKey(p.email) === e ? "same email" : ph && phoneKey(p.phone) === ph ? "same phone" : null;
+    if (reason) byContact.push({ slug: p.slug, name: `${p.first_name} ${p.last_name}`.trim(), reason });
+  }
+  const seen = new Set(byContact.map((m) => m.slug));
+  return [...byContact, ...(first.trim() ? findNameMatches(first, last, existing).filter((m) => !seen.has(m.slug)) : [])];
+}
+
 export interface DuplicatePair<P extends NamedPlayer> {
   a: P;
   b: P;
@@ -186,10 +223,10 @@ export function findDuplicatePairs<P extends NamedPlayer>(players: P[]): Duplica
   const bySlug = new Map(players.map((p) => [p.slug, p]));
   const pairs: DuplicatePair<P>[] = [];
   players.forEach((p, i) => {
-    for (const m of findNameMatches(p.first_name, p.last_name, players.slice(i + 1))) {
+    for (const m of findPlayerMatches(p.first_name, p.last_name, p.email, p.phone, players.slice(i + 1))) {
       pairs.push({ a: p, b: bySlug.get(m.slug)!, reason: m.reason });
     }
   });
-  const rank = { "same name": 0, nickname: 1, "short for": 2, "similar spelling": 3 };
+  const rank = { "same email": 0, "same phone": 0, "same name": 1, nickname: 2, "short for": 3, "similar spelling": 4 };
   return pairs.sort((x, y) => rank[x.reason] - rank[y.reason]);
 }

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET } from "@/lib/photos";
-import { findNameMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
+import { findPlayerMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
 import { contactClashes, emailKey, phoneKey } from "@/lib/contact-keys";
 import {
   dropRejected,
@@ -85,7 +85,14 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   if ("error" in fv) return { error: fv.error };
   const em = cleanEmail(input.email);
   if ("error" in em) return { error: em.error };
-  const taken = await contactTaken(admin, input.id ?? null, em.email, input.phone.trim() || null);
+  const phone = input.phone.trim() || null;
+  // New player: anyone with the same email or phone (or a similar name) might be them, so ask first
+  if (!input.id && !input.confirmedNew) {
+    const existing = await currentPlayers(admin);
+    const possibleMatches = findPlayerMatches(first, input.last_name.trim(), em.email, phone, existing);
+    if (possibleMatches.length) return { possibleMatches };
+  }
+  const taken = await contactTaken(admin, input.id ?? null, em.email, phone);
   if (taken) return { error: taken };
 
   const row = { first_name: first, last_name: input.last_name.trim(), field_values: fv.values };
@@ -103,10 +110,6 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
     player = data;
   } else {
     const existing = await leaguePlayers(admin);
-    if (!input.confirmedNew) {
-      const possibleMatches = findNameMatches(first, row.last_name, existing);
-      if (possibleMatches.length) return { possibleMatches };
-    }
     const newSlug = uniqueSlug(
       slugify(first, row.last_name),
       existing.map((p) => p.slug),

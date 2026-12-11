@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
-import type { NameMatch } from "@/lib/name-match";
+import { isContactMatch, type NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
 import { deletePlayer, savePlayerRow, setPlayersActive } from "./actions";
@@ -380,7 +380,31 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
                 )}
               </div>
 
-              {row.matches && (
+              {row.matches && row.matches.some((m) => isContactMatch(m.reason)) && (
+                // Same email or phone: that's someone already in the league (two players can't share them)
+                <div className="ml-12 mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40">
+                  {row.matches
+                    .filter((m) => isContactMatch(m.reason))
+                    .slice(0, 1)
+                    .map((m) => (
+                      <span key={m.slug}>
+                        <Link href={`/${slug}/admin/players/${m.slug}`} className="font-semibold underline">
+                          {m.name}
+                        </Link>{" "}
+                        already has that {m.reason === "same email" ? "email" : "phone number"}, so this is probably them. Edit {m.name}{" "}
+                        instead?
+                      </span>
+                    ))}
+                  <button
+                    type="button"
+                    onClick={() => remove(row.key)}
+                    className="rounded-lg px-3 py-1 text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  >
+                    Discard this row
+                  </button>
+                </div>
+              )}
+              {row.matches && !row.matches.some((m) => isContactMatch(m.reason)) && (
                 <div className="ml-12 mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40">
                   <span>
                     You already have{" "}

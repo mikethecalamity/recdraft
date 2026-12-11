@@ -1,6 +1,6 @@
 import { parseCsv, toCsv } from "./csv";
 import { slugify, uniqueSlug } from "./draft/util";
-import { findNameMatches, type NameMatch, type NamedPlayer } from "./name-match";
+import { findPlayerMatches, type NameMatch, type NamedPlayer } from "./name-match";
 import type { CustomField } from "./types";
 
 export type FieldValues = Record<string, string | number>;
@@ -134,7 +134,8 @@ export function readPlayersCsv(
     } else if (player.first_name) {
       player.slug = uniqueSlug(slugify(player.first_name, player.last_name ?? ""), taken);
       player.isNew = true;
-      if (!(line in sameAs)) player.possibleMatches = findNameMatches(player.first_name, player.last_name ?? "", existingPlayers);
+      if (!(line in sameAs))
+        player.possibleMatches = findPlayerMatches(player.first_name, player.last_name ?? "", player.email, player.phone, existingPlayers);
     } else {
       errors.push(`Line ${line}: needs a first name or a slug.`);
       return;

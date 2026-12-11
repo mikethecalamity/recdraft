@@ -6,6 +6,7 @@ const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:bor
 const button =
   "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
 import { useState } from "react";
+import { isContactMatch } from "@/lib/name-match";
 import { ChangeRows } from "./change-rows";
 import { importPlayers, previewImport, type ImportPreview } from "./actions";
 
@@ -187,7 +188,10 @@ export function ImportPlayers({ slug }: { slug: string }) {
                               className="accent-emerald-600"
                             />
                             {sameName(m.name, d.name) ? (
-                              <span>Same person as {m.name}</span>
+                              <span>
+                                Same person as {m.name}
+                                {isContactMatch(m.reason) && <span className="text-neutral-500"> ({m.reason})</span>}
+                              </span>
                             ) : (
                               <span>
                                 Same person, keep &ldquo;{m.name}&rdquo; <span className="text-neutral-500">({m.reason})</span>
@@ -211,16 +215,19 @@ export function ImportPlayers({ slug }: { slug: string }) {
                           )}
                         </div>
                       ))}
-                      <label className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name={`line-${d.line}`}
-                          checked={sameAs[d.line] === ""}
-                          onChange={() => answer(d.line, "")}
-                          className="accent-emerald-600"
-                        />
-                        New player
-                      </label>
+                      {/* Same email or phone: it's someone already in the league (they can't share them) */}
+                      {!d.matches.some((m) => isContactMatch(m.reason)) && (
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`line-${d.line}`}
+                            checked={sameAs[d.line] === ""}
+                            onChange={() => answer(d.line, "")}
+                            className="accent-emerald-600"
+                          />
+                          New player
+                        </label>
+                      )}
                     </fieldset>
                   ))}
                 </div>

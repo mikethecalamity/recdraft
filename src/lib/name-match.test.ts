@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editDistance, findDuplicatePairs, findNameMatches, type NamedPlayer } from "./name-match";
+import { editDistance, findDuplicatePairs, findNameMatches, type NamedPlayer, findPlayerMatches } from "./name-match";
 
 const roster: NamedPlayer[] = [
   { slug: "caitlin-jones", first_name: "Caitlin", last_name: "Jones" },
@@ -74,5 +74,20 @@ describe("findDuplicatePairs", () => {
       ["michael-smith", "mike-smith", "nickname"],
       ["cait-drewes", "caitlin-drewes", "short for"],
     ]);
+  });
+});
+
+describe("findPlayerMatches", () => {
+  const existing = [
+    { slug: "mike-weber", first_name: "Mike", last_name: "Weber", email: "mike@x.com", phone: "(555) 123-4567" },
+    { slug: "michael-smith", first_name: "Michael", last_name: "Smith", email: null, phone: null },
+  ];
+  it("puts an email or phone match first, whatever the name", () => {
+    expect(findPlayerMatches("Mikey", "W", "MIKE@x.com", null, existing)[0]).toMatchObject({ slug: "mike-weber", reason: "same email" });
+    expect(findPlayerMatches("Zed", "Q", null, "+1 555 123 4567", existing)[0]).toMatchObject({ slug: "mike-weber", reason: "same phone" });
+  });
+  it("still finds name matches, once each", () => {
+    const m = findPlayerMatches("Mike", "Smith", "mike@x.com", null, existing);
+    expect(m.map((x) => x.slug)).toEqual(["mike-weber", "michael-smith"]);
   });
 });

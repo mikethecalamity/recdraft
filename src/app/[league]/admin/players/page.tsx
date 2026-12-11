@@ -57,7 +57,14 @@ async function Players({
     email: p.player_contacts?.email ?? "",
     seasons: seasonCount.get(p.id) ?? 0,
   });
-  const pairs: MergePair[] = (await possibleDuplicates(supabase, league.id, players ?? [])).map(({ a, b, reason }) => ({
+  const pairs: MergePair[] = (
+    await possibleDuplicates(
+      supabase,
+      league.id,
+      // Same email or phone counts too, not just similar names
+      (players ?? []).map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null })),
+    )
+  ).map(({ a, b, reason }) => ({
     a: side(a),
     b: side(b),
     reason,
