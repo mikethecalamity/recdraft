@@ -124,7 +124,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
             )}
           </ul>
         ) : (
-          <p className="text-sm text-neutral-500">Archived seasons and drafts imported from before RecDraft show up here.</p>
+          <p className="text-sm italic text-neutral-500">Archived seasons show up here</p>
         )}
       </section>
     </div>
