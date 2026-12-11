@@ -4,7 +4,7 @@ import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { refresh } from "next/cache";
-import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick } from "@/lib/draft";
+import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick, validateTrade } from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
@@ -229,4 +229,130 @@ export async function captainTextLinks(leagueSlug: string, seasonSlug: string): 
     );
   }
   return { links };
+}
+
+// ---------------------------------------------------------------------------
+// Trades: captain proposes N-for-N → other captain accepts → league admin approves
+// ---------------------------------------------------------------------------
+
+/** Who's on each team right now (picks after trades, incl. captains/package deals). */
+function currentRosters(data: Awaited<ReturnType<typeof loadSeasonData>>): Record<string, string[]> {
+  const rosters: Record<string, string[]> = Object.fromEntries(data.teams.map((t) => [t.id, []]));
+  for (const p of data.picks) rosters[p.current_team_id]?.push(p.player_id);
+  return rosters;
+}
+
+async function tradeContext(leagueSlug: string, seasonSlug: string) {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." } as const;
+  if (ctx.season.status !== "complete" || ctx.season.archived_at) {
+    return { error: "Trades can only happen after the draft is done and before it's locked." } as const;
+  }
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  return { ...ctx, viewer };
+}
+
+/** Captain proposes: their players (give) for the other team's players (receive), same number each. */
+export async function proposeTrade(
+  leagueSlug: string,
+  seasonSlug: string,
+  fromTeamId: string,
+  toTeamId: string,
+  give: string[],
+  receive: string[],
+): Promise<Result> {
+  const ctx = await tradeContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const { db, season, data, viewer } = ctx;
+  if (!viewer.captainOf.includes(fromTeamId)) return { error: "Only this team's captain can propose its trades." };
+  if (!data.teams.some((t) => t.id === toTeamId)) return { error: "Team not found." };
+
+  const check = validateTrade(data.setup, currentRosters(data), fromTeamId, toTeamId, give, receive);
+  if (!check.ok) return { error: check.error };
+
+  const { data: trade, error } = await db
+    .from("trades")
+    .insert({ season_id: season.id, from_team_id: fromTeamId, to_team_id: toTeamId, status: "proposed" })
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !trade) return { error: "Couldn't send the trade." };
+  const { error: playersError } = await db.from("trade_players").insert([
+    ...give.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: fromTeamId })),
+    ...receive.map((player_id) => ({ trade_id: trade.id, player_id, from_team_id: toTeamId })),
+  ]);
+  if (playersError) {
+    await db.from("trades").delete().eq("id", trade.id);
+    return { error: "Couldn't send the trade." };
+  }
+  refresh();
+  return {};
+}
+
+async function loadTrade(tradeId: string, seasonId: string) {
+  const { data: trade } = await createAdminClient()
+    .from("trades")
+    .select("id, season_id, from_team_id, to_team_id, status, trade_players(player_id, from_team_id)")
+    .eq("id", tradeId)
+    .eq("season_id", seasonId)
+    .maybeSingle<{
+      id: string;
+      season_id: string;
+      from_team_id: string;
+      to_team_id: string;
+      status: string;
+      trade_players: { player_id: string; from_team_id: string }[];
+    }>();
+  return trade;
+}
+
+/** The other captain accepts (still has to be approved by an admin) or declines. */
+export async function respondToTrade(leagueSlug: string, seasonSlug: string, tradeId: string, accept: boolean): Promise<Result> {
+  const ctx = await tradeContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const trade = await loadTrade(tradeId, ctx.season.id);
+  if (!trade || trade.status !== "proposed") return { error: "That trade isn't waiting for an answer anymore." };
+  if (!ctx.viewer.captainOf.includes(trade.to_team_id)) return { error: "Only the other team's captain can answer this trade." };
+  if (accept) {
+    const give = trade.trade_players.filter((p) => p.from_team_id === trade.from_team_id).map((p) => p.player_id);
+    const receive = trade.trade_players.filter((p) => p.from_team_id === trade.to_team_id).map((p) => p.player_id);
+    const check = validateTrade(ctx.data.setup, currentRosters(ctx.data), trade.from_team_id, trade.to_team_id, give, receive);
+    if (!check.ok) return { error: check.error };
+  }
+  await ctx.db.from("trades").update({ status: accept ? "accepted" : "rejected" }).eq("id", trade.id);
+  refresh();
+  return {};
+}
+
+/** The proposing captain takes it back (before an admin approves). */
+export async function cancelTrade(leagueSlug: string, seasonSlug: string, tradeId: string): Promise<Result> {
+  const ctx = await tradeContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  const trade = await loadTrade(tradeId, ctx.season.id);
+  if (!trade || (trade.status !== "proposed" && trade.status !== "accepted")) return { error: "That trade is already closed." };
+  if (!ctx.viewer.captainOf.includes(trade.from_team_id) && !ctx.viewer.isAdmin) return { error: "Only the captain who proposed it can cancel it." };
+  await ctx.db.from("trades").update({ status: "cancelled" }).eq("id", trade.id);
+  refresh();
+  return {};
+}
+
+/** League admin approves (players move) or rejects an accepted trade. */
+export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeId: string, approve: boolean): Promise<Result> {
+  const ctx = await tradeContext(leagueSlug, seasonSlug);
+  if ("error" in ctx) return { error: ctx.error };
+  if (!ctx.viewer.isAdmin) return { error: "Only league admins can approve trades." };
+  const trade = await loadTrade(tradeId, ctx.season.id);
+  if (!trade || trade.status !== "accepted") return { error: "That trade isn't waiting for approval." };
+  if (!approve) {
+    await ctx.db.from("trades").update({ status: "rejected" }).eq("id", trade.id);
+    refresh();
+    return {};
+  }
+  const give = trade.trade_players.filter((p) => p.from_team_id === trade.from_team_id).map((p) => p.player_id);
+  const receive = trade.trade_players.filter((p) => p.from_team_id === trade.to_team_id).map((p) => p.player_id);
+  const check = validateTrade(ctx.data.setup, currentRosters(ctx.data), trade.from_team_id, trade.to_team_id, give, receive);
+  if (!check.ok) return { error: check.error };
+  const { error } = await ctx.db.rpc("approve_trade", { p_trade: trade.id });
+  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't approve the trade." };
+  refresh();
+  return {};
 }

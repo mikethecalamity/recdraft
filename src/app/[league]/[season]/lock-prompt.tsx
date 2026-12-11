@@ -5,7 +5,18 @@ import { useEffect, useState, useTransition } from "react";
 import { lockSeason } from "@/app/[league]/admin/seasons/actions";
 
 /** Shown to admins when the last pick goes in: "Would you like to lock the draft results?" */
-export function LockPrompt({ leagueSlug, seasonSlug, onClose }: { leagueSlug: string; seasonSlug: string; onClose: () => void }) {
+export function LockPrompt({
+  leagueSlug,
+  seasonSlug,
+  openTrades = 0,
+  onClose,
+}: {
+  leagueSlug: string;
+  seasonSlug: string;
+  /** Trades still waiting on a captain or an admin: locking cancels them */
+  openTrades?: number;
+  onClose: () => void;
+}) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -28,9 +39,15 @@ export function LockPrompt({ leagueSlug, seasonSlug, onClose }: { leagueSlug: st
         <h2 className="text-lg font-bold">The board is full! Would you like to lock the draft results?</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-300">
           <li>The results go into each player&apos;s draft history</li>
-          <li>Captains get their Text team button</li>
+          <li>Trades close, and captains get their Text team button</li>
           <li>You can still edit the board and team names until the season is archived</li>
         </ul>
+        {openTrades > 0 && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            {openTrades} trade{openTrades === 1 ? " is" : "s are"} still open and will be cancelled. Approve or reject{" "}
+            {openTrades === 1 ? "it" : "them"} first if you want.
+          </p>
+        )}
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">

@@ -34,14 +34,18 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
     const { data: contacts } = await createAdminClient()
       .from("player_contacts")
       .select("player_id, email")
-      .in("player_id", teams.map((t) => t.captain_player_id))
+      .in(
+        "player_id",
+        teams.map((t) => t.captain_player_id),
+      )
       .returns<{ player_id: string; email: string | null }[]>();
     const mine = new Set((contacts ?? []).filter((c) => c.email?.toLowerCase() === email).map((c) => c.player_id));
     captainOf = teams.filter((t) => mine.has(t.captain_player_id)).map((t) => t.id);
   }
-  // Admins who linked their login to their player record ("Also a player")
+  // Admins who linked their login to their player record ("Also a player"): that decides
+  // which team they captain (email matches are ignored, e.g. one email on several test captains)
   if (admin?.player_id) {
-    for (const t of teams) if (t.captain_player_id === admin.player_id && !captainOf.includes(t.id)) captainOf.push(t.id);
+    captainOf = teams.filter((t) => t.captain_player_id === admin.player_id).map((t) => t.id);
   }
 
   const { isSiteAdmin } = await import("./site-admin");

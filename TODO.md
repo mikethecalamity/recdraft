@@ -14,11 +14,11 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
       one); captains need a phone and email
 - [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
-- [ ] Trades after the draft (N-for-N, admin approval). The ⇄ Trade button is already on the captain's Summary
-      (greyed until every team is full, says "coming soon" after; gone once locked)
 - [x] Captain Summary tab: appears first once their team is full; contacts, Add to contacts (.vcf),
       Text team / Email team after lock
 - [ ] Link package deals from the player page (past seasons)
+
+- [ ] Edit board after an approved trade puts traded players back on their drafting team (decide: keep trades or warn)
 
 ## 2. First after the MVP
 
@@ -77,6 +77,7 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 ## Done
 
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
+- [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
 - [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos (crop to the circle, paste, HEIC), player pages

@@ -53,10 +53,24 @@ export interface BoardData {
   pickable: string[];
   /** Only for a captain viewing their own season: their private priority lists and team contacts */
   captain: CaptainData | null;
+  /** Captains and admins: this season's trades (newest first) */
+  trades: TradeView[] | null;
   /** Before the draft: captains and package deals per team (they aren't on the board without an order) */
   locked: { teamId: string; playerId: string; round: number; marker: "captain" | "deal" }[];
   /** Only for admins: each captain's contact info, for sending login links */
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
+}
+
+export interface TradeView {
+  id: string;
+  status: "proposed" | "accepted" | "approved" | "rejected" | "cancelled";
+  fromTeamId: string;
+  toTeamId: string;
+  /** Players going from → to */
+  give: string[];
+  /** Players coming back to → from */
+  receive: string[];
+  createdAt: string;
 }
 
 export interface CaptainData {
@@ -180,6 +194,33 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   const pickable = clock ? availablePlayers(data.setup, picks, clock.teamId) : [];
 
   const captain = viewer.captainOf.length ? await loadCaptainData(viewer.captainOf, data) : null;
+  let trades: TradeView[] | null = null;
+  if (viewer.isAdmin || viewer.captainOf.length) {
+    const { data: rows } = await createAdminClient()
+      .from("trades")
+      .select("id, status, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
+      .eq("season_id", season.id)
+      .order("created_at", { ascending: false })
+      .returns<
+        {
+          id: string;
+          status: TradeView["status"];
+          from_team_id: string;
+          to_team_id: string;
+          created_at: string;
+          trade_players: { player_id: string; from_team_id: string }[];
+        }[]
+      >();
+    trades = (rows ?? []).map((t) => ({
+      id: t.id,
+      status: t.status,
+      fromTeamId: t.from_team_id,
+      toTeamId: t.to_team_id,
+      give: t.trade_players.filter((p) => p.from_team_id === t.from_team_id).map((p) => p.player_id),
+      receive: t.trade_players.filter((p) => p.from_team_id === t.to_team_id).map((p) => p.player_id),
+      createdAt: t.created_at,
+    }));
+  }
   let captainContacts: BoardData["captainContacts"] = null;
   if (viewer.isAdmin) {
     const { data: rows } = await createAdminClient()
@@ -239,6 +280,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     captain,
     captainContacts,
     locked,
+    trades,
   };
 }
 

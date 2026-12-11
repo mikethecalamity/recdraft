@@ -8,6 +8,7 @@ import { SelectedTouchSensor, mergeHandlers, useHold } from "@/components/hold-s
 import { useUndoToast } from "@/components/undo-toast";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { savePriorityList } from "./actions";
+import { CaptainTrades } from "./trades";
 
 /** A captain's private priority list for one of their teams, saved as it changes. */
 export interface MyList {
@@ -294,7 +295,18 @@ function myPlayerId(data: BoardData, teamId: string): string | undefined {
 }
 
 /** The captain's own team: everyone's contact info, plus Text team / Email team once the draft is done. */
-export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId: string; members: string[] }) {
+export function TeamSummary({
+  data,
+  teamId,
+  members,
+  title,
+}: {
+  data: BoardData;
+  teamId: string;
+  members: string[];
+  /** Team name element (with its rename ✎) */
+  title?: React.ReactNode;
+}) {
   const team = data.teams.find((t) => t.id === teamId);
   const contacts = data.captain?.contacts ?? {};
   // Text/Email team once the results are final (locked); trades happen between "draft done" and locked
@@ -307,7 +319,7 @@ export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId
     <section className="space-y-3 rounded-xl border-2 border-emerald-500 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">
-          Your team: {team.name} <span className="font-normal text-neutral-500">({members.length})</span>
+          Your team: {title ?? team.name} <span className="font-normal text-neutral-500">({members.length})</span>
         </h2>
         <span className="flex flex-wrap gap-2">
           <button
@@ -374,31 +386,7 @@ export function TeamSummary({ data, teamId, members }: { data: BoardData; teamId
         })}
       </ul>
       {/* Trades: between "every team is full" and locked */}
-      {data.season.status !== "locked" && <TradeButton allFull={data.season.status === "complete"} />}
+      {data.season.status !== "locked" && <CaptainTrades data={data} teamId={teamId} />}
     </section>
-  );
-}
-
-function TradeButton({ allFull }: { allFull: boolean }) {
-  const [note, setNote] = useState(false);
-  return (
-    <div className="space-y-1 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-      <button
-        type="button"
-        disabled={!allFull}
-        onClick={() => setNote(true)}
-        title={allFull ? undefined : "Trades open once every team is full"}
-        className="w-full rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto dark:border-neutral-700 dark:hover:bg-neutral-800"
-      >
-        ⇄ Trade
-      </button>
-      <p className="text-xs text-neutral-500">
-        {!allFull
-          ? "Trades open once every team is full."
-          : note
-            ? "Trades are coming soon."
-            : "Propose a trade with another captain before the draft is locked."}
-      </p>
-    </div>
   );
 }

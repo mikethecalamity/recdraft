@@ -11,6 +11,7 @@ import { makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { LockPrompt } from "./lock-prompt";
+import { AdminTrades } from "./trades";
 
 type Tab = "summary" | "board" | "teams" | "available";
 
@@ -42,7 +43,10 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
     setWasFull(mineFull);
     if (mineFull) setTab("summary"); // their last pick just went in
   }
-  const tabs: Tab[] = [...(mineFull ? (["summary"] as Tab[]) : []), ...(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[]))];
+  const tabs: Tab[] = [
+    ...(mineFull ? (["summary"] as Tab[]) : []),
+    ...(board ? (["board", "teams", "available"] as Tab[]) : (["available"] as Tab[])),
+  ];
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
@@ -97,7 +101,10 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
               {data.viewer.isAdmin && (
                 <>
                   {" · "}
-                  <a href={`/${league.slug}/admin/seasons/${season.slug}`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                  <a
+                    href={`/${league.slug}/admin/seasons/${season.slug}`}
+                    className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
                     Manage season
                   </a>
                 </>
@@ -173,7 +180,15 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
 
       <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
       {linksOpen && <CaptainLinks data={data} onClose={closeLinks} />}
-      {askToLock && <LockPrompt leagueSlug={league.slug} seasonSlug={season.slug} onClose={() => setLockDismissed(true)} />}
+      {data.viewer.isAdmin && season.status === "complete" && <AdminTrades data={data} />}
+      {askToLock && (
+        <LockPrompt
+          leagueSlug={league.slug}
+          seasonSlug={season.slug}
+          openTrades={(data.trades ?? []).filter((t) => t.status === "proposed" || t.status === "accepted").length}
+          onClose={() => setLockDismissed(true)}
+        />
+      )}
       {!data.viewer.signedIn && season.status !== "locked" && !season.archived && (
         <p className="text-sm text-neutral-500">
           Captain?{" "}
@@ -224,7 +239,14 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
           <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
         </>
       )}
-      {tab === "summary" && myTeam && <TeamSummary data={data} teamId={myTeam} members={teamMembers(data, myTeam)} />}
+      {tab === "summary" && myTeam && (
+        <TeamSummary
+          data={data}
+          teamId={myTeam}
+          members={teamMembers(data, myTeam)}
+          title={<TeamName data={data} team={teams.find((t) => t.id === myTeam)!} className="inline-flex" />}
+        />
+      )}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
       {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} pick={pick} myList={myList} />}
 
@@ -266,6 +288,8 @@ function useLiveRefresh(seasonId: string) {
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, refresh)
+      // Trades (only captains and admins receive these)
+      .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, refresh)
       .subscribe();
     // Catch up after a phone wakes up or a tab comes back, and every 30s as a safety net
     const onVisible = () => document.visibilityState === "visible" && refresh();
@@ -326,7 +350,9 @@ function Grid({
                     cell={cell}
                     player={cell.playerId ? data.players[cell.playerId] : undefined}
                     color={colorOf(cell.playerId)}
-                    position={cell.playerId ? data.positions.find((p) => p.id === data.players[cell.playerId!]?.positionId)?.name : undefined}
+                    position={
+                      cell.playerId ? data.positions.find((p) => p.id === data.players[cell.playerId!]?.positionId)?.name : undefined
+                    }
                     traded={!!cell.playerId && !!data.currentTeam[cell.playerId] && data.currentTeam[cell.playerId] !== cell.teamId}
                     onOpen={onOpen}
                     preview={preview}
@@ -511,107 +537,103 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
     : [...teams].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="space-y-4">
-      {data.captain &&
-        data.viewer.captainOf
-          .filter((teamId) => !teamFull(data, teamId))
-          .map((teamId) => <TeamSummary key={teamId} data={data} teamId={teamId} members={teamMembers(data, teamId)} />)}
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {ordered.map((team) => {
-        // Current roster: picks still on this team plus players traded in
-        const cells = board ? board.grid.flatMap((row) => row).filter((c) => c.teamId === team.id) : [];
-        const tradedIn = Object.entries(data.currentTeam)
-          .filter(([pid, tid]) => tid === team.id && !cells.some((c) => c.playerId === pid))
-          .map(([pid]) => pid);
-        return (
-          <section key={team.id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-            <h2 className="flex items-baseline justify-between gap-2">
-              <TeamName data={data} team={team} className="font-bold" />
-              {team.slot && <span className="text-xs text-neutral-500">pick #{team.slot}</span>}
-            </h2>
-            <ul className="mt-2 space-y-1 text-sm">
-              {board && !data.preview ? (
-                <>
-                  {cells.map((c) => {
-                    const p = c.playerId ? players[c.playerId] : undefined;
-                    const gone = c.playerId && data.currentTeam[c.playerId] && data.currentTeam[c.playerId] !== team.id;
-                    return (
-                      <li key={c.overall} className={`flex items-center gap-2 ${gone ? "opacity-40 line-through" : ""}`}>
-                        <span className="w-7 shrink-0 text-xs text-neutral-500">R{c.round}</span>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {ordered.map((team) => {
+          // Current roster: picks still on this team plus players traded in
+          const cells = board ? board.grid.flatMap((row) => row).filter((c) => c.teamId === team.id) : [];
+          const tradedIn = Object.entries(data.currentTeam)
+            .filter(([pid, tid]) => tid === team.id && !cells.some((c) => c.playerId === pid))
+            .map(([pid]) => pid);
+          return (
+            <section key={team.id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+              <h2 className="flex items-baseline justify-between gap-2">
+                <TeamName data={data} team={team} className="font-bold" />
+                {team.slot && <span className="text-xs text-neutral-500">pick #{team.slot}</span>}
+              </h2>
+              <ul className="mt-2 space-y-1 text-sm">
+                {board && !data.preview ? (
+                  <>
+                    {cells.map((c) => {
+                      const p = c.playerId ? players[c.playerId] : undefined;
+                      const gone = c.playerId && data.currentTeam[c.playerId] && data.currentTeam[c.playerId] !== team.id;
+                      return (
+                        <li key={c.overall} className={`flex items-center gap-2 ${gone ? "opacity-40 line-through" : ""}`}>
+                          <span className="w-7 shrink-0 text-xs text-neutral-500">R{c.round}</span>
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: colorOf(c.playerId) ?? "transparent" }}
+                            aria-hidden
+                          />
+                          {p ? (
+                            <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 truncate text-left hover:underline">
+                              {p.name}
+                              {!c.marker && <span className="ml-1 text-xs text-neutral-500">(#{c.overall})</span>}
+                            </button>
+                          ) : (
+                            <span className={c.onClock ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-neutral-400"}>
+                              {c.onClock ? "On the clock" : "—"}
+                            </span>
+                          )}
+                          {c.marker && (
+                            <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
+                              {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                            </span>
+                          )}
+                          {!c.marker && p?.partner && (
+                            <span className="ml-auto text-xs" title={`Package deal with ${p.partner}`}>
+                              🔗
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {tradedIn.map((pid) => (
+                      <li key={pid} className="flex items-center gap-2">
+                        <span className="w-7 shrink-0 text-xs text-neutral-500">⇄</span>
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: colorOf(c.playerId) ?? "transparent" }}
+                          style={{ backgroundColor: colorOf(pid) ?? "transparent" }}
                           aria-hidden
                         />
-                        {p ? (
-                          <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 truncate text-left hover:underline">
-                            {p.name}
-                            {!c.marker && <span className="ml-1 text-xs text-neutral-500">(#{c.overall})</span>}
-                          </button>
-                        ) : (
-                          <span className={c.onClock ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-neutral-400"}>
-                            {c.onClock ? "On the clock" : "—"}
-                          </span>
-                        )}
-                        {c.marker && (
-                          <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : "Package deal"}>
-                            {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
-                          </span>
-                        )}
-                        {!c.marker && p?.partner && (
-                          <span className="ml-auto text-xs" title={`Package deal with ${p.partner}`}>
-                            🔗
-                          </span>
-                        )}
+                        <button type="button" onClick={() => onOpen(pid)} className="truncate hover:underline">
+                          {players[pid]?.name}
+                        </button>
+                        <span className="text-xs text-neutral-500">traded in</span>
                       </li>
-                    );
-                  })}
-                  {tradedIn.map((pid) => (
-                    <li key={pid} className="flex items-center gap-2">
-                      <span className="w-7 shrink-0 text-xs text-neutral-500">⇄</span>
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: colorOf(pid) ?? "transparent" }}
-                        aria-hidden
-                      />
-                      <button type="button" onClick={() => onOpen(pid)} className="truncate hover:underline">
-                        {players[pid]?.name}
-                      </button>
-                      <span className="text-xs text-neutral-500">traded in</span>
-                    </li>
-                  ))}
-                </>
-              ) : (
-                // Before the draft: the captain and package deals, in their rounds
-                (() => {
-                  const mine = data.locked.filter((l) => l.teamId === team.id).sort((x, y) => x.round - y.round);
-                  // Captains who don't play (coaches) have no round: list them first
-                  const rows = mine.some((l) => l.marker === "captain")
-                    ? mine
-                    : [{ teamId: team.id, playerId: team.captainId, round: 0, marker: "captain" as const }, ...mine];
-                  return rows.map((l) => (
-                    <li key={l.playerId} className="flex items-center gap-2">
-                      <span className="w-7 shrink-0 text-xs text-neutral-500">{l.round ? `R${l.round}` : ""}</span>
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: colorOf(l.playerId) ?? "transparent" }}
-                        aria-hidden
-                      />
-                      <button type="button" onClick={() => onOpen(l.playerId)} className="min-w-0 truncate text-left hover:underline">
-                        {players[l.playerId]?.name ?? "Captain"}
-                      </button>
-                      <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : "Package deal"}>
-                        {l.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
-                      </span>
-                    </li>
-                  ));
-                })()
-              )}
-            </ul>
-          </section>
-        );
-      })}
-      {ordered.length === 0 && <p className="text-sm text-neutral-500">No teams yet.</p>}
-    </div>
+                    ))}
+                  </>
+                ) : (
+                  // Before the draft: the captain and package deals, in their rounds
+                  (() => {
+                    const mine = data.locked.filter((l) => l.teamId === team.id).sort((x, y) => x.round - y.round);
+                    // Captains who don't play (coaches) have no round: list them first
+                    const rows = mine.some((l) => l.marker === "captain")
+                      ? mine
+                      : [{ teamId: team.id, playerId: team.captainId, round: 0, marker: "captain" as const }, ...mine];
+                    return rows.map((l) => (
+                      <li key={l.playerId} className="flex items-center gap-2">
+                        <span className="w-7 shrink-0 text-xs text-neutral-500">{l.round ? `R${l.round}` : ""}</span>
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: colorOf(l.playerId) ?? "transparent" }}
+                          aria-hidden
+                        />
+                        <button type="button" onClick={() => onOpen(l.playerId)} className="min-w-0 truncate text-left hover:underline">
+                          {players[l.playerId]?.name ?? "Captain"}
+                        </button>
+                        <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : "Package deal"}>
+                          {l.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                        </span>
+                      </li>
+                    ));
+                  })()
+                )}
+              </ul>
+            </section>
+          );
+        })}
+        {ordered.length === 0 && <p className="text-sm text-neutral-500">No teams yet.</p>}
+      </div>
     </div>
   );
 }
@@ -820,7 +842,11 @@ function Players({
             <ul className="space-y-1">
               {leftOver.map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => onOpen(p.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left">
+                  <button
+                    type="button"
+                    onClick={() => onOpen(p.id)}
+                    className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left"
+                  >
                     <Avatar player={p} size="h-8 w-8 text-xs" />
                     <span className="truncate">{p.name}</span>
                   </button>
@@ -966,7 +992,7 @@ function Players({
           data={data}
           colorOf={colorOf}
           onOpen={onOpen}
-          takenBy={(id) => (undraftedIds.has(id) ? undefined : teamName.get(teamOf.get(id) ?? "") ?? "a team")}
+          takenBy={(id) => (undraftedIds.has(id) ? undefined : (teamName.get(teamOf.get(id) ?? "") ?? "a team"))}
         />
       ) : (
         <>
@@ -1157,7 +1183,9 @@ function ViewerBanner({
             type="button"
             onClick={onSendLinks}
             className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              mine ? "bg-white/20 hover:bg-white/30" : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
+              mine
+                ? "bg-white/20 hover:bg-white/30"
+                : "border border-neutral-300 hover:bg-white dark:border-neutral-700 dark:hover:bg-neutral-800"
             }`}
           >
             Send captain links
