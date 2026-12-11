@@ -584,9 +584,9 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
 
 /** Team name; admins and the team's own captain can click it to rename (blank = default name). */
 function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
-  // Admins until archived; captains (their own team) until locked
+  // Until the draft is locked; after that admins rename teams on the season's Captains page
   const canEdit =
-    !data.season.archived && (data.viewer.isAdmin || (data.season.status !== "locked" && data.viewer.captainOf.includes(team.id)));
+    !data.season.archived && data.season.status !== "locked" && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(team.customName);
   const [error, setError] = useState<string | null>(null);

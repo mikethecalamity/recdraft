@@ -297,7 +297,7 @@ export function TeamSummary({
 }) {
   const team = data.teams.find((t) => t.id === teamId);
   const contacts = data.captain?.contacts ?? {};
-  // Text/Email team once the results are final (locked); trades happen between "draft done" and locked
+  // Add to contacts and Text/Email team once the results are final (locked); trades happen between "draft done" and locked
   const done = data.season.status === "locked";
   const phones = members.map((id) => contacts[id]?.phone).filter((p): p is string => !!p);
   const emails = members.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
@@ -310,21 +310,21 @@ export function TeamSummary({
           Your team: {title ?? team.name} <span className="font-normal text-neutral-500">({members.length})</span>
         </h2>
         <span className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              saveContacts(
-                data,
-                team.name,
-                members.filter((id) => id !== myPlayerId(data, teamId)),
-              )
-            }
-            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          >
-            Add to contacts
-          </button>
           {done && (
             <>
+              <button
+                type="button"
+                onClick={() =>
+                  saveContacts(
+                    data,
+                    team.name,
+                    members.filter((id) => id !== myPlayerId(data, teamId)),
+                  )
+                }
+                className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              >
+                Add to contacts
+              </button>
               {phones.length > 0 && (
                 <button
                   type="button"

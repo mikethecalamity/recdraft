@@ -280,8 +280,14 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
   const viewer = await getViewer(league.id, data.teams);
   if (!viewer.userId) return { error: "Log in to rename your team." };
   if (!viewer.isAdmin && !viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can rename it." };
-  // Once locked, only admins can still change names (until the season is archived)
-  if (season.status === "locked" && !viewer.isAdmin) return { error: "The draft is locked. Ask a league admin to change the name." };
+  // Once locked, names change only on the admin Captains page (until the season is archived)
+  if (season.status === "locked") {
+    return {
+      error: viewer.isAdmin
+        ? "The draft is locked. Rename teams on the season's Captains page."
+        : "The draft is locked. Ask a league admin to change the name.",
+    };
+  }
 
   const clean = name.trim().slice(0, 40);
   const { error } = await db
