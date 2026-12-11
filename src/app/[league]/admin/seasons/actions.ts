@@ -7,7 +7,11 @@ import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
 import { buildPickOrder, initialLockedPicks, shuffleDraftSlots, slugify, validateSeasonSetup } from "@/lib/draft";
 import { PICK_SECONDS } from "@/lib/clock";
-import { fitMock, type MockPick } from "@/lib/mock";
+import { randomBytes } from "node:crypto";
+import { leagueSender, mockLinkEmail, sendEmail } from "@/lib/email";
+import { type MockPick } from "@/lib/mock";
+import { saveLeagueMock } from "@/lib/mock-editor-data";
+import { linkOrigin } from "@/lib/site-url";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode } from "@/lib/types";
@@ -581,8 +585,9 @@ export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, i
 }
 
 /**
- * Saves the league admins' mock draft (everyone sees it on the board once saved).
- * Only before the draft starts, and only once the season setup has no problems.
+ * Saves the league's mock draft (everyone sees it on the board once saved).
+ * Admins can change it until the season is locked; before the draft, the season
+ * setup has to be sorted out first.
  */
 export async function saveMockDraft(
   leagueSlug: string,
@@ -592,33 +597,66 @@ export async function saveMockDraft(
 ): Promise<{ error?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (season.status !== "setup") return { error: "Mock drafts can only be changed before the real draft starts." };
+  if (season.status === "locked" || season.archived_at) return { error: "The season is locked, so its mock draft is final." };
   const data = await loadSeasonData(supabase, season);
-  const problems = seasonProblems(data);
-  if (problems.length) return { error: `Fix the season setup first: ${problems[0]}` };
-  const teamIds = data.teams.map((t) => t.id);
-  if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
-    return { error: "The order must include every team exactly once." };
+  if (season.status === "setup") {
+    const problems = seasonProblems(data);
+    if (problems.length) return { error: `Fix the season setup first: ${problems[0]}` };
   }
-  const fitted = fitMock(data.setup, { order, picks });
-  const row = {
-    season_id: season.id,
-    team_id: null,
-    team_order: fitted.order,
-    picks: fitted.picks,
-    updated_at: new Date().toISOString(),
-    updated_by: user.id,
-  };
-  const { data: existing } = await supabase
-    .from("mock_drafts")
-    .select("id")
-    .eq("season_id", season.id)
-    .is("team_id", null)
-    .maybeSingle<{ id: string }>();
-  const { error } = existing
-    ? await supabase.from("mock_drafts").update(row).eq("id", existing.id)
-    : await supabase.from("mock_drafts").insert(row);
-  if (error) return { error: "Couldn't save the mock draft." };
+  const r = await saveLeagueMock(createAdminClient(), data, order, picks, user.id);
+  if (!r.error) refresh();
+  return r;
+}
+
+/**
+ * Shares making the league's mock draft: a permanent link (/m/<token>) emailed
+ * to someone (typed in, or a player from the league). One per season.
+ */
+export async function shareMockDraft(
+  leagueSlug: string,
+  seasonSlug: string,
+  input: { email?: string; playerId?: string },
+): Promise<{ error?: string; link?: string; emailError?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts can only be shared before the draft starts." };
+  const db = createAdminClient();
+  let email = (input.email ?? "").trim().toLowerCase();
+  let name: string | null = null;
+  if (input.playerId) {
+    const { data: player } = await db
+      .from("players")
+      .select("first_name, last_name, player_contacts(email)")
+      .eq("id", input.playerId)
+      .eq("league_id", league.id)
+      .maybeSingle<{ first_name: string; last_name: string; player_contacts: { email: string | null } | null }>();
+    if (!player) return { error: "Player not found." };
+    name = `${player.first_name} ${player.last_name}`.trim();
+    email = player.player_contacts?.email?.trim().toLowerCase() ?? "";
+    if (!email) return { error: `${name} has no email on file.` };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+
+  const { data: existing } = await db.from("mock_draft_links").select("token").eq("season_id", season.id).maybeSingle<{ token: string }>();
+  const token = existing?.token ?? randomBytes(18).toString("base64url");
+  const { error } = await db
+    .from("mock_draft_links")
+    .upsert({ season_id: season.id, token, email, name, created_by: user.email ?? null, created_at: new Date().toISOString() });
+  if (error) return { error: "Couldn't share it." };
+
+  const link = `${await linkOrigin()}/m/${token}`;
+  const content = mockLinkEmail({ name: name?.split(" ")[0] ?? "", league: league.name, season: season.name, link });
+  const sent = await sendEmail({ from: leagueSender(league), to: email, ...content });
+  refresh();
+  return { link, emailError: sent.error };
+}
+
+/** Stops sharing: the guest link no longer works. */
+export async function stopSharingMockDraft(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const { error } = await createAdminClient().from("mock_draft_links").delete().eq("season_id", season.id);
+  if (error) return { error: "Couldn't stop sharing." };
   refresh();
   return {};
 }

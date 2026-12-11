@@ -53,6 +53,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
+- [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
+      mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)
 - [ ] Mock drafts: "auto-pick by priority list" to simulate the rest
 - [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its

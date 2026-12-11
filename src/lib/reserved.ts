@@ -11,6 +11,7 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
   "admin",
   "auth",
   "c", // captain links: /c/<token>
+  "m", // guest mock draft links: /m/<token>
   "contact",
   "go",
   "privacy",

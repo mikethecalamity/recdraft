@@ -1,87 +1,105 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
-import { draftPool, lockedPlayers } from "@/lib/draft";
-import { fitMock, type MockDraft, type MockPick } from "@/lib/mock";
+import { leagueMockEditor } from "@/lib/mock-editor-data";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
+import { linkOrigin } from "@/lib/site-url";
+import { createAdminClient } from "@/lib/supabase/server";
 import { AdminMockEditor } from "./admin-mock-editor";
+import { MockShare, WhoMakesIt } from "./mock-share";
 
-export default function MockDraftPage({ params }: PageProps<"/[league]/admin/seasons/[season]/mock">) {
+export default function MockDraftPage({ params, searchParams }: PageProps<"/[league]/admin/seasons/[season]/mock">) {
   return (
     <Suspense fallback={<Page title="Mock draft">Loading…</Page>}>
-      <Mock params={params} />
+      <Mock params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Mock({ params }: { params: PageProps<"/[league]/admin/seasons/[season]/mock">["params"] }) {
+async function Mock({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/[league]/admin/seasons/[season]/mock">["params"];
+  searchParams: PageProps<"/[league]/admin/seasons/[season]/mock">["searchParams"];
+}) {
   const { league: leagueSlug, season: seasonSlug } = await params;
+  const { mode } = await searchParams;
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   const back = `/${league.slug}/admin/seasons/${season.slug}`;
-  // Mocks are for before the draft; after that the saved one is just shown on the board
-  if (season.status !== "setup") redirect(back);
+  // Admins can change the mock until the season is locked
+  if (season.status === "locked" || season.archived_at) redirect(back);
   const data = await loadSeasonData(supabase, season);
-  const problems = [
-    ...seasonProblems(data),
-    ...(await captainContactProblems(
-      supabase,
-      data.teams.map((t) => t.captain_player_id),
-      data.players,
-    )),
-  ];
+  if (season.status === "setup") {
+    const problems = [
+      ...seasonProblems(data),
+      ...(await captainContactProblems(
+        supabase,
+        data.teams.map((t) => t.captain_player_id),
+        data.players,
+      )),
+    ];
+    if (problems.length) {
+      return (
+        <Page title="Mock draft" back={{ href: back, label: season.name }}>
+          <p className="text-sm text-amber-700 dark:text-amber-400">Fix the season setup first: {problems[0]}</p>
+        </Page>
+      );
+    }
+  }
 
-  if (problems.length) {
+  const db = createAdminClient();
+  const editor = await leagueMockEditor(db, data);
+  const { data: share } = await db
+    .from("mock_draft_links")
+    .select("token, email, name")
+    .eq("season_id", season.id)
+    .maybeSingle<{ token: string; email: string | null; name: string | null }>();
+  const shareLink = share ? `${await linkOrigin()}/m/${share.token}` : null;
+  const pre = season.status === "setup";
+
+  // First time: who's making it?
+  if (pre && !editor.initial && !share && mode !== "self") {
+    const { data: contacts } = await db
+      .from("player_contacts")
+      .select("player_id, email")
+      .in("player_id", [...data.players.keys()])
+      .returns<{ player_id: string; email: string | null }[]>();
+    const withEmail = new Set((contacts ?? []).filter((c) => c.email?.trim()).map((c) => c.player_id));
+    const people = [...data.players.values()]
+      .filter((p) => withEmail.has(p.id))
+      .map((p) => ({ id: p.id, name: playerName(p) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     return (
-      <Page title="Mock draft" back={{ href: back, label: season.name }}>
-        <p className="text-sm text-amber-700 dark:text-amber-400">Fix the season setup first: {problems[0]}</p>
+      <Page title="Add mock draft" back={{ href: back, label: season.name }}>
+        <WhoMakesIt leagueSlug={league.slug} seasonSlug={season.slug} people={people} selfHref="?mode=self" />
       </Page>
     );
   }
 
-  const { data: row } = await supabase
-    .from("mock_drafts")
-    .select("team_order, picks")
-    .eq("season_id", season.id)
-    .is("team_id", null)
-    .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
-  const initial: MockDraft | null = row ? fitMock(data.setup, { order: row.team_order, picks: row.picks }) : null;
-
-  const positions = new Map(data.positions.map((p) => [p.id, p]));
-  const positionOf = new Map(data.roster.map((r) => [r.player_id, r.position_id]));
-  const locked = lockedPlayers(data.setup);
-  const captains = new Set(data.teams.map((t) => t.captain_player_id));
-  const lockedIds = new Set(locked.map((l) => l.playerId));
-  const ids = [...new Set([...draftPool(data.setup), ...lockedIds])];
-  const players = Object.fromEntries(
-    ids.map((id) => {
-      const pos = season.positions_enabled ? positions.get(positionOf.get(id) ?? "") : undefined;
-      return [
-        id,
-        {
-          name: playerName(data.players.get(id)),
-          color: pos?.color,
-          note: pos?.name,
-          locked: lockedIds.has(id),
-          marker: captains.has(id) ? ("captain" as const) : ("deal" as const),
-        },
-      ];
-    }),
-  );
-
   return (
-    <Page title={row ? "Edit mock draft" : "Add mock draft"} back={{ href: back, label: season.name }}>
-      <AdminMockEditor
-        leagueSlug={league.slug}
-        seasonSlug={season.slug}
-        teams={data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name))}
-        shape={{ rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round }}
-        players={players}
-        locked={locked}
-        limits={season.positions_enabled ? Object.fromEntries(data.positions.map((p) => [p.name, data.limits[p.id] ?? 0])) : {}}
-        initial={initial}
-      />
+    <Page title={editor.initial ? "Edit mock draft" : "Add mock draft"} back={{ href: back, label: season.name }}>
+      {share && shareLink && (
+        <MockShare
+          leagueSlug={league.slug}
+          seasonSlug={season.slug}
+          link={shareLink}
+          who={share.name ?? share.email ?? "someone"}
+          open={pre}
+        />
+      )}
+      {!pre && (
+        <p className="-mt-2 text-sm text-neutral-500">
+          The real draft has started, so only admins can change the mock now (until the season is locked).{" "}
+          <Link href={`/${league.slug}/${season.slug}?tab=mock`} className="text-emerald-700 hover:underline dark:text-emerald-400">
+            See it on the board
+          </Link>
+        </p>
+      )}
+      <AdminMockEditor leagueSlug={league.slug} seasonSlug={season.slug} {...editor} />
     </Page>
   );
 }

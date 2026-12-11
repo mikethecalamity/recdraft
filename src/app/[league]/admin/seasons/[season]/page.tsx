@@ -217,6 +217,12 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
                 {mock ? "Edit mock draft" : "Add mock draft"}
               </Link>
             ))}
+          {/* After the draft starts, admins can still change the mock until the season is locked */}
+          {(season.status === "drafting" || season.status === "complete") && mock && !season.archived_at && (
+            <Link href={`${base}/mock`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+              Edit mock draft
+            </Link>
+          )}
           {season.status === "setup" && !season.archived_at && (
             <StartDraftButton
               isPrivate={season.is_private}

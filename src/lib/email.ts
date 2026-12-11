@@ -64,3 +64,21 @@ Keep it to yourself, since anyone with it can draft for your team.`;
 </div>`;
   return { subject: `Your captain link: ${p.league} ${p.season} draft`, html, text };
 }
+
+/** Someone's been asked to make a league's mock draft. */
+export function mockLinkEmail(p: { name: string; league: string; season: string; link: string }) {
+  const hi = p.name ? `Hi ${p.name}!` : "Hi!";
+  const text = `${hi}
+
+You've been asked to make the mock draft for the ${p.league} ${p.season} draft. Put the players where you think they'll go; everyone sees it on the draft board. You can change it any time until the real draft starts.
+
+${p.link}`;
+  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#171717">
+  <p style="font-size:22px;font-weight:800;margin:0 0 24px">${escape(p.league)}</p>
+  <h1 style="font-size:20px;margin:0 0 12px">${escape(hi)} Make the ${escape(p.season)} mock draft</h1>
+  <p style="font-size:15px;line-height:1.5;margin:0 0 24px">You've been asked to make the mock draft: put the players where you think they'll go, and everyone sees it on the draft board. You can change it any time until the real draft starts.</p>
+  <p style="margin:0 0 24px"><a href="${escape(p.link)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">Make the mock draft</a></p>
+  <p style="font-size:13px;line-height:1.5;color:#737373;margin:0">Anyone with this link can edit the mock draft, so keep it to yourself. Sent by RecDraft for ${escape(p.league)}.</p>
+</div>`;
+  return { subject: `Make the mock draft: ${p.league} ${p.season}`, html, text };
+}

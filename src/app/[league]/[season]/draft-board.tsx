@@ -41,12 +41,21 @@ function dealTitle(data: BoardData, teamId: string | undefined): string {
 }
 
 /** Public draft board: live grid, team rosters, available players and player cards. */
-export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; askToSendLinks?: boolean }) {
+export function DraftBoard({
+  data,
+  askToSendLinks = false,
+  initialTab,
+}: {
+  data: BoardData;
+  askToSendLinks?: boolean;
+  /** e.g. "mock" from a read-only guest mock link */
+  initialTab?: "mock";
+}) {
   const { board, players, positions, teams, season, league, preview } = data;
   // Captains: once their team is full, a Summary tab comes first (and opens)
   const myTeam = data.viewer.captainOf[0] ?? null;
   const mineFull = !!myTeam && teamFull(data, myTeam);
-  const [tab, setTab] = useState<Tab>(mineFull ? "summary" : board ? "board" : "available");
+  const [tab, setTab] = useState<Tab>(initialTab === "mock" && data.mock ? "mock" : mineFull ? "summary" : board ? "board" : "available");
   const [wasFull, setWasFull] = useState(mineFull);
   if (mineFull !== wasFull) {
     setWasFull(mineFull);

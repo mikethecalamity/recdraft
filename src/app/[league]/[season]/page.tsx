@@ -18,7 +18,9 @@ export default function BoardPage({ params, searchParams }: PageProps<"/[league]
 
 async function Board({ params, searchParams }: Pick<PageProps<"/[league]/[season]">, "params" | "searchParams">) {
   const { league, season } = await params;
-  const { links } = await searchParams;
+  const { links, tab } = await searchParams;
   // ?links=1 right after Start Draft: offer to send captains their login links
-  return <DraftBoard data={await loadBoard(league, season)} askToSendLinks={links === "1"} />;
+  return (
+    <DraftBoard data={await loadBoard(league, season)} askToSendLinks={links === "1"} initialTab={tab === "mock" ? "mock" : undefined} />
+  );
 }
