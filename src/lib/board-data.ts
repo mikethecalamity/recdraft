@@ -76,6 +76,8 @@ export interface BoardData {
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** Only league admins ever see a private season */
   isPrivate: boolean;
+  /** Approved trades, oldest first, for everyone: who swapped with whom, with their original pick numbers */
+  tradeHistory: TradeSummary[];
   /**
    * A drafted player's package-deal partners waiting for an admin to place them:
    * the draft is frozen until then. openRounds is only filled in for admins.
@@ -83,6 +85,15 @@ export interface BoardData {
   pendingDeal: { teamName: string; player: string; partners: { id: string; name: string }[]; openRounds: number[] } | null;
   /** Only for admins: each captain's contact info, for sending login links */
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
+}
+
+export interface TradeSummary {
+  id: string;
+  teamA: string;
+  teamB: string;
+  /** Each pair swapped spots: a went from team A to team B, b the other way */
+  swaps: { a: { id: string; pick: number | null }; b: { id: string; pick: number | null } }[];
+  approvedAt: string;
 }
 
 export interface TradeView {
@@ -319,6 +330,41 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       createdAt: t.created_at,
     }));
   }
+  // Approved trades for everyone (the trades table itself is only for captains and admins)
+  const { data: approved } = await createAdminClient()
+    .from("trades")
+    .select("id, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
+    .eq("season_id", season.id)
+    .eq("status", "approved")
+    .order("created_at")
+    .returns<
+      {
+        id: string;
+        from_team_id: string;
+        to_team_id: string;
+        created_at: string;
+        trade_players: { player_id: string; from_team_id: string }[];
+      }[]
+    >();
+  const pickOf = new Map(data.picks.map((p) => [p.player_id, p.overall]));
+  const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
+  const tradeHistory: TradeSummary[] = (approved ?? []).map((t) => {
+    // Spots were swapped earliest-for-earliest, so each side's players now sit in the other side's old spots, in order
+    const byPick = (ids: string[]) => [...ids].sort((x, y) => (pickOf.get(x) ?? 0) - (pickOf.get(y) ?? 0));
+    const gave = byPick(t.trade_players.filter((p) => p.from_team_id === t.from_team_id).map((p) => p.player_id));
+    const got = byPick(t.trade_players.filter((p) => p.from_team_id === t.to_team_id).map((p) => p.player_id));
+    return {
+      id: t.id,
+      teamA: teamName.get(t.from_team_id) ?? "",
+      teamB: teamName.get(t.to_team_id) ?? "",
+      swaps: gave.map((a, i) => ({
+        a: { id: a, pick: got[i] ? (pickOf.get(got[i]) ?? null) : null },
+        b: { id: got[i], pick: pickOf.get(a) ?? null },
+      })),
+      approvedAt: t.created_at,
+    };
+  });
+
   let captainContacts: BoardData["captainContacts"] = null;
   if (viewer.isAdmin) {
     const { data: rows } = await createAdminClient()
@@ -390,6 +436,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     captainMock,
     isPrivate: season.is_private,
     pendingDeal,
+    tradeHistory,
     // Server time, so every screen counts down the same even if a phone's clock is off
     clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },
   };

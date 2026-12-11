@@ -300,6 +300,7 @@ export function DraftBoard({
             online={season.status === "drafting" ? online : undefined}
           />
           <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
+          <TradeHistory data={data} onOpen={setOpenPlayer} />
         </>
       )}
       {tab === "summary" && myTeam && (
@@ -1402,5 +1403,46 @@ function DraftButton({ player, data, pick, onDone }: { player: BoardPlayer; data
       </button>
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
     </div>
+  );
+}
+
+/** Approved trades under the board: which teams swapped which players (with their original picks). */
+function TradeHistory({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+  if (!data.tradeHistory.length) return null;
+  const player = (id: string, pick: number | null) => (
+    <button type="button" onClick={() => onOpen(id)} className="font-medium hover:underline">
+      {data.players[id]?.name ?? "Someone"}
+      {pick != null && (
+        <span className="ml-1 text-xs font-normal text-neutral-500" title="Where they were drafted">
+          #{pick}
+        </span>
+      )}
+    </button>
+  );
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Trades ({data.tradeHistory.length})</h2>
+      <ul className="space-y-2">
+        {data.tradeHistory.map((t) => (
+          <li key={t.id} className="rounded-xl border border-neutral-200 px-4 py-3 text-sm dark:border-neutral-800">
+            <p className="font-semibold">
+              {t.teamA} <span aria-label="traded with">⇄</span> {t.teamB}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {t.swaps.map((s) => (
+                <li key={s.a.id} className="flex flex-wrap items-center gap-x-2">
+                  {player(s.a.id, s.a.pick)}
+                  <span className="text-neutral-400" aria-hidden>
+                    ⇄
+                  </span>
+                  <span className="sr-only">swapped with</span>
+                  {s.b.id && player(s.b.id, s.b.pick)}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
