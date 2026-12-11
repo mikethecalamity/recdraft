@@ -10,7 +10,12 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
   "account",
   "admin",
   "auth",
+  "c", // captain links: /c/<token>
   "contact",
+  "go",
+  "privacy",
+  "request-access",
+  "terms",
   "system",
   // Kept for later
   "api",
@@ -33,7 +38,6 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
   "mock",
   "news",
   "pricing",
-  "privacy",
   "register",
   "reset",
   "season",
@@ -44,7 +48,6 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
   "signup",
   "status",
   "support",
-  "terms",
   "www",
   // Files browsers and crawlers ask for
   "favicon.ico",

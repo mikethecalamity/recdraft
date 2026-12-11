@@ -50,7 +50,15 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
 }
 
 async function LinkError({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
-  const { error } = await searchParams;
+  const { error, captain } = await searchParams;
+  if (captain === "1") {
+    return (
+      <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
+        That captain link is for an account that&apos;s also a league admin, so it doesn&apos;t log in on its own. Log in here, then open
+        the draft board.
+      </p>
+    );
+  }
   if (error !== "link") return null;
   return (
     <p role="alert" className="text-sm text-red-600 dark:text-red-400">

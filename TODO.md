@@ -30,7 +30,9 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [x] Supabase → Authentication → Emails → SMTP Settings: sender noreply@mail.recdraft.app, name RecDraft,
         smtp.resend.com:465, user `resend`, password = the key. Then Rate Limits → ~150 emails/hour
   - [x] Test: Forgot password to an email outside the Supabase team; check delivery in Resend's logs
-  - [ ] League emails from the league: send captain links (and later team emails) ourselves through
+  - [x] Permanent captain links (/c/<token>, until the season is archived), emailed from the league through
+        Resend ("BVLA via RecDraft <noreply-bvla@mail.recdraft.app>"); needs RESEND_API_KEY in .env.local
+  - [ ] Other league emails from the league (team emails etc.): send captain links (and later team emails) ourselves through
         Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@mail.recdraft.app>", with the login link made
         by Supabase (generateLink); needs RESEND_API_KEY in .env.local. Account emails (sign up, password
         reset) stay noreply@mail.recdraft.app

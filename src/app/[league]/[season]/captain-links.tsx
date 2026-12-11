@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { BoardData } from "@/lib/board-data";
 import { captainTextLinks, emailCaptainLinks } from "./actions";
 
-type Row = { email?: "sent" | string; link?: string; textError?: string; texted?: boolean };
+type Row = { email?: "sent" | string; link?: string; textError?: string; texted?: boolean; copied?: boolean };
 
 /** Opens the admin's messaging app with one captain's personal login link typed in. */
 function textHref(phone: string, body: string): string {
@@ -41,7 +41,15 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
     if (byEmail) {
       const r = await emailCaptainLinks(data.league.slug, data.season.slug);
       if (r.error) setError(r.error);
-      for (const x of r.results ?? []) next[x.teamId].email = x.error ?? "sent";
+      for (const x of r.results ?? []) {
+        next[x.teamId].email = x.error ?? "sent";
+        next[x.teamId].link = x.link;
+      }
+    } else {
+      // Just the links, to copy
+      const r = await captainTextLinks(data.league.slug, data.season.slug);
+      if (r.error) setError(r.error);
+      for (const x of r.links ?? []) next[x.teamId].link = x.link;
     }
     if (byText) {
       const r = await captainTextLinks(data.league.slug, data.season.slug);
@@ -66,7 +74,10 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
       >
         <div>
           <h2 className="text-lg font-bold">Send login links to captains?</h2>
-          <p className="text-sm text-neutral-500">Each captain gets their own link that logs them in to draft from their phone.</p>
+          <p className="text-sm text-neutral-500">
+            Each captain gets their own link that logs them in. It&apos;s the same link before the draft, on draft day and afterwards, until
+            the season is archived, so it&apos;s fine to send it again.
+          </p>
         </div>
 
         {!rows ? (
@@ -74,7 +85,12 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Send by</legend>
               <label className="flex items-start gap-3">
-                <input type="checkbox" checked={byEmail} onChange={(e) => setByEmail(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-600" />
+                <input
+                  type="checkbox"
+                  checked={byEmail}
+                  onChange={(e) => setByEmail(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-emerald-600"
+                />
                 <span>
                   <span className="text-sm font-medium">Email</span>
                   <span className="block text-xs text-neutral-500">Sent automatically to each captain.</span>
@@ -105,17 +121,20 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
             </ul>
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg px-4 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
                 Not now
               </button>
               <button
                 type="button"
                 onClick={send}
-                disabled={sending || (!byEmail && !byText)}
-                title={!byEmail ? "Check Email to send" : undefined}
+                disabled={sending}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
               >
-                {sending ? "Sending…" : "Send links"}
+                {sending ? "Sending…" : byEmail ? "Send links" : "Show links to copy"}
               </button>
             </div>
           </>
@@ -131,15 +150,38 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                         {c.name} <span className="font-normal text-neutral-500">· {team.get(c.teamId)}</span>
                       </span>
                       {byEmail && (
-                        <span className={`block text-xs ${row.email === "sent" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                        <span
+                          className={`block text-xs ${row.email === "sent" ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}
+                        >
                           {row.email === "sent" ? `✓ Emailed ${c.email}` : `Email: ${row.email}`}
                         </span>
                       )}
-                      {byText && row.textError && <span className="block text-xs text-red-600 dark:text-red-400">Text: {row.textError}</span>}
+                      {byText && row.textError && (
+                        <span className="block text-xs text-red-600 dark:text-red-400">Text: {row.textError}</span>
+                      )}
                     </span>
+                    {row.link && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(row.link!);
+                            setRows((rs) => ({ ...rs!, [c.teamId]: { ...row, copied: true } }));
+                          } catch {
+                            window.prompt("Copy this link:", row.link);
+                          }
+                        }}
+                        className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                      >
+                        {row.copied ? "✓ Copied" : "Copy link"}
+                      </button>
+                    )}
                     {byText && row.link && c.phone && (
                       <a
-                        href={textHref(c.phone, `Hi ${c.name.split(" ")[0]}! Here's your login for the ${data.season.name} draft: ${row.link}`)}
+                        href={textHref(
+                          c.phone,
+                          `Hi ${c.name.split(" ")[0]}! Here's your login for the ${data.season.name} draft: ${row.link}`,
+                        )}
                         onClick={() => setRows((rs) => ({ ...rs!, [c.teamId]: { ...row, texted: true } }))}
                         className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
                           row.texted
@@ -154,15 +196,17 @@ export function CaptainLinks({ data, onClose }: { data: BoardData; onClose: () =
                 );
               })}
             </ul>
-            {byText && (
-              <p className="text-xs text-neutral-500">
-                Each link logs that captain in once, and expires after a while (an hour by default). Captains can always get a new one from the
-                Join the draft page.
-              </p>
-            )}
+            <p className="text-xs text-neutral-500">
+              Links work until the season is archived (then they just open the board). Changing a team&apos;s captain gives that team a new
+              link. A link never logs in to an admin&apos;s account.
+            </p>
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
             <div className="flex justify-end">
-              <button type="button" onClick={onClose} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+              >
                 Done
               </button>
             </div>

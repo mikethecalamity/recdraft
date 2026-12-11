@@ -53,7 +53,14 @@ export default function Home({ searchParams }: PageProps<"/">) {
 }
 
 async function NotFound({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
-  const { notfound } = await searchParams;
+  const { notfound, link } = await searchParams;
+  if (link === "invalid") {
+    return (
+      <p className="text-sm text-red-600 dark:text-red-400">
+        That captain link doesn&apos;t work anymore. Ask your league admin to send you a new one.
+      </p>
+    );
+  }
   return notfound ? (
     <p className="text-sm text-red-600 dark:text-red-400">That isn&apos;t a league address. Check the spelling and try again.</p>
   ) : null;

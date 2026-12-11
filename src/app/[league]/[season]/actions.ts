@@ -1,10 +1,10 @@
 "use server";
 
-import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
 import { refresh } from "next/cache";
+import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
 import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
+import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
 import { availablePlayers, buildPickOrder, currentSlot, lastUndoablePick, validatePick, validateTrade } from "@/lib/draft";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -192,66 +192,56 @@ async function captainsForLinks(leagueSlug: string, seasonSlug: string) {
   };
 }
 
-type LinkResult = { teamId: string; error?: string };
+type LinkResult = { teamId: string; link?: string; error?: string };
 
-/** Emails every captain their login link (through the Supabase email setup). */
+/** Every captain's permanent link (/c/<token>), made the first time it's needed. */
+async function permanentLinks(r: Extract<Awaited<ReturnType<typeof captainsForLinks>>, { ctx: unknown }>) {
+  const tokens = await captainLinkTokens(r.ctx.db, r.ctx.data.teams);
+  return new Map([...tokens].map(([teamId, token]) => [teamId, captainLinkUrl(r.origin, token)]));
+}
+
+/** Emails every captain their permanent link, from the league ("BVLA via RecDraft"). */
 export async function emailCaptainLinks(leagueSlug: string, seasonSlug: string): Promise<{ error?: string; results?: LinkResult[] }> {
   const r = await captainsForLinks(leagueSlug, seasonSlug);
   if ("error" in r) return { error: r.error };
-  const auth = createStatelessClient(supabaseUrl(), supabasePublishableKey(), { auth: { persistSession: false } }).auth;
+  const links = await permanentLinks(r);
+  const teamName = new Map(r.ctx.data.teams.map((t) => [t.id, t.name]));
+  const minute = Math.floor(Date.now() / 60_000);
   const results: LinkResult[] = [];
   for (const c of r.captains) {
-    if (!c.email) {
-      results.push({ teamId: c.teamId, error: "No email on file" });
+    const link = links.get(c.teamId);
+    if (!c.email || !link) {
+      results.push({ teamId: c.teamId, link, error: "No email on file" });
       continue;
     }
-    const { error } = await auth.signInWithOtp({
-      email: c.email,
-      options: { shouldCreateUser: true, emailRedirectTo: `${r.origin}/${leagueSlug}/${seasonSlug}` },
+    const content = captainLinkEmail({
+      firstName: c.firstName,
+      league: r.ctx.league.name,
+      season: r.ctx.season.name,
+      team: teamName.get(c.teamId) ?? "your team",
+      link,
     });
-    results.push({
-      teamId: c.teamId,
-      error: !error
-        ? undefined
-        : error.status === 429
-          ? "Too many emails right now; try again soon"
-          : /not authorized/i.test(error.message)
-            ? "Email setup (SMTP) needed to reach this address"
-            : "Couldn't send",
+    const { error } = await sendEmail({
+      from: leagueSender(r.ctx.league),
+      to: c.email,
+      ...content,
+      // A double click within the same minute doesn't send twice
+      idempotencyKey: `captain-link/${c.teamId}/${minute}`,
     });
+    results.push({ teamId: c.teamId, link, error });
   }
   return { results };
 }
 
-/**
- * Personal login links for texting captains from the admin's own phone.
- * Each link logs that captain straight in (once; it expires like email links do).
- */
+/** Every captain's permanent link, to copy or text from the admin's own phone. */
 export async function captainTextLinks(
   leagueSlug: string,
   seasonSlug: string,
 ): Promise<{ error?: string; links?: { teamId: string; link?: string; error?: string }[] }> {
   const r = await captainsForLinks(leagueSlug, seasonSlug);
   if ("error" in r) return { error: r.error };
-  const admin = createAdminClient().auth.admin;
-  const next = encodeURIComponent(`/${leagueSlug}/${seasonSlug}`);
-  const links: { teamId: string; link?: string; error?: string }[] = [];
-  for (const c of r.captains) {
-    if (!c.phone || !c.email) {
-      links.push({ teamId: c.teamId, error: !c.phone ? "No phone on file" : "No email on file" });
-      continue;
-    }
-    // Login links need an account: make one for first-time captains (already-exists errors are fine)
-    await admin.createUser({ email: c.email, email_confirm: true });
-    const { data, error } = await admin.generateLink({ type: "magiclink", email: c.email });
-    const hash = data?.properties?.hashed_token;
-    links.push(
-      error || !hash
-        ? { teamId: c.teamId, error: "Couldn't make a link" }
-        : { teamId: c.teamId, link: `${r.origin}/auth/confirm?token_hash=${hash}&type=magiclink&next=${next}` },
-    );
-  }
-  return { links };
+  const links = await permanentLinks(r);
+  return { links: r.captains.map((c) => ({ teamId: c.teamId, link: links.get(c.teamId) })) };
 }
 
 // ---------------------------------------------------------------------------
