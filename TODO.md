@@ -70,6 +70,11 @@ Running list. Checked items stay for a bit so we can see recent progress.
 
 ## Future
 
+- [ ] Youth leagues / privacy: a league setting for who can see its public pages, e.g.
+      Public (today) · Names only (no photos, custom fields or history to the public) · Private (only
+      people with access: admins, captains, and invited viewers or a share code, e.g. parents).
+      Private and names-only pages also ask search engines not to list them. Check what applies to
+      storing kids' info (parents as contacts, photos) before marketing to youth leagues
 - [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
       RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
       maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
