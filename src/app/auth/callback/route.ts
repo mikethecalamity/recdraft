@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { claimInvites } from "@/lib/invites";
 import { safeNext } from "@/lib/redirect";
+import { siteOrigin } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -8,7 +9,9 @@ import { createClient } from "@/lib/supabase/server";
  * later). Swaps the one-time code for a login session, then continues on.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  // The address the visitor used (not 0.0.0.0 when the dev server listens on every network)
+  const origin = await siteOrigin();
   const code = searchParams.get("code");
   const next = safeNext(searchParams.get("next"), origin);
 
