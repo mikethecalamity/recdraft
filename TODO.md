@@ -65,7 +65,8 @@ Running list. Checked items stay for a bit so we can see recent progress.
 - [x] League admin pages live under the league: /bvla/admin/... (old /admin/bvla/... links forward); shared list of blocked league/season names
 - [x] Footer: About, Contact, Report a problem; contact messages land in the Site admin inbox with a red count
 - [ ] Two-step verification (authenticator app) required for site admins
-- [ ] Privacy policy and Terms pages (before charging or going public)
+- [x] Plain-language Terms and Privacy pages (starter text, linked in the footer)
+- [ ] Have Terms/Privacy reviewed (lawyer or a terms service) before charging; add payment/refund terms then
 - [ ] Suspend a league; turn new-league sign-ups on/off
 
 ## Future

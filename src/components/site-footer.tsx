@@ -17,7 +17,24 @@ export function SiteFooter() {
         <Link href="/contact?topic=problem" className="hover:underline">
           Report a problem
         </Link>
+        <Link href="/terms" className="hover:underline">
+          Terms
+        </Link>
+        <Link href="/privacy" className="hover:underline">
+          Privacy
+        </Link>
       </nav>
+      <p className="mt-3 text-center text-xs text-neutral-400">
+        By using RecDraft you agree to the{" "}
+        <Link href="/terms" className="underline">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="underline">
+          Privacy Policy
+        </Link>
+        .
+      </p>
     </footer>
   );
 }
