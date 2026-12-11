@@ -237,7 +237,7 @@ export function DraftBoard({ data, askToSendLinks = false }: { data: BoardData; 
                 summary: "Summary",
                 board: data.mock || data.captainMock ? "Draft board" : "Board",
                 mock: "Mock draft",
-                mymock: "My mock",
+                mymock: "My mock draft",
                 teams: "Teams",
                 available: season.status === "locked" ? "Players" : `Players (${data.available.length} left)`,
               }[t]
