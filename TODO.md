@@ -32,15 +32,13 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [x] Test: Forgot password to an email outside the Supabase team; check delivery in Resend's logs
   - [x] Permanent captain links (/c/<token>, until the season is archived), emailed from the league through
         Resend ("BVLA via RecDraft <noreply-bvla@mail.recdraft.app>"); needs RESEND_API_KEY in .env.local
-  - [ ] Other league emails from the league (team emails etc.): send captain links (and later team emails) ourselves through
-        Resend's API, from e.g. "BVLA via RecDraft <noreply-bvla@mail.recdraft.app>", with the login link made
-        by Supabase (generateLink); needs RESEND_API_KEY in .env.local. Account emails (sign up, password
-        reset) stay noreply@mail.recdraft.app
+  - [x] Guest mock-draft links emailed from the league the same way
+  - [ ] Other league emails from the league (e.g. team emails), same sender. Account emails (sign up,
+        password reset) stay noreply@mail.recdraft.app
   - [ ] Optional: hello@recdraft.app forwarding to Gmail (Cloudflare Email Routing) for the Contact page
   - [ ] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
-  - [ ] Paste the RecDraft email templates (`supabase/email-templates/`, see README) into Supabase.
-        Until then, email links only log in the browser itself, so whoever was logged in stays logged in
+  - [x] RecDraft email templates pasted into Supabase (links go through /auth/confirm)
 - [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
       service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
       "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)
