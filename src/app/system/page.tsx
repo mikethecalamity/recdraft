@@ -189,7 +189,7 @@ async function Dashboard() {
                 <span className="text-neutral-500">{when(l.at)}</span>
                 <span>
                   {l.email} {l.action}
-                  {!l.action.startsWith("deleted the account") && (
+                  {!/^(deleted the account|sent a password reset)/.test(l.action) && (
                     <span className="font-medium"> {l.league_name ?? "a deleted league"}</span>
                   )}
                   {l.path && <span className="text-neutral-500"> ({l.path})</span>}

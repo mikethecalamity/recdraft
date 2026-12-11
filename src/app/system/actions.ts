@@ -122,3 +122,30 @@ export async function deleteAccount(userId: string): Promise<{ error?: string }>
   refresh();
   return {};
 }
+
+/**
+ * Emails an account a reset link (same as Forgot password): it logs them in and
+ * opens their account page to choose a new password.
+ */
+export async function sendAccountPasswordReset(userId: string): Promise<{ error?: string; message?: string }> {
+  const me = await requireSiteAdmin();
+  const db = createAdminClient();
+  const { data } = await db.auth.admin.getUserById(userId);
+  const email = data?.user?.email;
+  if (!email) return { error: "That account has no email." };
+  const origin = (await headers()).get("origin") ?? "";
+  const { error } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
+    auth: { persistSession: false },
+  }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/account?reset=1` } });
+  if (error) {
+    const why =
+      /rate limit/i.test(error.message) || error.status === 429
+        ? "too many emails were sent recently, try again in a bit"
+        : /not authorized/i.test(error.message)
+          ? "Supabase's built-in email only reaches your Supabase team until custom email (SMTP) is set up"
+          : error.message;
+    return { error: `The email didn't send: ${why}.` };
+  }
+  await db.from("site_admin_log").insert({ email: me.email ?? "", action: `sent a password reset to ${email}` });
+  return { message: `Reset link sent to ${email}.` };
+}

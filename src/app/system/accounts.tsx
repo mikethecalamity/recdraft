@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteAccount } from "./actions";
+import { deleteAccount, sendAccountPasswordReset } from "./actions";
 
 export interface AccountRow {
   id: string;
@@ -20,6 +20,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 export function Accounts({ rows }: { rows: AccountRow[] }) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
   const [pending, start] = useTransition();
   const q = query.trim().toLowerCase();
   const shown = rows.filter((r) => !q || r.email.toLowerCase().includes(q) || r.leagues.some((l) => l.toLowerCase().includes(q)));
@@ -43,23 +44,44 @@ export function Accounts({ rows }: { rows: AccountRow[] }) {
                 {r.leagues.length > 0 && ` · ${r.leagues.join(", ")}`}
               </span>
               {error?.id === r.id && <span className="block text-xs text-red-600 dark:text-red-400">{error.text}</span>}
+              {note?.id === r.id && <span className="block text-xs text-emerald-700 dark:text-emerald-400">{note.text}</span>}
             </span>
-            <button
-              type="button"
-              disabled={pending || !!r.blocker}
-              title={r.blocker ?? undefined}
-              onClick={() =>
-                confirm(`Delete the account ${r.email}? They lose access to every league, and this can't be undone.`) &&
-                start(async () => {
-                  setError(null);
-                  const res = await deleteAccount(r.id);
-                  if (res.error) setError({ id: r.id, text: res.error });
-                })
-              }
-              className="shrink-0 rounded-lg px-3 py-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-neutral-400 disabled:hover:bg-transparent dark:text-red-400 dark:hover:bg-red-950 dark:disabled:text-neutral-600"
-            >
-              Delete
-            </button>
+            <span className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                disabled={pending || !r.email}
+                onClick={() =>
+                  confirm(`Email ${r.email} a link to reset their password?`) &&
+                  start(async () => {
+                    setError(null);
+                    setNote(null);
+                    const res = await sendAccountPasswordReset(r.id);
+                    if (res.error) setError({ id: r.id, text: res.error });
+                    else if (res.message) setNote({ id: r.id, text: res.message });
+                  })
+                }
+                className="rounded-lg px-3 py-1.5 hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800"
+              >
+                Reset password
+              </button>
+              <button
+                type="button"
+                disabled={pending || !!r.blocker}
+                title={r.blocker ?? undefined}
+                onClick={() =>
+                  confirm(`Delete the account ${r.email}? They lose access to every league, and this can't be undone.`) &&
+                  start(async () => {
+                    setError(null);
+                    setNote(null);
+                    const res = await deleteAccount(r.id);
+                    if (res.error) setError({ id: r.id, text: res.error });
+                  })
+                }
+                className="shrink-0 rounded-lg px-3 py-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-neutral-400 disabled:hover:bg-transparent dark:text-red-400 dark:hover:bg-red-950 dark:disabled:text-neutral-600"
+              >
+                Delete
+              </button>
+            </span>
             {r.blocker && <span className="basis-full text-xs text-neutral-500">Can&apos;t delete: {r.blocker}</span>}
           </li>
         ))}
