@@ -38,6 +38,7 @@ set the subject from the comment at the top of the file:
 | Magic link | `magic-link.html` |
 | Change email address | `change-email.html` |
 | Reset password | `reset-password.html` |
+| Reauthentication | `reauthentication.html` (a code, no link) |
 
 Their links go to `/auth/confirm`, which logs the right person in on the server. That
 makes links work on any device, and opening one switches accounts if someone else
