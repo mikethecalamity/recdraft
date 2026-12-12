@@ -582,15 +582,15 @@ function Cell({
 
 type BoardTeam = BoardData["teams"][number];
 
-/** 2025 Fall - R3 (#9) - Ballers 👑 - Casey Brooks (👑: that team won the season) */
+/** 2025 Fall · R3 (#9) · Ballers 👑 · Casey Brooks (👑: that team won the season) */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
   const team = h.team && h.champion ? `${h.team} 👑` : h.team;
   const parts = [h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", team, h.captain].filter(Boolean);
   return (
     <>
       <span className="font-medium">{h.season}</span>
-      <span className="text-neutral-500"> - </span>
-      {parts.join(" - ")}
+      <span className="text-neutral-500"> · </span>
+      {parts.join(" · ")}
       {h.wasCaptain && (
         <span className="ml-1 text-amber-500" title="Captain">
           ★

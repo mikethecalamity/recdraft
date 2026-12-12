@@ -186,7 +186,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Full board → admin pop-up "lock the draft results?" (+ Lock results button); locked Players tab = draft results;
       admins can still edit the board and team names until archived
 - [x] Only finished drafts archive (locks it); archived seasons are read-only; auto-archive after the end month
-- [x] Player draft history lines: Season - Round (#pick) - Team - Captain; season bubbles on the player page
+- [x] Player draft history lines: Season · Round (#pick) · Team · Captain; season bubbles on the player page
 - [x] Site admin: SITE_ADMIN_EMAILS + invited site admins, /system dashboard, open any league (banner, logged)
 - [x] Account page to set/change a password
 - [x] League admin pages under the league (/bvla/admin/...); old links forward; blocked league/season names

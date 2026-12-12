@@ -189,8 +189,8 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
                   title={pos?.name}
                 >
                   <span className="font-medium">{season.name}</span>
-                  <span className="text-neutral-500"> - </span>
-                  {parts.join(" - ")}
+                  <span className="text-neutral-500"> · </span>
+                  {parts.join(" · ")}
                   {h.is_captain && (
                     <span className="ml-1 text-amber-500" title="Captain">
                       ★
