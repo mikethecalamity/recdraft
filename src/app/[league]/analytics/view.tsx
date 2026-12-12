@@ -30,11 +30,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
         {board("Most seasons", stats.players.mostSeasons)}
         {board("Most championships", stats.players.mostTitles, undefined, "No champions picked yet")}
         {board("Most consistent draft spot", stats.players.consistent, "Taken in about the same spot every time (3+ drafts)")}
-        {board(
-          "Most #1 overall picks",
-          stats.players.numberOnes,
-          "First player actually drafted (captains and package deals set beforehand are excluded)",
-        )}
+        {board("Most #1 overall picks", stats.players.numberOnes, "First player actually drafted, excluding captains and package deals")}
         {board("Longest streak", stats.players.longestStreak)}
         {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}
         {board("Biggest risers", stats.players.risers, "Draft spot, consecutive seasons")}
@@ -92,7 +88,11 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
           <Card title="How early each position goes" note="Average pick: lower means drafted earlier">
             <Positions rows={stats.positions.averages} />
           </Card>
-          {board("First off the board", stats.positions.firstOff, "Position of each draft's first pick (after captains and package deals)")}
+          {board(
+            "First off the board",
+            stats.positions.firstOff,
+            "Position of each draft's first pick, excluding captains and package deals",
+          )}
           {stats.positions.stars.map((p) => (
             <Board
               key={p.position.id}
