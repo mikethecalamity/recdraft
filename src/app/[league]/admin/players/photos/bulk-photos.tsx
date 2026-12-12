@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { guessPlayer } from "@/lib/photo-names";
 import { usePasteImages } from "@/lib/use-paste-images";
-import { PHOTO_BUCKET, photoUrl } from "@/lib/photos";
+import { photoUrl } from "@/lib/photos";
 import { PhotoCropper } from "@/components/photo-cropper";
 import { centerCrop, cropToJpeg, decodeImage, type Crop } from "@/lib/resize-image";
-import { createClient } from "@/lib/supabase/client";
-import { createPhotoUpload, setPlayerPhoto } from "../actions";
+import { ServerUnreachable, uploadPlayerPhoto } from "@/lib/player-photo-upload";
 import { uid } from "@/lib/uid";
 import { ReloadNotice } from "@/components/reload-notice";
 import { RELOADING } from "@/components/update-watcher";
@@ -172,7 +171,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
     patch(key, { blob, url, crop, state: "ready", error: undefined });
   }
 
-  // Ctrl+V a copied picture (or files copied in Explorer/Finder)
+  // Pasting a copied picture (or files copied in Explorer/Finder)
   usePasteImages(addFiles, !reading && !saving && !adjusting);
 
   const patch = (key: string, p: Partial<Item>) => setItems((it) => it.map((x) => (x.key === key ? { ...x, ...p } : x)));
@@ -198,36 +197,26 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
 
   async function saveAll() {
     setSaving(true);
-    const db = createClient();
     for (const item of toSave) {
       patch(item.key, { state: "saving", error: undefined });
-      let ticket: Awaited<ReturnType<typeof createPhotoUpload>>;
       try {
-        ticket = await createPhotoUpload(slug, item.playerId);
-      } catch {
-        // RecDraft was updated (or the connection dropped): this page can't save any more.
-        // Keep the photos for after a reload instead of failing every one.
-        patch(item.key, { state: "ready" });
-        await keep();
-        setStale(true);
-        break;
-      }
-      try {
-        if ("error" in ticket) throw new Error(ticket.error);
-        const { error } = await db.storage.from(PHOTO_BUCKET).uploadToSignedUrl(ticket.path, ticket.token, item.blob!, {
-          contentType: "image/jpeg",
-        });
-        if (error) throw new Error("Upload failed.");
-        const saved = await setPlayerPhoto(slug, item.playerId, ticket.path).catch(() => ({
-          error: "Couldn't finish saving. Reload and try again.",
-        }));
-        if (saved.error) throw new Error(saved.error);
+        const bitmap = await decodeImage(item.source!);
+        try {
+          await uploadPlayerPhoto(slug, item.playerId, bitmap, item.crop ?? centerCrop(bitmap.width, bitmap.height));
+        } finally {
+          bitmap.close();
+        }
         patch(item.key, { state: "saved" });
       } catch (e) {
-        patch(item.key, {
-          state: "error",
-          error: e instanceof Error ? e.message : "Upload failed.",
-        });
+        if (e instanceof ServerUnreachable) {
+          // RecDraft was updated (or the connection dropped): this page can't save any more.
+          // Keep the photos for after a reload instead of failing every one.
+          patch(item.key, { state: "ready" });
+          await keep();
+          setStale(true);
+          break;
+        }
+        patch(item.key, { state: "error", error: e instanceof Error ? e.message : "Upload failed." });
       }
     }
     setSaving(false);
@@ -265,7 +254,6 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
             }}
           />
         </label>
-        {!reading && <span className="hidden text-sm text-neutral-500 sm:inline">or paste with Ctrl+V</span>}
         {reading && <span className="text-sm text-neutral-500">{reading}</span>}
       </div>
 

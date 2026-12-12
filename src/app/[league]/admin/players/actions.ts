@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
-import { PHOTO_BUCKET } from "@/lib/photos";
+import { PHOTO_BUCKET, sourcePath } from "@/lib/photos";
 import { findPlayerMatches, type NameMatch, type NamedPlayer } from "@/lib/name-match";
 import { contactClashes, emailKey, phoneKey } from "@/lib/contact-keys";
 import {
@@ -146,7 +146,10 @@ export async function deletePlayer(slug: string, id: string): Promise<{ error?: 
   if (error) {
     return { error: error.code === "23503" ? "This player has been drafted, so they can't be deleted." : "Couldn't delete." };
   }
-  if (player?.photo_path) await createAdminClient().storage.from(PHOTO_BUCKET).remove([player.photo_path]);
+  if (player?.photo_path)
+    await createAdminClient()
+      .storage.from(PHOTO_BUCKET)
+      .remove([player.photo_path, sourcePath(player.photo_path)]);
   return {};
 }
 
@@ -327,19 +330,37 @@ export async function importPlayers(
 }
 
 /** One-time URL the browser uploads a (resized) photo to. */
-export async function createPhotoUpload(slug: string, playerId: string): Promise<{ path: string; token: string } | { error: string }> {
+export async function createPhotoUpload(
+  slug: string,
+  playerId: string,
+): Promise<{ path: string; token: string; sourceToken: string } | { error: string }> {
   const { league, supabase } = await requireLeagueAdmin(slug);
   const { data: player } = await supabase.from("players").select("id").eq("id", playerId).eq("league_id", league.id).maybeSingle();
   if (!player) return { error: "Player not found." };
 
   const path = `${league.id}/${playerId}-${crypto.randomUUID().slice(0, 8)}.jpg`;
-  const { data, error } = await createAdminClient().storage.from(PHOTO_BUCKET).createSignedUploadUrl(path);
-  if (error || !data) return { error: "Couldn't start the upload." };
-  return { path, token: data.token };
+  // Two uploads: the circle photo, and the original it was cut from (for re-cropping)
+  const storage = createAdminClient().storage.from(PHOTO_BUCKET);
+  const [{ data, error }, { data: src, error: srcError }] = await Promise.all([
+    storage.createSignedUploadUrl(path),
+    storage.createSignedUploadUrl(sourcePath(path)),
+  ]);
+  if (error || !data || srcError || !src) return { error: "Couldn't start the upload." };
+  return { path, token: data.token, sourceToken: src.token };
 }
 
-/** Points the player at an uploaded photo (or removes it with null), deleting the old file. */
-export async function setPlayerPhoto(slug: string, playerId: string, path: string | null): Promise<{ error?: string }> {
+/**
+ * Points the player at an uploaded photo (or removes it with null), deleting the old
+ * files. `crop` is the square cut from the original; `keepSource` re-uses the previous
+ * original (re-cropping) instead of a newly uploaded one.
+ */
+export async function setPlayerPhoto(
+  slug: string,
+  playerId: string,
+  path: string | null,
+  crop: { x: number; y: number; size: number } | null = null,
+  keepSource = false,
+): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(slug);
   if (path && !path.startsWith(`${league.id}/${playerId}-`)) return { error: "Invalid photo." };
 
@@ -349,10 +370,24 @@ export async function setPlayerPhoto(slug: string, playerId: string, path: strin
     .eq("id", playerId)
     .eq("league_id", league.id)
     .single<Player>();
-  const { error } = await supabase.from("players").update({ photo_path: path }).eq("id", playerId).eq("league_id", league.id);
+  const storage = createAdminClient().storage.from(PHOTO_BUCKET);
+  if (path && keepSource && player?.photo_path) {
+    const { error: copyError } = await storage.copy(sourcePath(player.photo_path), sourcePath(path));
+    if (copyError) crop = null; // no original to keep: the new photo becomes the original
+  }
+  const cleanCrop = crop && [crop.x, crop.y, crop.size].every((n) => Number.isFinite(n)) ? crop : null;
+  let { error } = await supabase
+    .from("players")
+    .update({ photo_path: path, photo_crop: path ? cleanCrop : null })
+    .eq("id", playerId)
+    .eq("league_id", league.id);
+  // Before the photo_crop column exists (migration not pushed yet): save the photo without it
+  if (error?.code === "PGRST204") {
+    ({ error } = await supabase.from("players").update({ photo_path: path }).eq("id", playerId).eq("league_id", league.id));
+  }
   if (error) return { error: "Couldn't save the photo." };
   if (player?.photo_path && player.photo_path !== path) {
-    await createAdminClient().storage.from(PHOTO_BUCKET).remove([player.photo_path]);
+    await storage.remove([player.photo_path, sourcePath(player.photo_path)]);
   }
   return {};
 }
@@ -395,7 +430,7 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
     };
   }
 
-  redirect(`/${league.slug}/admin/players/${newSlug}`);
+  redirect(`/${league.slug}/admin/players/${playerId}`);
 }
 
 /**
@@ -419,7 +454,7 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   const db = createAdminClient();
   const { data: orphanPhoto, error } = await db.rpc("merge_players_with_links", { p_keep: keep.id, p_dupe: dupe.id });
   if (error) return { error: error.code === "P0001" ? error.message : "The merge failed; nothing was changed." };
-  if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string]);
+  if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string, sourcePath(orphanPhoto as string)]);
   // Either one active (e.g. an imported placeholder merged into a current player): stays active
   if (dupe.is_active && !keep.is_active) await db.from("players").update({ is_active: true }).eq("id", keep.id);
   return {};

@@ -4,13 +4,13 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Select } from "@/components/ui";
-import { initials, photoUrl, PHOTO_BUCKET } from "@/lib/photos";
+import { initials, photoUrl, sourcePath } from "@/lib/photos";
+import { ServerUnreachable, uploadPlayerPhoto } from "@/lib/player-photo-upload";
 import { PhotoCropper } from "@/components/photo-cropper";
-import { centerCrop, cropToJpeg, decodeImage, isSquarish, type Crop } from "@/lib/resize-image";
+import { centerCrop, decodeImage, isSquarish, type Crop } from "@/lib/resize-image";
 import { usePasteImages } from "@/lib/use-paste-images";
-import { createClient } from "@/lib/supabase/client";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
-import { createPhotoUpload, setPlayerPhoto, updatePlayer } from "../actions";
+import { setPlayerPhoto, updatePlayer } from "../actions";
 
 /** Player details with a pencil that switches to an edit form. */
 export function PlayerEditor({
@@ -87,7 +87,7 @@ export function PlayerEditor({
               </Field>
             ))}
           </div>
-          <Field label="Slug" hint="Used to match this player in CSV imports. Changing it changes this page's address.">
+          <Field label="Slug" hint="Used to match this player in CSV imports.">
             <Input name="slug" defaultValue={player.slug} pattern="[a-z0-9]+(-[a-z0-9]+)*" required className="font-mono" />
           </Field>
           <div className="flex justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
@@ -114,38 +114,57 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
   const [error, setError] = useState<string | null>(null);
   const url = photoUrl(player.photo_path);
 
-  // Non-square photos are positioned in the circle first
-  const [cropping, setCropping] = useState<ImageBitmap | null>(null);
+  // Non-square photos are positioned in the circle first; ✎ re-positions a saved one
+  const [cropping, setCropping] = useState<{ bitmap: ImageBitmap; initial?: Crop; keepSource: boolean } | null>(null);
 
   async function upload(file: File | undefined) {
     if (!file) return;
     setError(null);
     try {
       const bitmap = await decodeImage(file);
-      if (isSquarish(bitmap.width, bitmap.height)) await save(bitmap, centerCrop(bitmap.width, bitmap.height));
-      else setCropping(bitmap);
+      if (isSquarish(bitmap.width, bitmap.height)) await save(bitmap, centerCrop(bitmap.width, bitmap.height), false);
+      else setCropping({ bitmap, keepSource: false });
     } catch {
       setError("Couldn't read that image. Try a JPEG or PNG.");
     }
   }
 
-  async function save(bitmap: ImageBitmap, crop: Crop) {
+  /** ✎: open the original the photo was cut from (or the photo itself for older ones). */
+  async function recrop() {
+    if (!player.photo_path || !url) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const original = await fetch(photoUrl(sourcePath(player.photo_path))!, { cache: "no-store" });
+      if (!original.ok) throw new Error("no original");
+      setCropping({ bitmap: await createImageBitmap(await original.blob()), initial: player.photo_crop ?? undefined, keepSource: true });
+    } catch {
+      try {
+        const current = await fetch(url, { cache: "no-store" });
+        setCropping({ bitmap: await createImageBitmap(await current.blob()), keepSource: false });
+      } catch {
+        setError("Couldn't open this photo.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(bitmap: ImageBitmap, crop: Crop, keepSource: boolean) {
     setCropping(null);
     setBusy(true);
     setError(null);
     try {
-      const blob = await cropToJpeg(bitmap, crop);
-      const ticket = await createPhotoUpload(slug, player.id);
-      if ("error" in ticket) throw new Error(ticket.error);
-      const { error: uploadError } = await createClient()
-        .storage.from(PHOTO_BUCKET)
-        .uploadToSignedUrl(ticket.path, ticket.token, blob, { contentType: "image/jpeg" });
-      if (uploadError) throw new Error("Upload failed.");
-      const saved = await setPlayerPhoto(slug, player.id, ticket.path);
-      if (saved.error) throw new Error(saved.error);
+      await uploadPlayerPhoto(slug, player.id, bitmap, crop, keepSource);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+      setError(
+        e instanceof ServerUnreachable
+          ? "RecDraft was just updated. Reload the page and try again."
+          : e instanceof Error
+            ? e.message
+            : "Upload failed.",
+      );
     } finally {
       bitmap.close();
       setBusy(false);
@@ -166,17 +185,43 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
     <div className="shrink-0 space-y-1 text-center">
       {cropping && (
         <PhotoCropper
-          bitmap={cropping}
-          onSave={(crop) => save(cropping, crop)}
+          bitmap={cropping.bitmap}
+          initial={cropping.initial}
+          onSave={(crop) => save(cropping.bitmap, crop, cropping.keepSource)}
           onCancel={() => {
-            cropping.close();
+            cropping.bitmap.close();
             setCropping(null);
           }}
         />
       )}
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo
-        <img src={url} alt="" className={`h-20 w-20 rounded-full object-cover ${busy ? "opacity-50" : ""}`} />
+        <span className="relative block">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo */}
+          <img src={url} alt="" className={`h-20 w-20 rounded-full object-cover ${busy ? "opacity-50" : ""}`} />
+          {editable && !busy && (
+            <button
+              type="button"
+              onClick={recrop}
+              title="Edit: move the circle"
+              aria-label="Edit the photo's position"
+              className="absolute -bottom-1 -left-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white ring-2 ring-white hover:bg-black dark:ring-neutral-950"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+          )}
+        </span>
       ) : (
         <span className="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
           {initials(player.first_name, player.last_name)}
@@ -197,7 +242,6 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
               }}
             />
           </label>
-          <span className="hidden text-neutral-400 sm:block">or paste (Ctrl+V)</span>
           {url && !busy && (
             <button type="button" onClick={removePhoto} className="text-neutral-500 hover:text-red-600">
               Remove

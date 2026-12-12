@@ -288,9 +288,7 @@ export function SponsorsEditor({ slug, seasonSlug, initial }: { slug: string; se
         </label>
       )}
       {!draft && (
-        <p className="text-xs text-neutral-500">
-          Upload a logo (a PNG with a clear background looks best), or paste a copied image (Ctrl+V). Tapping a logo opens its link.
-        </p>
+        <p className="text-xs text-neutral-500">Upload a logo (a PNG with a clear background looks best). Tapping a logo opens its link.</p>
       )}
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
     </div>

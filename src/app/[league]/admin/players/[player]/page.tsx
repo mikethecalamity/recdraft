@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
@@ -35,16 +35,19 @@ type HistoryRow = {
 };
 
 async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/players/[player]">["params"] }) {
-  const { league: leagueSlug, player: playerSlug } = await params;
+  const { league: leagueSlug, player: playerParam } = await params;
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
 
+  // Player pages are addressed by id; old links with the player's slug (their name) still work
+  const byId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(playerParam);
   const { data: player } = await supabase
     .from("players")
     .select("*, player_contacts(*)")
     .eq("league_id", league.id)
-    .eq("slug", playerSlug)
+    .eq(byId ? "id" : "slug", playerParam)
     .maybeSingle<PlayerWithContact>();
   if (!player) notFound();
+  if (!byId) redirect(`/${league.slug}/admin/players/${player.id}`);
 
   const [
     { data: fields },

@@ -58,6 +58,8 @@ export interface Player {
   first_name: string;
   last_name: string;
   photo_path: string | null;
+  /** The square cut from the original (kept at sourcePath(photo_path)), for re-cropping. */
+  photo_crop: { x: number; y: number; size: number } | null;
   /** { [custom_field_id]: number | string } */
   field_values: Record<string, string | number>;
   /** Only active players can be checked into a new season */

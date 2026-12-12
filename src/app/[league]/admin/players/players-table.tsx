@@ -532,9 +532,9 @@ function Avatar({ row, slug }: { row: Row; slug: string }) {
       {initials(row.saved.first_name || row.draft.first_name, row.saved.last_name || row.draft.last_name)}
     </span>
   );
-  if (!row.slug) return inner;
+  if (!row.id) return inner;
   return (
-    <Link href={`/${slug}/admin/players/${row.slug}`} title="Open player page" aria-label={`Open ${row.saved.first_name}'s page`}>
+    <Link href={`/${slug}/admin/players/${row.id}`} title="Open player page" aria-label={`Open ${row.saved.first_name}'s page`}>
       {inner}
     </Link>
   );

@@ -119,7 +119,7 @@ export function LogoEditor({
           {season
             ? "Shown faintly behind this season's draft board."
             : "Shown next to the league name. New seasons start with it; seasons you already have keep their own logo."}{" "}
-          A PNG with a clear background looks best. You can also paste a copied image (Ctrl+V).
+          A PNG with a clear background looks best.
         </p>
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       </div>

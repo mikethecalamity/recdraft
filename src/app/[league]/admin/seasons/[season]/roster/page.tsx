@@ -90,7 +90,7 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       included: inSeason.has(p.id),
       positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
       // Captains on their own team and package-deal partners must stay checked in
-      needsContact: reachable.has(p.id) ? undefined : `/${league.slug}/admin/players/${p.slug}`,
+      needsContact: reachable.has(p.id) ? undefined : `/${league.slug}/admin/players/${p.id}`,
       lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : undefined,
     }))
     .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name));
