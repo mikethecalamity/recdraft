@@ -245,6 +245,93 @@ function groupText(phones: string[]) {
   window.location.href = ios ? `sms://open?addresses=${clean.join(",")}` : `sms:${clean.join(",")}`;
 }
 
+/** "Who would you like to add to contacts?": everyone ticked; untick anyone you already have. */
+function ContactsPicker({
+  data,
+  ids,
+  onCancel,
+  onAdd,
+}: {
+  data: BoardData;
+  ids: string[];
+  onCancel: () => void;
+  onAdd: (ids: string[]) => void;
+}) {
+  const contacts = data.captain?.contacts ?? {};
+  const reachable = (id: string) => !!(contacts[id]?.phone || contacts[id]?.email);
+  const sorted = [...ids].sort((a, b) => (data.players[a]?.name ?? "").localeCompare(data.players[b]?.name ?? ""));
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(ids.filter(reachable)));
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onCancel]);
+  const all = sorted.filter(reachable);
+  const toggle = (id: string) =>
+    setChosen((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add to contacts"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[85vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl dark:bg-neutral-900"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-lg font-bold">Who would you like to add to contacts?</h2>
+          <button
+            type="button"
+            onClick={() => setChosen(chosen.size === all.length ? new Set() : new Set(all))}
+            className="shrink-0 text-sm text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            {chosen.size === all.length ? "Select none" : "Select all"}
+          </button>
+        </div>
+        <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+          {sorted.map((id) => (
+            <li key={id}>
+              <label className={`flex items-center gap-3 py-2 ${reachable(id) ? "cursor-pointer" : "opacity-50"}`}>
+                <input
+                  type="checkbox"
+                  checked={chosen.has(id)}
+                  disabled={!reachable(id)}
+                  onChange={() => toggle(id)}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{data.players[id]?.name}</span>
+                  <span className="block truncate text-xs text-neutral-500">
+                    {reachable(id) ? [contacts[id]?.phone, contacts[id]?.email].filter(Boolean).join(" · ") : "No contact info"}
+                  </span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={chosen.size === 0}
+            onClick={() => onAdd(sorted.filter((id) => chosen.has(id)))}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            Add {chosen.size} contact{chosen.size === 1 ? "" : "s"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** One contact card per teammate (vCard), so phones offer "Add all contacts". */
 function saveContacts(data: BoardData, teamName: string, ids: string[]) {
   const esc = (v: string) =>
@@ -297,6 +384,8 @@ export function TeamSummary({
   title?: React.ReactNode;
 }) {
   const team = data.teams.find((t) => t.id === teamId);
+  // "Add to contacts" asks who first (everyone ticked)
+  const [picking, setPicking] = useState<string[] | null>(null);
   const contacts = data.captain?.contacts ?? {};
   // Add to contacts and Text/Email team once the results are final (locked); trades happen between "draft done" and locked
   const done = data.season.status === "locked";
@@ -328,6 +417,17 @@ export function TeamSummary({
 
   return (
     <section className="space-y-3 rounded-xl border-2 border-emerald-500 p-4">
+      {picking && (
+        <ContactsPicker
+          data={data}
+          ids={picking}
+          onCancel={() => setPicking(null)}
+          onAdd={(ids) => {
+            saveContacts(data, team.name, ids);
+            setPicking(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">
           Your team: {title ?? team.name} <span className="font-normal text-neutral-500">({members.length})</span>
@@ -337,13 +437,7 @@ export function TeamSummary({
             <>
               <button
                 type="button"
-                onClick={() =>
-                  saveContacts(
-                    data,
-                    team.name,
-                    members.filter((id) => id !== myPlayerId(data, teamId)),
-                  )
-                }
+                onClick={() => setPicking(members.filter((id) => id !== myPlayerId(data, teamId)))}
                 className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
               >
                 Add to contacts
