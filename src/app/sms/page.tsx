@@ -45,7 +45,7 @@ export default function SmsPage() {
 
         <LegalSection title="What the texts look like">
           <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm dark:border-neutral-800 dark:bg-neutral-900">
-            BVLA via RecDraft: Hi Mike, here&apos;s your captain link for the 2027 Spring draft: https://recdraft.app/c/… Reply STOP to opt
+            BVLA via RecDraft: Hi Jamie, here&apos;s your captain link for the 2027 Spring draft: https://recdraft.app/c/… Reply STOP to opt
             out.
           </p>
           <p>How many you get depends on your league; usually a few per season.</p>

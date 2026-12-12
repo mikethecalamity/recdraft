@@ -23,7 +23,7 @@ function draft(
   return lines.join("\n");
 }
 
-const T = ["Fuzzy Dice (Meanix)", "99 Problems (Lu)", "Passing Dimes (Dan)", "Rip It (Rob)"];
+const T = ["Fuzzy Dice (Jordan)", "99 Problems (Riley)", "Passing Dimes (Morgan)", "Rip It (Drew)"];
 const fwd = () => T;
 const back = () => [...T].reverse();
 
@@ -99,15 +99,15 @@ describe("readSeasonCsv: working out the settings", () => {
 
 describe("readSeasonCsv: flags problems", () => {
   it("teams with different position counts", () => {
-    const csv = draft(T, 4, (r) => (r % 2 ? fwd() : back())).replace(/(\d+,Rip It \(Rob\),Rip It \(Rob\) R1,)Hitter/, "$1Setter");
-    expect(readSeasonCsv(csv, POS).errors[0]).toMatch(/Teams don't have the same positions: .*Rip It \(Rob\) \(1 Hitter, 3 Setter\)/);
+    const csv = draft(T, 4, (r) => (r % 2 ? fwd() : back())).replace(/(\d+,Rip It \(Drew\),Rip It \(Drew\) R1,)Hitter/, "$1Setter");
+    expect(readSeasonCsv(csv, POS).errors[0]).toMatch(/Teams don't have the same positions: .*Rip It \(Drew\) \(1 Hitter, 3 Setter\)/);
   });
 
   it("missing or extra captains", () => {
     const none = draft(T, 2, (r) => (r % 2 ? fwd() : back()), { captainRound: (t) => (t === T[1] ? 99 : 1) });
-    expect(readSeasonCsv(none, POS).errors).toContain("99 Problems (Lu) has no captain marked.");
-    const two = draft(T, 2, (r) => (r % 2 ? fwd() : back())).replace(/(Fuzzy Dice \(Meanix\) R2,Setter,)/, "$1Captain");
-    expect(readSeasonCsv(two, POS).errors.join(" ")).toMatch(/Fuzzy Dice \(Meanix\) has 2 captains marked/);
+    expect(readSeasonCsv(none, POS).errors).toContain("99 Problems (Riley) has no captain marked.");
+    const two = draft(T, 2, (r) => (r % 2 ? fwd() : back())).replace(/(Fuzzy Dice \(Jordan\) R2,Setter,)/, "$1Captain");
+    expect(readSeasonCsv(two, POS).errors.join(" ")).toMatch(/Fuzzy Dice \(Jordan\) has 2 captains marked/);
   });
 
   it("positions the league doesn't have", () => {
@@ -135,11 +135,11 @@ describe("readSeasonCsv: flags problems", () => {
 
 describe("resolveNames", () => {
   const league = [
-    { slug: "caitlin-drewes", first_name: "Caitlin", last_name: "Drewes" },
-    { slug: "mike-weber", first_name: "Mike", last_name: "Weber" },
+    { slug: "brianna-rivers", first_name: "Brianna", last_name: "Rivers" },
+    { slug: "jamie-ortiz", first_name: "Jamie", last_name: "Ortiz" },
   ];
   it("links identical names, asks about nicknames, and leaves the rest as new", () => {
-    const rows = ["MIKE WEBER", "Cait Drewes", "Brand New"].map((player, i) => ({
+    const rows = ["JAMIE ORTIZ", "Bria Rivers", "Brand New"].map((player, i) => ({
       line: i + 2,
       pick: i + 1,
       team: "A",
@@ -150,8 +150,8 @@ describe("resolveNames", () => {
       round: 1,
     }));
     const r = resolveNames(rows, league);
-    expect(r[0]).toMatchObject({ exact: "mike-weber", matches: [] });
-    expect(r[1].matches.map((m) => m.slug)).toEqual(["caitlin-drewes"]);
+    expect(r[0]).toMatchObject({ exact: "jamie-ortiz", matches: [] });
+    expect(r[1].matches.map((m) => m.slug)).toEqual(["brianna-rivers"]);
     expect(r[2].exact).toBeUndefined();
     expect(r[2].matches).toEqual([]);
   });

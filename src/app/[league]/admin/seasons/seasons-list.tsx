@@ -12,7 +12,10 @@ export { StatusBadge };
 /** Active seasons (with Start Draft) and archived/imported past seasons. */
 export async function SeasonsList({ league, seasons, supabase }: { league: League; seasons: Season[]; supabase: Db }) {
   const active = seasons.filter((s) => !s.archived_at && !s.is_historical);
-  const past = seasons.filter((s) => s.archived_at || s.is_historical);
+  // Most recent first
+  const past = seasons
+    .filter((s) => s.archived_at || s.is_historical)
+    .sort((a, b) => (b.starts_on ?? "").localeCompare(a.starts_on ?? "") || b.name.localeCompare(a.name));
   const problems = new Map(
     await Promise.all(
       active

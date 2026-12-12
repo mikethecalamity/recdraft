@@ -37,7 +37,10 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
   // Admins (and site admins) get a way back into managing the league
   const isAdmin = (await supabase.rpc("is_league_admin", { p_league: league.id })).data === true;
   const active = seasons.filter((s) => !s.archived_at && !s.is_historical);
-  const past = seasons.filter((s) => s.archived_at || s.is_historical);
+  // Most recent first
+  const past = seasons
+    .filter((s) => s.archived_at || s.is_historical)
+    .sort((a, b) => (b.starts_on ?? "").localeCompare(a.starts_on ?? "") || b.name.localeCompare(a.name));
   const seasonLink = (s: Season, showStatus: boolean) => (
     <li key={s.id}>
       <Link

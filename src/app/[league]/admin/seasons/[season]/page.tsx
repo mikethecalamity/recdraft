@@ -84,14 +84,21 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
 
   return (
     <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: "League" }}>
-      <div className="-mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-neutral-500">
-        <StatusBadge season={season} />
-        {seasonDates(season) && <span>{seasonDates(season)}</span>}
-        {season.link_url && (
-          <a href={season.link_url} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline dark:text-emerald-400">
+      {season.link_url && (
+        <p className="-mt-4 text-sm">
+          <a
+            href={season.link_url}
+            target="_blank"
+            rel="noreferrer"
+            className="break-all text-emerald-700 hover:underline dark:text-emerald-400"
+          >
             {displayUrl(season.link_url)} ↗
           </a>
-        )}
+        </p>
+      )}
+      <div className={`${season.link_url ? "-mt-2" : "-mt-4"} flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-neutral-500`}>
+        <StatusBadge season={season} />
+        {seasonDates(season) && <span>{seasonDates(season)}</span>}
         {season.archived_at && <span>Archived</span>}
         {problems.length ? (
           // The board would be wrong or empty until setup is fixed

@@ -36,7 +36,7 @@ function teamFull(data: BoardData, teamId: string): boolean {
   return data.board.grid.every((row) => row.every((c) => c.teamId !== teamId || !!c.playerId));
 }
 
-/** "Package deal with Tyler Holl": package deals go with their team's captain. */
+/** "Package deal with Casey Brooks": package deals go with their team's captain. */
 function dealTitle(data: BoardData, teamId: string | undefined): string {
   const captain = data.teams.find((t) => t.id === teamId)?.captainId;
   const name = captain ? data.players[captain]?.name : undefined;
@@ -568,7 +568,7 @@ function Cell({
 
 type BoardTeam = BoardData["teams"][number];
 
-/** 2025 Fall - 3 (#9) - Ballers - Tyler Holl */
+/** 2025 Fall - 3 (#9) - Ballers - Casey Brooks */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
   const parts = [h.round ? `${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", h.team, h.captain].filter(Boolean);
   return (
@@ -935,7 +935,7 @@ function Players({
   // Coaching captains aren't on a team's roster, so they're in neither list
   const drafted = everyone.filter((p) => !undraftedIds.has(p.id) && teamOf.has(p.id));
 
-  // Locked: the final results, in draft order ("#1 Bob Hansen (Team Tyler)")
+  // Locked: the final results, in draft order ("#1 Pat Morgan (Team Casey)")
   if (data.season.status === "locked" && data.board) {
     const results = data.board.grid
       .flat()

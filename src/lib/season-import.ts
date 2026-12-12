@@ -269,7 +269,7 @@ export function resolveNames(rows: ImportRow[], existing: NamedPlayer[]): NameRe
   });
 }
 
-/** "Caitlin Drewes" → first "Caitlin", last "Drewes"; "Cher" → "Cher", "". */
+/** "Brianna Rivers" → first "Brianna", last "Rivers"; "Cher" → "Cher", "". */
 export function splitName(full: string): { first: string; last: string } {
   const [first, ...rest] = full.trim().split(/\s+/);
   return { first: first ?? "", last: rest.join(" ") };

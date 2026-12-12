@@ -1,11 +1,11 @@
 import { findNameMatches, normalizeName, type NamedPlayer } from "./name-match";
 
-/** "caitlin_drewes (2).JPG" → "caitlin drewes" */
+/** "brianna_rivers (2).JPG" → "brianna rivers" */
 export function nameFromFile(fileName: string): string {
   const base = fileName.split(/[\\/]/).pop() ?? fileName;
   return base
     .replace(/\.[a-z0-9]+$/i, "")
-    .replace(/([a-z])([A-Z])/g, "$1 $2") // CaitlinDrewes
+    .replace(/([a-z])([A-Z])/g, "$1 $2") // BriannaRivers
     .replace(/[_\-.,()[\]0-9]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();

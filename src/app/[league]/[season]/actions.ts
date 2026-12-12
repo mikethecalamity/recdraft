@@ -398,7 +398,7 @@ export async function emailCaptainLinks(
 
 /**
  * Texts each chosen captain their permanent link through Twilio, once the texting
- * campaign is approved (see textingStatus). "BVLA via RecDraft: Hi Mike, ..."
+ * campaign is approved (see textingStatus). "BVLA via RecDraft: Hi Jamie, ..."
  */
 export async function textCaptainLinks(
   leagueSlug: string,

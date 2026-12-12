@@ -170,7 +170,7 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
               spellCheck={false}
               aria-label="Paste the draft"
               placeholder={
-                "Pick,Team,Player,Position,Captain,Package deal\n1,Fuzzy Dice (Meanix),Caitlin Drewes,Setter,,\n5,Cobra Ty (Tyler),Tyler Holl,Setter,Captain,"
+                "Pick,Team,Player,Position,Captain,Package deal\n1,Fuzzy Dice (Jordan),Brianna Rivers,Setter,,\n5,Comets (Casey),Casey Brooks,Setter,Captain,"
               }
               className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-900"
             />

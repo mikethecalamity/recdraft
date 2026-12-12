@@ -36,7 +36,7 @@ describe("findNameMatches", () => {
     expect(match("Caitlin", "Brown")).toEqual([]);
     expect(match("Mark", "Smith")).toEqual([]);
     expect(match("Joe", "Kim")).toEqual([]); // short names need an exact match
-    expect(match("Samantha", "Ortega")).toEqual([]);
+    expect(match("Brianna", "Ortega")).toEqual([]);
   });
 
   it("handles missing last names", () => {
@@ -65,29 +65,32 @@ describe("findDuplicatePairs", () => {
     const players = [
       { slug: "michael-smith", first_name: "Michael", last_name: "Smith" },
       { slug: "mike-smith", first_name: "Mike", last_name: "Smith" },
-      { slug: "cait-drewes", first_name: "Cait", last_name: "Drewes" },
-      { slug: "caitlin-drewes", first_name: "Caitlin", last_name: "Drewes" },
+      { slug: "bria-rivers", first_name: "Bria", last_name: "Rivers" },
+      { slug: "brianna-rivers", first_name: "Brianna", last_name: "Rivers" },
       { slug: "ann-lee", first_name: "Ann", last_name: "Lee" },
     ];
     const pairs = findDuplicatePairs(players).map((p) => [p.a.slug, p.b.slug, p.reason]);
     expect(pairs).toEqual([
       ["michael-smith", "mike-smith", "nickname"],
-      ["cait-drewes", "caitlin-drewes", "short for"],
+      ["bria-rivers", "brianna-rivers", "short for"],
     ]);
   });
 });
 
 describe("findPlayerMatches", () => {
   const existing = [
-    { slug: "mike-weber", first_name: "Mike", last_name: "Weber", email: "mike@x.com", phone: "(555) 123-4567" },
+    { slug: "jamie-ortiz", first_name: "Jamie", last_name: "Ortiz", email: "mike@x.com", phone: "(555) 123-4567" },
     { slug: "michael-smith", first_name: "Michael", last_name: "Smith", email: null, phone: null },
   ];
   it("puts an email or phone match first, whatever the name", () => {
-    expect(findPlayerMatches("Mikey", "W", "MIKE@x.com", null, existing)[0]).toMatchObject({ slug: "mike-weber", reason: "same email" });
-    expect(findPlayerMatches("Zed", "Q", null, "+1 555 123 4567", existing)[0]).toMatchObject({ slug: "mike-weber", reason: "same phone" });
+    expect(findPlayerMatches("Mikey", "W", "MIKE@x.com", null, existing)[0]).toMatchObject({ slug: "jamie-ortiz", reason: "same email" });
+    expect(findPlayerMatches("Zed", "Q", null, "+1 555 123 4567", existing)[0]).toMatchObject({
+      slug: "jamie-ortiz",
+      reason: "same phone",
+    });
   });
   it("still finds name matches, once each", () => {
     const m = findPlayerMatches("Mike", "Smith", "mike@x.com", null, existing);
-    expect(m.map((x) => x.slug)).toEqual(["mike-weber", "michael-smith"]);
+    expect(m.map((x) => x.slug)).toEqual(["jamie-ortiz", "michael-smith"]);
   });
 });

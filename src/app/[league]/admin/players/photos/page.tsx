@@ -31,7 +31,7 @@ async function Photos({ params }: { params: PageProps<"/[league]/admin/players/p
   return (
     <Page title="Import photos" back={{ href: `/${league.slug}/admin/players`, label: "Players" }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        Choose several photos or a .zip of them. Named like &ldquo;Caitlin Drewes.jpg&rdquo;, they&apos;re matched to players automatically;
+        Choose several photos or a .zip of them. Named like &ldquo;Brianna Rivers.jpg&rdquo;, they&apos;re matched to players automatically;
         pick the rest from the list. Photos are cropped square and shrunk before uploading.
       </p>
       <BulkPhotos slug={league.slug} players={players ?? []} />
