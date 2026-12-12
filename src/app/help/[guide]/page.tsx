@@ -9,7 +9,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/help/[guide]">) {
   const g = findGuide((await params).guide);
-  return { title: g ? g.title : "Help" };
+  return g ? { title: g.title, description: g.description, openGraph: { title: g.title, description: g.description } } : { title: "Help" };
 }
 
 /** One guide video, public: /help/captain */

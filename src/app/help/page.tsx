@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Page } from "@/components/ui";
 import { GUIDES } from "@/lib/guides";
 
-export const metadata = { title: "Help" };
+export const metadata = { title: "Help", description: "Short videos that show how RecDraft works." };
 
 /** Video guides (more to come). */
 export default function HelpPage() {
