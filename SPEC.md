@@ -1,183 +1,198 @@
 # RecDraft — Product Spec
 
-Live draft boards for rec leagues: captain picks, snake or linear drafts, any sport.
+Live draft boards for recreational leagues: captain picks, snake or linear drafts, any sport.
+Live at https://recdraft.app. Built first for our own volleyball league (`/bvla`), and
+designed so other leagues can use it (invite-only beta for now).
 
-MVP goal: run our own volleyball league's draft (e.g. `/bvla/2027-spring`). Design for
-many leagues later, but don't build multi-tenant extras we don't need yet.
+This describes the app as it works today. Open work and ideas live in TODO.md.
 
 ## Hierarchy
 
 ```
-League            (settings, positions, custom fields, admins)
- └─ Season        (settings that override the league's, captains, roster, draft)
+League            (settings, positions, player fields, admins, sponsors, logo)
+ └─ Season        (draft settings that override the league's, roster, captains, draft)
      ├─ Team      (one per captain)
      ├─ Pick      (draft board cells)
-     └─ Trade     (post-draft)
+     ├─ Trade     (after the draft)
+     └─ Mock draft (the league's, and each captain's own)
 Player            (belongs to a league, reused across seasons)
- ├─ Contact info  (stored separately, restricted access)
- └─ History       (round/pick per past season, imported or from completed drafts)
+ ├─ Contact info  (phone, email; stored separately, restricted access)
+ ├─ Photo         (the circle, plus the original it was cut from)
+ └─ History       (round/pick/team per past season, imported or from locked drafts)
 ```
 
 ## Roles and login
 
 | Role | Login | Can do |
 |---|---|---|
-| Owner | Email + password (or login link) | Everything an admin can, plus invite and remove admins and make other admins owners. The league creator is the first owner; a league always keeps at least one |
-| Admin | Email + password (or login link) | Everything in their league: settings, seasons, players, run draft, undo, edit, lock |
-| Captain | Magic link, valid for the whole season; admin can resend | Set priority list, pick on their turn, rename team, propose/accept trades, see contact info |
-| Public | None | View board, view player info (never contact info) |
+| Site admin | Email + password; two founders from `SITE_ADMIN_EMAILS`, more can be invited | Everything, in every league: open any league (logged), add/remove league owners, approve access requests, contact inbox, email/texting status |
+| Owner | Email + password (or login link) | Everything an admin can, plus add/remove admins and owners. A league always keeps at least one owner |
+| Admin | Email + password (or login link) | Everything in their league: settings, players, seasons, run the draft, undo, edit, lock, crown champions |
+| Captain | Permanent captain link (`/c/<token>`), valid until the season is archived; sent by email and/or text | Queue, pick on their turn, rename their team, propose/accept trades, own mock draft, teammates' contact info once locked |
+| Public | None | Draft boards, player cards (never contact info), league page, analytics, roster images |
 
-- When the admin starts a draft, they get the option to send magic links to that season's captains.
-- **Admins who are also captains:** one login covers both when the admin's account
-  email matches their player record's email. They see the admin console plus "Your
-  team" / "Join draft" for seasons they captain, and pick from the captain screen like
-  everyone else (their turn only, position limits apply). Admin-only powers (pick for
-  any team, undo, change picks) stay in the admin console, and every pick records who
-  made it. The Admins page shows "Also a player: <name>" when emails match.
-- League URL slug is unique across the whole system; signup must reject clashes.
+- **Invite-only beta:** people request access from the home page; a site admin approves and
+  emails an invite. Only approved people, site admins and owners can create leagues.
+- **Admins who play:** "Also a player" links an admin's login to their player record, so
+  they captain with the same login. It links itself when the login email matches exactly
+  one player's email; owners can set it for any admin.
+- **Passwords:** "Secure password change" is on (changing a password needs a recent login).
+  Forgot password sends a reset email, then returns to the login page.
+- League addresses are unique across the site; reserved words (admin, live, analytics…)
+  can't be used for leagues or seasons.
 
 ## League settings
 
-- Optional league homepage link, shown on draft boards and the dashboard
+Settings pages save themselves: switches and choices save right away, typed boxes when
+you click away or press Enter, with a Saving… / Saved pill.
 
-Seasons inherit these and can override them. A new season copies settings from the
-previous season (or the league defaults if it's the first one).
+- League name, optional homepage link (shown on boards), logo
+- **Default sort:** first name (default) or last name, used everywhere players are listed
+- **Show player photos on draft boards** (off shows initials)
+- **Private league:** only its admins can see the league and its players
+- Youth mode and Auto-draft: shown as "Coming soon"
 
-- **Number of teams** (one per captain), e.g. 8. Caps how many captains a season can have
-- **Number of rounds** (= roster size), e.g. 7
-- **Draft format:** snake or linear (auction: later)
-- **Reverse final round** (checkbox): flips the last round's direction so the team with
-  the first overall pick doesn't also get the best final-round pick
-- **Captain is on their own team** (checkbox): captain plays vs. coaches. If on, the
-  captain fills one roster spot in an admin-assigned round
-- **Player count mode** (radio):
-  - *Exact:* checked players must equal teams × rounds (and each position teams × its count) (captains and package-deal
-    partners included). Can't submit if over or under
-  - *At least:* checked players ≥ teams × rounds; extras can go undrafted. Can't submit if under
-- **Positions enabled** (toggle): admin defines positions, each with a color and an
-  **exact** count per roster (e.g. 5 Hitters + 2 Setters). Counts must add up to rounds
-- **Custom player fields:** admin defines name + type:
-  - number
-  - short text
-  - choice list (enum) with admin-defined options
+New seasons start from these defaults, and each season can override them:
 
-## Admin console layout
-
-- **Your leagues:** each league shows a summary ("2 active seasons · drafting now").
-  "Create new league" reveals the form.
-- **League dashboard:** Settings, Players and all seasons.
-  - Seasons are split into **Active Seasons** and **Past Seasons**. Archiving a season
-    moves it to Past Seasons.
-  - Sorted by start date, then name as a tiebreak.
-  - Each active season has a **Start Draft** button (asks to confirm). A started draft
-    can be **cancelled**, which clears its picks and returns it to setup.
-- **Players** is its own page: bulk-editable table, CSV import with a downloadable
-  example CSV. Each player has their own page with a pencil icon for admins to edit.
-- **Each season** has its own dashboard, including its **Draft settings** (the
-  season-level overrides of League settings).
-
-## Season settings
-
-- Everything above (overridable)
-- Season slug, e.g. `2027-spring`
-- Optional season link (schedule, standings…), shown on its board
-- Start and end (month and year)
-- **Players included:** checkbox list of league players, prefilled from the previous
-  season. Enforces the player count mode
-- **Player's position this season:** defaults to their last one; can change per season
-- **Captains:** each with a locked round (if captain is on own team)
-- **Package deals:** at most one per captain: links another player (e.g. significant
-  other) with their own locked round. Captain and partner can't share a round
-- **Draft order mode** (radio):
-  - *Shuffle:* random order on Start; admin can reshuffle until the first pick
-  - *Fixed:* on Start, admin enters the order one slot at a time
-
-## The draft
-
-- Captains (if on own team) and package-deal partners appear already filled in on the
-  board at their locked rounds; their team's pick in that round is skipped
-- Pick order follows the format (snake/linear) and reverse-final-round setting
-- **Position limits are hard rules for everyone, admins included.** A pick is allowed
-  only if the team can still meet the exact counts with its remaining picks (look-ahead,
-  counting locked partners). E.g. if a team has 1 setter and only one open pick left, it
-  can only pick a setter
-- Captains draft on their phone: list of remaining players, filter by any custom field
-  or position, sort by **my priority order** or **alphabetical**
-- **Priority list:** each captain ranks players before (and during) the draft
-- **Admin controls during the draft:** undo the last pick, change any pick (still within
-  position rules), pick for a captain, lock the draft
-- When a captain's roster is full → **team summary page** with a **Text Team** button
-  that opens the phone's messaging app (`sms:` link) with all teammates' numbers
-
-## Draft board
-
-- Public, at `/<league-slug>/<season-slug>`, no login needed
-- Works on phones and on a TV/browser for watching live
-- Real-time: picks show up as they happen
-- Cells colored by the player's position (that season's position)
-- Corner markers: ★ on captains' cells, 🔗 on package-deal players' cells
-- Tap a player → player detail: photo, custom fields, draft history grid
+- **Teams** (one per captain) and **rounds** (= roster size)
+- **Draft format:** snake or linear
+- **Reverse the final round**
+- **Captains play on their own team** (fill a roster spot in a round set per season) or only coach
+- **Players per season:** exactly enough to fill every team, or at least enough (extras undrafted)
+- **Draft order:** shuffle on start (reshuffle until the first pick) or set manually
+- **Positions** (optional): name, color and exact count per team (blank = any)
+- **Player info fields:** number, short text or choice list; shown on player cards and usable as filters
+- **Sponsors:** logo + optional link, shown at the bottom of the league page and boards; a
+  season can use its own list
 
 ## Players
 
-- Belong to the league, reused across seasons; can be skipped for a season
-- **Slug:** created once from the name (`mike-smith`, `mike-smith-2`), stays fixed even
-  if the name changes, admin-editable. Used to match CSV imports
-- Photo (one per player)
-- Custom field values
-- **Contact info** (phone, email) stored in a separate table. Visible only to admins and
-  logged-in captains (any captain, any team, for subs). Never on the public board
-- **History grid:** every season of the league; round/pick, colored by that season's
-  position; dash for seasons they sat out
-- Admin can import players and past draft history by CSV (matched by slug) and edit both in the UI
+- Belong to the league; active/inactive (only active players go on new seasons)
+- Addressed by id (`/bvla/admin/players/<id>`); a **slug** (from the name, editable) matches CSV imports
+- **Contact info:** phone and optional email; one email and one phone per player per league.
+  Only admins and (after lock) the player's captain see it; never public
+- **Photos:** upload, paste or bulk import (files or a .zip, matched by file name). Non-square
+  photos are positioned in a circle (drag, slider or scroll wheel). The original is kept, so the
+  ✎ on a photo re-positions it later. Click a photo to see it bigger
+- **Players table:** bulk editing, search (counts follow the search), Active/Inactive/All,
+  bulk mark active/inactive (only the change that applies)
+- **CSV import/export:** preview of every change (approve each), "is this a new person?" questions
+- **Duplicates:** likely duplicates (names, nicknames, same email/phone) show in **Merge & fix**;
+  merge one into another (seasons, picks, history move over) or mark them different people
+- **History:** every season they played (Season · R2 (#18) · Team · Captain), ★ when captain,
+  🏆 icon when their team won, 🔗 with package-deal partners
 
-## Past season import
+## Seasons
 
-Create a historical season from a CSV of its draft results, so player history
-goes back before RecDraft. Example columns:
+- Name, address (`2027-spring`), start and end month, optional link (shown on the board)
+- Start from a previous season (imported ones too): copies settings and, optionally, its active
+  players, positions, captains and package deals
+- New seasons start **private** (admins only, no captain links) until made public
+- **Roster:** check players in; position per season; count rules enforced
+- **Captains:** captain's round; team name optional (default "Team Alex", or "Team AlexR" /
+  "Team AlexK" when captains share a first name); names must be clearly different from other
+  teams' (near-duplicates like "Fuzzy Dice" / "Fuzzzy Die" are refused). Captains need a phone
+- **Package deals:** a captain's (in a set round) or between regular players (🔗 on the roster);
+  a player can have several; deals must fit team size and position counts
+- **Past season import:** from a CSV of draft results (file or paste), settings worked out from
+  the file, "same person?" matching, then review/fix the board by dragging. Exported drafts
+  use the same format
+- Lists: Active seasons and Past seasons (with counts), past ones newest first.
+  Finished drafts archive (by hand, or a month after the end month); archived seasons are read-only
 
-```
-Pick,Team,Player,Position,Captain
-1,Fuzzy Dice (Meanix),Caitlin Drewes,Setter,
-5,Cobra Ty (Tyler),Tyler Holl,Setter,Captain
-```
+## The draft
 
-- Teams come from the Team column; rounds are worked out from pick numbers and
-  team count
-- Players are matched to existing players by name with the same "is this a new
-  person?" questions as the players import; unmatched names become new players
-- Position becomes that season's position (colors in the history grid)
-- Fills draft_history (round, pick, position, team) for every player
-- **Export** any season's draft in the same format (Pick, Team, Player, Position,
-  Captain), so a file can round-trip
+- **Start Draft** → order (shuffle or set manually) → captains and captain deals filled in at
+  their rounds. Captain links go out by email and/or text. Cancel draft resets it
+- Pick order follows the format and reverse-final-round setting
+- **Position counts are hard rules for everyone**, checked ahead (a team can only take what
+  still fits)
+- **Forced picks fill themselves** (the only player a team can take, or a deal that fits only
+  one team); undo takes them back
+- **Regular-player package deals:** drafting one pauses the draft; everyone sees "Team Casey
+  drafted Jordan Lee, who is packaged with Sam Patel. Waiting for the admin to place Sam Patel."
+  while the admin picks the partner's round
+- **Pick timer:** 1–5 minutes (default 2), started/paused/changed by the admin from the board;
+  red glow in the last 10 seconds. At 0:00 it waits (auto-draft is TODO)
+- **Captains:** pick on their turn; **My queue** (+ on the Players tab, drag to reorder),
+  filters by position and choice fields, "Draft #1 in my queue" on their turn
+- **Admins:** pick for any team, undo, rearrange the board (Edit board, also mid-draft)
+- **Lock:** when every pick is in, admins lock the results (writes draft history); unlock to fix
+  until archived
 
-## Duplicates and merging
+## Draft board
 
-- Adding a player (table row or CSV import) whose name looks like an existing
-  player (nickname, shortened name, typo) asks "is this a new person?" first
-- A player's page suggests likely duplicates and can merge one into it: seasons,
-  picks, captain spots and history move over, blank info is filled in, and the
-  duplicate is deleted. Blocked if both were in the same season
+- Public at `/<league>/<season>`; phones and TV; live updates; LIVE badge while drafting
+- `/<league>/live` goes to the running draft (none → league page, several → a short list)
+- Cells colored by position; ★ and a gold ring on captains; 🔗 on package-deal players (no pick number)
+- Tabs: Board, Mock draft, My mock (captains), Teams, Players; Undrafted list under the board
+- Player card: photo (tap to enlarge), position, fields, history, package-deal partners; contact
+  info for the player's captain after lock
+- Trade history at the bottom; 🏆 next to the champion team's name
+- **Download rosters ⤓** (once every pick is in, anyone): an image of every team in its own color,
+  captain first under their position with a gold C, players by position, alphabetical, no picks
+  or rounds. Title "League – Season", footer "Made with RecDraft · recdraft.app"
 
 ## After the draft
 
-- Captains can rename their team until the draft is locked
-- **Trades:** only after the draft is complete and before it's locked. Captain A proposes
-  N players for N players, captain B accepts, admin approves. Both rosters must still meet
-  position limits
-- **Lock:** admin locks the season. Then no edits, renames or trades, and the picks
-  become players' draft history
+- **Captain summary:** their team by position. After lock: contact info with copy buttons,
+  **Add to contacts** (pick who, downloads a contact file), **Text team** / **Email team**
+- **Trades:** after every team is full and before lock. Captain proposes N-for-N, the other
+  captain accepts, an admin approves; approving swaps board spots (earliest for earliest)
+- **Renaming:** admins and captains before lock; after lock the captain (until archived), and
+  admins on the Captains page. History follows the new name
+- **Champion:** once locked (archived and imported seasons too), an admin picks the winning
+  team on the season page; changing it needs Change + "Are you sure?". Shown with the 🏆 icon
 
-## Home page
+## Mock drafts
 
-- **View draft board** (public)
-- **Join draft** (captains)
-- **Admin console** (when logged in as admin)
+- League mock: admins (or anyone sent a guest link `/m/<token>`, by email or text) arrange a
+  full mock board by dragging; editable until the draft starts, then shown as a tab
+- Captains get their own private mock (My mock), optionally starting from the league's
 
-## Not in MVP
+## Analytics
 
-Auction drafts, pick timers, auto-pick, multiple positions per player, paid plans.
+Public at `/<league>/analytics` (follows season privacy), from every locked or imported
+draft, "(since September 2022)". "Show top N" sets how many places each list shows; ties share
+a place and scrolling boxes hold the extras.
+
+- Totals: seasons drafted, players, picks made, champions crowned
+- Player records: most seasons, most championships, most consistent draft spot, most #1
+  overall picks (excluding captains and package deals), longest streak, most captains played
+  for, biggest risers/drops (consecutive seasons)
+- Captains: most championships as captain, most times captain, favorite picks (🔗 when mostly
+  package deals), winning draft spot
+- Rounds: who's been taken in each round most, with % of their drafts; ▶ shows the rest
+- League: new vs returning players, best and winning duos, winning trios/quartets
+- Positions: who goes early adjusted for roster mix (heat map), how fast each position
+  disappears, first and last of each position, when teams take their first of each position
+  (every team vs champions), how early each position goes, first off the board, top 3 at each
+  position
+
+## Messages
+
+- **Email** through Resend from `mail.recdraft.app`; league emails come "from" the league
+  ("BVLA via RecDraft"). Login/reset emails go through Supabase's SMTP (Resend)
+- **Texting** through Twilio (A2P 10DLC, approved): captain links and mock-draft links. Opt-in
+  terms on `/sms`; STOP/START handled by Twilio
+- Admins see a yellow banner when email or texting can't send; site admins can Test connection
+
+## Home and site pages
+
+- Home: Find your league, Join draft (captains), Admin
+- Footer: About, Contact, Report a problem, Terms, Privacy; contact messages go to the site
+  admin inbox and are emailed to site admins
+- Light/dark/system theme
+- Open pages notice a new deploy and reload (or ask first if something was typed); imports and
+  bulk photos keep their work through it
+
+## Not built yet
+
+Auto-draft and what happens at 0:00, auction drafts, multiple positions per player, youth mode,
+payments. See TODO.md.
 
 ## Stack
 
-Next.js (App Router, TypeScript, Tailwind) + Supabase (Postgres, Auth, Realtime, Storage).
+Next.js 16 (App Router, TypeScript, Tailwind) + Supabase (Postgres with row-level security,
+Auth, Realtime, Storage), hosted on Vercel. Pushes to `main` deploy the site and apply database
+migrations automatically (Supabase GitHub integration). Email: Resend. Texting: Twilio.
