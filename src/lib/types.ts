@@ -90,6 +90,8 @@ export interface Season extends DraftSettingsRow {
   ends_on: string | null;
   link_url: string | null;
   archived_at: string | null;
+  /** The team that won the season (locked seasons only). Missing before its migration runs. */
+  champion_team_id?: string | null;
   /** Pick timer length (30, 60, 90, 120, 180 or 300) */
   pick_seconds: number;
   /** Running timer: when the current pick's time is up */

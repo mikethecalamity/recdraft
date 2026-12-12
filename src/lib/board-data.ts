@@ -5,7 +5,7 @@ import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
-import { compareSeasons, defaultTeamNamesById, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
+import { compareSeasons, defaultTeamNamesById, historyTeams, loadSeasonData, playerName, seasonDates } from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
@@ -30,6 +30,8 @@ export interface BoardPlayer {
     team: string | null;
     /** That team's captain */
     captain: string | null;
+    /** That team won the season (👑) */
+    champion: boolean;
     wasCaptain: boolean;
     partner: string | null;
   }[];
@@ -47,6 +49,8 @@ export interface BoardData {
     historical: boolean;
     linkUrl: string | null;
     dates: string;
+    /** The team that won this season (👑), once it's locked */
+    championTeamId: string | null;
   };
   /** customName is "" when the team uses the default ("Team <captain>") */
   teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
@@ -187,7 +191,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
           }[]
         >()
     : { data: [] };
-  const captainOf = await teamCaptains(supabase, [...new Set((history ?? []).map((h) => h.season_id))]);
+  const teamInfo = await historyTeams(supabase, [...new Set((history ?? []).map((h) => h.season_id))]);
   const seasonOrder = [...(seasons ?? [])].sort(compareSeasons);
   const seasonIndex = new Map(seasonOrder.map((s, i) => [s.id, i]));
   const seasonName = new Map(seasonOrder.map((s) => [s.id, s.name]));
@@ -233,7 +237,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
           overall: h.overall,
           positionId: h.position_id,
           team: h.team_name,
-          captain: h.team_name ? (captainOf.get(`${h.season_id}:${h.team_name}`) ?? null) : null,
+          captain: h.team_name ? (teamInfo.get(`${h.season_id}:${h.team_name}`)?.captain ?? null) : null,
+          champion: !!h.team_name && !!teamInfo.get(`${h.season_id}:${h.team_name}`)?.champion,
           wasCaptain: h.is_captain,
           partner: partnersOf(h.season_id, id, (pid) => playerName(data.players.get(pid))),
         })),
@@ -440,6 +445,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       historical: season.is_historical,
       linkUrl: season.link_url,
       dates: seasonDates(season),
+      championTeamId: season.status === "locked" ? (season.champion_team_id ?? null) : null,
     },
     teams: data.teams.map((t) => ({
       id: t.id,

@@ -165,24 +165,30 @@ export function seasonProblems(data: SeasonData): string[] {
 }
 
 /**
- * Captain of each team in the given seasons, keyed by `${seasonId}:${team name}`
- * (draft history stores the team's name, so this is how a history row finds its captain).
+ * Captain of each team in the given seasons, and whether it won the season, keyed by
+ * `${seasonId}:${team name}` (draft history stores the team's name, so this is how a
+ * history row finds its captain and its crown).
  */
-export async function teamCaptains(supabase: Db, seasonIds: string[]): Promise<Map<string, string>> {
+export async function historyTeams(supabase: Db, seasonIds: string[]): Promise<Map<string, { captain: string; champion: boolean }>> {
   if (!seasonIds.length) return new Map();
-  const { data } = await supabase
-    .from("teams")
-    .select("id, season_id, name, captain_player_id, captain:players!teams_captain_player_id_fkey(first_name, last_name)")
-    .in("season_id", seasonIds)
-    .returns<
-      {
-        id: string;
-        season_id: string;
-        name: string | null;
-        captain_player_id: string;
-        captain: Pick<Player, "first_name" | "last_name"> | null;
-      }[]
-    >();
+  const [{ data }, { data: champs }] = await Promise.all([
+    supabase
+      .from("teams")
+      .select("id, season_id, name, captain_player_id, captain:players!teams_captain_player_id_fkey(first_name, last_name)")
+      .in("season_id", seasonIds)
+      .returns<
+        {
+          id: string;
+          season_id: string;
+          name: string | null;
+          captain_player_id: string;
+          captain: Pick<Player, "first_name" | "last_name"> | null;
+        }[]
+      >(),
+    // Errors (no champion column yet) just mean no crowns
+    supabase.from("seasons").select("champion_team_id").in("id", seasonIds).returns<{ champion_team_id: string | null }[]>(),
+  ]);
+  const champions = new Set((champs ?? []).map((c) => c.champion_team_id).filter(Boolean));
   const rows = data ?? [];
   const captainOf = new Map(rows.map((t) => [t.captain_player_id, t.captain ?? undefined]));
   const defaults = new Map<string, string>();
@@ -193,7 +199,12 @@ export async function teamCaptains(supabase: Db, seasonIds: string[]): Promise<M
     );
     names.forEach((v, k) => defaults.set(k, v));
   }
-  return new Map(rows.map((t) => [`${t.season_id}:${t.name || defaults.get(t.id)}`, playerName(t.captain ?? undefined)]));
+  return new Map(
+    rows.map((t) => [
+      `${t.season_id}:${t.name || defaults.get(t.id)}`,
+      { captain: playerName(t.captain ?? undefined), champion: champions.has(t.id) },
+    ]),
+  );
 }
 
 /**

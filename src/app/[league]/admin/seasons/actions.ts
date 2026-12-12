@@ -858,3 +858,20 @@ export async function setSeasonLink(
         .or(`and(player_id.eq.${playerId},partner_id.eq.${partnerId}),and(player_id.eq.${partnerId},partner_id.eq.${playerId})`);
   return error ? { error: "Couldn't save the package deal." } : {};
 }
+
+/** 👑 The team that won the season (null clears it). Locked seasons only, archived and imported ones included. */
+export async function setSeasonChampion(leagueSlug: string, seasonSlug: string, teamId: string | null): Promise<{ error?: string }> {
+  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status !== "locked") return { error: "Lock the draft first, then pick the champion." };
+  const db = createAdminClient();
+  if (teamId) {
+    const { data: team } = await db.from("teams").select("id").eq("id", teamId).eq("season_id", season.id).maybeSingle();
+    if (!team) return { error: "That team isn't in this season." };
+  }
+  const { error } = await db.from("seasons").update({ champion_team_id: teamId }).eq("id", season.id);
+  if (error)
+    return { error: error.code === "PGRST204" ? "Run the latest database update first (db push)." : "Couldn't save the champion." };
+  refresh();
+  return {};
+}

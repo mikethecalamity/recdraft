@@ -569,9 +569,10 @@ function Cell({
 
 type BoardTeam = BoardData["teams"][number];
 
-/** 2025 Fall - R3 (#9) - Ballers - Casey Brooks */
+/** 2025 Fall - R3 (#9) - Ballers 👑 - Casey Brooks (👑: that team won the season) */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
-  const parts = [h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", h.team, h.captain].filter(Boolean);
+  const team = h.team && h.champion ? `${h.team} 👑` : h.team;
+  const parts = [h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", team, h.captain].filter(Boolean);
   return (
     <>
       <span className="font-medium">{h.season}</span>
@@ -604,9 +605,15 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
   const cancelled = useRef(false);
 
   if (!canEdit) {
+    const champion = data.season.championTeamId === team.id;
     return (
-      <span className={`block truncate ${className}`} title={team.name}>
-        {team.name}
+      <span className={`flex min-w-0 items-center gap-1 ${className}`} title={champion ? `${team.name}: season champion` : team.name}>
+        <span className="truncate">{team.name}</span>
+        {champion && (
+          <span aria-label="Season champion" className="shrink-0">
+            👑
+          </span>
+        )}
       </span>
     );
   }

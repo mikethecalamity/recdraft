@@ -9,6 +9,7 @@ import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonD
 import { displayUrl } from "@/lib/url";
 import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, PrivacyButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
+import { ChampionPicker } from "./champion-picker";
 import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
 import { textingStatus } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -143,6 +144,15 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           </span>
         )}
       </div>
+      {/* The season's winner, once the draft is final (imported and archived seasons too) */}
+      {season.status === "locked" && data.teams.length > 0 && (
+        <ChampionPicker
+          leagueSlug={league.slug}
+          seasonSlug={season.slug}
+          teams={data.teams.map((t) => ({ id: t.id, name: t.name }))}
+          championId={season.champion_team_id ?? null}
+        />
+      )}
 
       <Card title="Draft">
         {season.status === "setup" &&

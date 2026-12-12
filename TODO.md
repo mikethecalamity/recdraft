@@ -30,6 +30,8 @@ GitHub; `git pull` is only needed for running it locally).
       drafted); "Also copy its players" takes every active player, contact info or not
 - [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history
       rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
+- [x] 👑 Season champion: picked on the season page once the draft is locked (archived and imported seasons
+      too), one team per season; crown on the board's team name and in player histories
 - [ ] Captains' queue on desktop: also add "Add to my queue" in the player pop-up and a + on the Undrafted
       list under the board (today the + is only on the Players tab)
 - [ ] Imported seasons: Archive/Unarchive to move one between Past and Active (stays locked as imported).

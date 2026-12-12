@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { findNameMatches, type NamedPlayer } from "@/lib/name-match";
-import { compareSeasons, teamCaptains } from "@/lib/seasons";
+import { compareSeasons, historyTeams } from "@/lib/seasons";
 import type { CustomField, PlayerWithContact, Position, Season } from "@/lib/types";
 import { MergePlayer } from "./merge-player";
 import { PlayerEditor } from "./player-editor";
@@ -113,7 +113,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
     .sort(compareSeasons)
     .reverse()
     .filter((s) => rosterPosition.has(s.id) || captainIn.has(s.id));
-  const captains = await teamCaptains(
+  const teamInfo = await historyTeams(
     supabase,
     drafted.map((d) => d.season.id),
   );
@@ -175,8 +175,9 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
               const pos = h.position_id ? positionsById.get(h.position_id) : undefined;
               const parts = [
                 h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—",
-                h.team_name,
-                h.team_name ? captains.get(`${season.id}:${h.team_name}`) : null,
+                // 👑: that team won the season
+                h.team_name && teamInfo.get(`${season.id}:${h.team_name}`)?.champion ? `${h.team_name} 👑` : h.team_name,
+                h.team_name ? teamInfo.get(`${season.id}:${h.team_name}`)?.captain : null,
               ].filter(Boolean);
               const partner = partnerBySeason.get(season.id);
               return (
