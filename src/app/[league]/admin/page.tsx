@@ -30,14 +30,14 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
   // Seasons whose end month is over move to Past (and finished drafts get locked)
   await createAdminClient().rpc("auto_archive_seasons", { p_league: league.id });
 
-  const [{ data: positions }, { data: players }, { data: seasons, count: seasonCount }, { count: adminCount }] = await Promise.all([
+  const [{ data: positions }, { data: players }, { data: seasons }, { count: adminCount }] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
     supabase
       .from("players")
       .select("id, slug, first_name, last_name")
       .eq("league_id", league.id)
       .returns<{ id: string; slug: string; first_name: string; last_name: string }[]>(),
-    supabase.from("seasons").select("*", { count: "exact" }).eq("league_id", league.id).returns<Season[]>(),
+    supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
     supabase.from("league_admins").select("user_id", { count: "exact", head: true }).eq("league_id", league.id),
   ]);
 
@@ -55,7 +55,6 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
     .join(" · ");
 
   const allSeasons = [...(seasons ?? [])].sort(compareSeasons);
-  const activeCount = allSeasons.filter((s) => !s.archived_at && !s.is_historical).length;
 
   return (
     <Page
@@ -100,8 +99,8 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
           )}
         </Tile>
         {/* Just a summary: new seasons are added from "+ New season" in the list below */}
-        <Tile title="Seasons" icon="🏐">
-          {seasonCount ? `${activeCount} active · ${seasonCount} total` : "No seasons yet"}
+        <Tile href={`/${league.slug}/analytics`} title="Analytics" icon="📊">
+          Records, champions and trends from your drafts
         </Tile>
       </div>
       <SeasonsList league={league} seasons={allSeasons} supabase={supabase} />

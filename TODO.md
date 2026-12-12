@@ -41,6 +41,11 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       away, typed boxes when you click away or press Enter; a Saving… / Saved pill at the bottom. On/off
       settings are switches, choices are segmented controls with an explanation of the picked option
 
+- [x] 📊 Analytics (/<league>/analytics, public; tile on the admin dashboard, link on the league page):
+      totals; player records (seasons, 👑, average pick, 1st-rounders, #1 overall, streaks, captains played
+      for, risers/drops); captains (👑 as captain, times captain + win rate, favorite picks, winning draft
+      spot); league (new vs returning chart, positions by average pick, best and winning duos)
+
 ## 2. First after the MVP
 
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

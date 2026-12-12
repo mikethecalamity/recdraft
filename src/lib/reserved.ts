@@ -62,6 +62,7 @@ export const RESERVED_LEAGUE_SLUGS = new Set([
 /** Pages under a league that a season slug would collide with. */
 export const RESERVED_SEASON_SLUGS = new Set([
   "admin",
+  "analytics",
   "board",
   "draft",
   "history",

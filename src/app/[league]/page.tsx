@@ -68,6 +68,12 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
           </Link>
         )}
         <h1 className="text-3xl font-extrabold tracking-tight">{league.name}</h1>
+        <Link
+          href={`/${league.slug}/analytics`}
+          className="mr-4 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+        >
+          📊 Analytics
+        </Link>
         {league.homepage_url && (
           <a
             href={league.homepage_url}
