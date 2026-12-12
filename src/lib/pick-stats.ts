@@ -1,7 +1,7 @@
 /**
  * A player's draft summary for their card and profile: average, most recent,
- * highest and lowest pick. Only real picks count: seasons as a captain or in a
- * package deal (set before the draft) are left out, as in Analytics.
+ * highest and lowest pick. Every pick counts, including seasons as a captain
+ * or in a package deal (those are marked ★ / 🔗 where shown).
  */
 export interface PickEntry {
   season: string;
@@ -16,6 +16,8 @@ export interface Pick {
   season: string;
   round: number;
   overall: number;
+  /** ★ captain (wins over 🔗 when both), 🔗 package deal */
+  marker: "captain" | "deal" | null;
 }
 
 export interface PickStats {
@@ -32,8 +34,13 @@ export const RECENCY = 0.75;
 /** entries: most recent first */
 export function pickStats(entries: PickEntry[]): PickStats | null {
   const picks: Pick[] = entries
-    .filter((e) => !e.wasCaptain && !e.hasPartner && e.round && e.overall)
-    .map((e) => ({ season: e.season, round: e.round!, overall: e.overall! }));
+    .filter((e) => e.round && e.overall)
+    .map((e) => ({
+      season: e.season,
+      round: e.round!,
+      overall: e.overall!,
+      marker: e.wasCaptain ? "captain" : e.hasPartner ? "deal" : null,
+    }));
   if (!picks.length) return null;
   // Most recent draft counts fully, the one before 0.75, then 0.56, …
   const w = picks.map((_, i) => RECENCY ** i);
