@@ -9,14 +9,15 @@ const OPEN = "recdraft:open-captain-guide";
 const ASKED = "recdraft:captain-guide-asked";
 
 /** "Watch the captain guide" link: opens the guide wherever <CaptainGuide /> is on the page. */
-export function CaptainGuideLink({ className = "" }: { className?: string }) {
+export function CaptainGuideLink() {
   return (
     <button
       type="button"
       onClick={() => window.dispatchEvent(new Event(OPEN))}
-      className={`font-medium text-emerald-700 hover:underline dark:text-emerald-400 ${className}`}
+      title="Watch the captain guide"
+      className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
     >
-      ▶ Captain guide
+      ▶ Guide
     </button>
   );
 }

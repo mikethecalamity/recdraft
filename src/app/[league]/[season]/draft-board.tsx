@@ -225,13 +225,6 @@ export function DraftBoard({
       </header>
 
       <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
-      {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
-      {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-1.5 text-sm dark:border-emerald-900 dark:bg-emerald-950/30">
-          <span className="text-neutral-600 dark:text-neutral-400">How does this work?</span>
-          <CaptainGuideLink />
-        </div>
-      )}
       {linksOpen && (
         <CaptainLinks
           leagueSlug={league.slug}
@@ -260,41 +253,45 @@ export function DraftBoard({
           This season is private: only league admins can see it.
         </p>
       )}
-      <nav
-        className="flex gap-1 overflow-x-auto rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit"
-        role="tablist"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 transition sm:flex-none sm:px-4 ${
-              tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-            }`}
-          >
-            {
+      <div className="flex items-center gap-2">
+        <nav
+          className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit sm:flex-none"
+          role="tablist"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 transition sm:flex-none sm:px-4 ${
+                tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+              }`}
+            >
               {
-                summary: "Summary",
-                board: data.mock || data.captainMock ? "Draft board" : "Board",
-                mock: "Mock draft",
-                mymock: "My mock draft",
-                teams: "Teams",
-                available:
-                  season.status === "locked"
-                    ? "Players"
-                    : `Players (${
-                        // Captains don't count other captains or package deals as available
-                        data.viewer.captainOf.length && !data.viewer.isAdmin
-                          ? data.available.filter((id) => !data.locked.some((l) => l.playerId === id)).length
-                          : data.available.length
-                      } left)`,
-              }[t]
-            }
-          </button>
-        ))}
-      </nav>
+                {
+                  summary: "Summary",
+                  board: data.mock || data.captainMock ? "Draft board" : "Board",
+                  mock: "Mock draft",
+                  mymock: "My mock draft",
+                  teams: "Teams",
+                  available:
+                    season.status === "locked"
+                      ? "Players"
+                      : `Players (${
+                          // Captains don't count other captains or package deals as available
+                          data.viewer.captainOf.length && !data.viewer.isAdmin
+                            ? data.available.filter((id) => !data.locked.some((l) => l.playerId === id)).length
+                            : data.available.length
+                        } left)`,
+                }[t]
+              }
+            </button>
+          ))}
+        </nav>
+        {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
+        {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
+      </div>
 
       {tab === "mymock" && data.captainMock && <CaptainMock leagueSlug={league.slug} seasonSlug={season.slug} mock={data.captainMock} />}
       {tab === "mock" && data.mock && (
