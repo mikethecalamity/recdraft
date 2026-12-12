@@ -68,7 +68,8 @@ export function CaptainTrades({ data, teamId }: { data: BoardData; teamId: strin
   const allFull = data.season.status === "complete";
   const mine = (data.trades ?? []).filter((t) => t.fromTeamId === teamId || t.toTeamId === teamId);
   const open = mine.filter((t) => t.status === "proposed" || t.status === "accepted");
-  const closed = mine.filter((t) => !open.includes(t)).slice(0, 5);
+  // Trades someone took back are just noise afterwards
+  const closed = mine.filter((t) => !open.includes(t) && t.status !== "cancelled").slice(0, 5);
   const { pending, error, run } = useAction();
 
   return (
