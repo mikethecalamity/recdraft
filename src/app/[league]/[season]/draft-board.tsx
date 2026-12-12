@@ -534,10 +534,12 @@ function Cell({
     <button
       type="button"
       onClick={() => onOpen(player.id)}
-      className="relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16"
+      className={`relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16 ${
+        cell.marker === "captain" ? "ring-2 ring-inset ring-amber-500" : ""
+      }`}
       style={color ? { backgroundColor: `${color}2e`, borderLeft: `4px solid ${color}` } : undefined}
     >
-      {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number */}
+      {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number. Captains get a gold ring like the star. */}
       <span className="absolute right-1 top-0.5 flex items-center gap-1 text-[11px] leading-tight">
         {cell.marker ? (
           <span title={cell.marker === "captain" ? "Captain" : dealWith} className="text-xs">
@@ -545,8 +547,13 @@ function Cell({
           </span>
         ) : (
           <>
-            {player.partner && <span title={`Package deal with ${player.partner}`}>🔗</span>}
-            <span className="text-neutral-500">#{cell.overall}</span>
+            {player.partner ? (
+              <span title={`Package deal with ${player.partner}`} className="text-xs">
+                🔗
+              </span>
+            ) : (
+              <span className="text-neutral-500">#{cell.overall}</span>
+            )}
           </>
         )}
       </span>
@@ -693,7 +700,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           {p ? (
                             <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 truncate text-left hover:underline">
                               {p.name}
-                              {!c.marker && <span className="ml-1 text-xs text-neutral-500">(#{c.overall})</span>}
+                              {!c.marker && !p.partner && <span className="ml-1 text-xs text-neutral-500">(#{c.overall})</span>}
                             </button>
                           ) : (
                             <span className={c.onClock ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-neutral-400"}>
