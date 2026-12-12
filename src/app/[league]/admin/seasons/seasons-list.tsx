@@ -52,7 +52,9 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
     <div className="space-y-6">
       <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Active seasons</h2>
+          <h2 className="text-lg font-semibold">
+            Active seasons <span className="font-normal text-neutral-500">({active.length})</span>
+          </h2>
           <Link
             href={`/${league.slug}/admin/seasons/new`}
             className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
@@ -108,7 +110,9 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
 
       <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Past seasons</h2>
+          <h2 className="text-lg font-semibold">
+            Past seasons <span className="font-normal text-neutral-500">({past.length})</span>
+          </h2>
           <Link
             href={`/${league.slug}/admin/seasons/import`}
             className="text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"

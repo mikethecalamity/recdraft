@@ -82,13 +82,17 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
       {seasons.length === 0 && <p className="text-sm text-neutral-500">No seasons yet.</p>}
       {active.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Active seasons</h2>
+          <h2 className="text-lg font-semibold">
+            Active seasons <span className="font-normal text-neutral-500">({active.length})</span>
+          </h2>
           <ul className="space-y-2">{active.map((s) => seasonLink(s, true))}</ul>
         </section>
       )}
       {past.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold">Past seasons</h2>
+          <h2 className="text-lg font-semibold">
+            Past seasons <span className="font-normal text-neutral-500">({past.length})</span>
+          </h2>
           <ul className="space-y-2">{past.map((s) => seasonLink(s, false))}</ul>
         </section>
       )}
