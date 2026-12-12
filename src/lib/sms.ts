@@ -34,6 +34,12 @@ export async function textingStatus(): Promise<TextingStatus> {
   return status;
 }
 
+/** Asks Twilio again right away (Site admin's "Test connection"). */
+export async function recheckTexting(): Promise<TextingStatus> {
+  cached = null;
+  return textingStatus();
+}
+
 async function checkTwilio(): Promise<TextingStatus> {
   const s = settings();
   if (!s) return { ready: false, reason: "Twilio isn't set up (its settings are missing)." };

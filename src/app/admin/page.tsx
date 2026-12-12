@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { TextingBanner } from "@/components/texting-banner";
 import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { claimInvites } from "@/lib/invites";
@@ -38,6 +39,7 @@ async function Leagues() {
 
   return (
     <>
+      {(leagues.length > 0 || siteAdmin) && <TextingBanner siteAdmin={siteAdmin} className="rounded-lg" />}
       {leagues.length > 0 && (
         <ul className="space-y-2">
           {leagues.map((league) => (

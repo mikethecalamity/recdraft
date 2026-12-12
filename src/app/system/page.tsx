@@ -1,4 +1,5 @@
 import { textingStatus } from "@/lib/sms";
+import { TestTextingButton } from "@/components/test-texting-button";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
@@ -137,7 +138,7 @@ async function Dashboard() {
             : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
         }`}
       >
-        <span className="font-semibold">Texting: {texting.ready ? "on" : "off"}.</span> {texting.reason}
+        <span className="font-semibold">Texting: {texting.ready ? "on" : "off"}.</span> {texting.reason} <TestTextingButton />
       </p>
 
       <Card>

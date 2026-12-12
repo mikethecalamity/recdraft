@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { TextingBanner } from "@/components/texting-banner";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { viewerIsSiteAdmin } from "@/lib/site-admin";
 
 /** League admin pages; site admins see a banner while they're in someone else's league. */
 export default function LeagueAdminLayout({ children, params }: LayoutProps<"/[league]/admin">) {
@@ -8,6 +10,9 @@ export default function LeagueAdminLayout({ children, params }: LayoutProps<"/[l
     <>
       <Suspense fallback={null}>
         <SiteAdminBanner params={params} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <AdminTextingBanner params={params} />
       </Suspense>
       {children}
     </>
@@ -26,4 +31,11 @@ async function SiteAdminBanner({ params }: { params: LayoutProps<"/[league]/admi
       </Link>
     </div>
   );
+}
+
+/** Texting is off (Twilio): shown to the league's admins; site admins can test the connection. */
+async function AdminTextingBanner({ params }: { params: LayoutProps<"/[league]/admin">["params"] }) {
+  const { league: slug } = await params;
+  await requireLeagueAdmin(slug);
+  return <TextingBanner siteAdmin={await viewerIsSiteAdmin()} />;
 }
