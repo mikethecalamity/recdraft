@@ -31,6 +31,18 @@ export default function SmsPage() {
           <p>Nobody is added to texts by buying anything, and the texts are never marketing.</p>
         </LegalSection>
 
+        <LegalSection title="What the sign-up form says">
+          <p>Next to the mobile number on the league&apos;s registration form, players see this box (not checked for them):</p>
+          <label className="flex items-start gap-3 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm dark:border-neutral-800 dark:bg-neutral-900">
+            <input type="checkbox" disabled className="mt-1" aria-label="Example consent checkbox" />
+            <span>
+              I agree to receive text messages from [League] via RecDraft about the league draft (like my captain link). Message frequency
+              varies, usually a few per season. Message and data rates may apply. Reply STOP to opt out, HELP for help.
+            </span>
+          </label>
+          <p>Agreeing isn&apos;t required to join the league. Players who don&apos;t agree aren&apos;t texted.</p>
+        </LegalSection>
+
         <LegalSection title="What the texts look like">
           <p className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm dark:border-neutral-800 dark:bg-neutral-900">
             BVLA via RecDraft: Hi Mike, here&apos;s your captain link for the 2027 Spring draft: https://recdraft.app/c/… Reply STOP to opt
