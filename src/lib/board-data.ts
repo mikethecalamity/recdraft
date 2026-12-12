@@ -1,4 +1,5 @@
 import "server-only";
+import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers, openRounds } from "./draft";
@@ -15,6 +16,8 @@ export interface BoardPlayer {
   id: string;
   name: string;
   firstName: string;
+  /** Sort key by the league's default sort (first or last name) */
+  sortKey: string;
   photoPath: string | null;
   positionId: string | null;
   /** Custom field values, in field order */
@@ -132,7 +135,7 @@ export interface CaptainMockData {
   initial: MockDraft | null;
   teams: { id: string; name: string }[];
   shape: { rounds: number; format: "snake" | "linear"; reverseFinalRound: boolean };
-  players: Record<string, { name: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
+  players: Record<string, { name: string; sortKey?: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
   locked: { teamId: string; round: number; playerId: string }[];
   limits: Record<string, number>;
 }
@@ -218,6 +221,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       id,
       name: nameOf(id),
       firstName: p.first_name,
+      sortKey: nameKey(p.first_name, p.last_name, nameSortOf(league)),
       // League setting: no photos on draft boards
       photoPath: league.show_photos === false ? null : p.photo_path,
       positionId: season.positions_enabled ? (positionOf.get(id) ?? null) : null,
@@ -295,6 +299,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       const pos = season.positions_enabled ? positionById.get(positionOf.get(id) ?? "") : undefined;
       editorPlayers[id] = {
         name: nameOf(id),
+        sortKey: nameKey(data.players.get(id)?.first_name ?? "", data.players.get(id)?.last_name ?? "", nameSortOf(league)),
         color: pos?.color,
         note: pos?.name,
         locked: lockedIds.has(id),
@@ -463,7 +468,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     available: data.roster
       .map((r) => r.player_id)
       .filter((id) => !drafted.has(id))
-      .sort((a, b) => (players[a]?.name ?? "").localeCompare(players[b]?.name ?? "")),
+      .sort((a, b) => (players[a]?.sortKey ?? "").localeCompare(players[b]?.sortKey ?? "")),
     currentTeam: Object.fromEntries(data.picks.map((p) => [p.player_id, p.current_team_id])),
     viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
     pickable,

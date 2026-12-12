@@ -51,12 +51,15 @@ export function buildRosterSheet(input: {
   /** Player ids on each team (after trades), captain included */
   members: Record<string, string[]>;
   name: (playerId: string) => string;
+  /** The league's default sort (first or last name); falls back to the name */
+  sortKey?: (playerId: string) => string;
   positionOf: (playerId: string) => string | null;
   /** League order; empty when the season doesn't use positions */
   positions: { id: string; name: string; color: string }[];
   captainOnTeam: boolean;
 }): SheetTeam[] {
-  const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+  const keyOf = input.sortKey ?? input.name;
+  const byKey = (a: string, b: string) => keyOf(a).localeCompare(keyOf(b), undefined, { sensitivity: "base" });
   const ordered = [...input.teams].sort((a, b) => (a.draftSlot ?? 999) - (b.draftSlot ?? 999) || a.name.localeCompare(b.name));
   return ordered.map((t, i) => {
     const color = TEAM_COLORS[i % TEAM_COLORS.length];
@@ -69,20 +72,20 @@ export function buildRosterSheet(input: {
             color: p.color,
             players: players
               .filter((id) => input.positionOf(id) === p.id)
-              .map(input.name)
-              .sort(byName),
+              .sort(byKey)
+              .map(input.name),
           })),
           {
             position: "Other",
             color: null,
             players: players
               .filter((id) => !input.positions.some((p) => p.id === input.positionOf(id)))
-              .map(input.name)
-              .sort(byName),
+              .sort(byKey)
+              .map(input.name),
           },
           // The captain's position shows even if no one else plays it (they're listed at its top)
         ].filter((g) => g.players.length || (captainPos && g.position === captainPos.name))
-      : [{ position: null, color: null, players: players.map(input.name).sort(byName) }];
+      : [{ position: null, color: null, players: [...players].sort(byKey).map(input.name) }];
     return {
       name: t.name,
       color,

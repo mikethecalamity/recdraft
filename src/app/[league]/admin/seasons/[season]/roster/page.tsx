@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameKey, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
@@ -87,13 +88,14 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       inactive: !p.is_active,
       id: p.id,
       name: playerName(p),
+      sortKey: nameKey(p.first_name, p.last_name, nameSortOf(league)),
       included: inSeason.has(p.id),
       positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
       // Captains on their own team and package-deal partners must stay checked in
       needsContact: reachable.has(p.id) ? undefined : `/${league.slug}/admin/players/${p.id}`,
       lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : undefined,
     }))
-    .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name));
+    .sort((a, b) => Number(b.included) - Number(a.included) || a.sortKey.localeCompare(b.sortKey));
 
   return (
     <Page title="Roster" back={{ href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }}>

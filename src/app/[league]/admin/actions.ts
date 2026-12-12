@@ -36,9 +36,13 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   };
   let { error } = await supabase
     .from("leagues")
-    .update({ ...settings, show_photos: formData.get("show_photos") === "on" })
+    .update({
+      ...settings,
+      show_photos: formData.get("show_photos") === "on",
+      name_sort: formData.get("name_sort") === "last" ? "last" : "first",
+    })
     .eq("id", league.id);
-  // Before the show_photos column exists (migration not pushed yet): save the rest
+  // Before the newer columns exist (migration not applied yet): save the rest
   if (error?.code === "PGRST204") ({ error } = await supabase.from("leagues").update(settings).eq("id", league.id));
   if (error) return { error: "Couldn't save settings." };
 

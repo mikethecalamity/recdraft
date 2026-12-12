@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { createHash } from "node:crypto";
 import { Suspense } from "react";
@@ -43,8 +44,8 @@ async function Players({
       .from("players")
       .select("*, player_contacts(*)")
       .eq("league_id", league.id)
-      .order("last_name")
-      .order("first_name")
+      .order(nameColumns(nameSortOf(league))[0])
+      .order(nameColumns(nameSortOf(league))[1])
       .returns<PlayerWithContact[]>(),
     supabase
       .from("season_players")
@@ -121,7 +122,7 @@ async function Players({
         </div>
       </Card>
       <Card>
-        <PlayersTable key={version} slug={league.slug} fields={fields ?? []} initial={players ?? []} />
+        <PlayersTable key={version} slug={league.slug} fields={fields ?? []} initial={players ?? []} nameSort={nameSortOf(league)} />
       </Card>
     </>
   );

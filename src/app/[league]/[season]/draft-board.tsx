@@ -992,7 +992,8 @@ function Players({
         (!q || p.name.toLowerCase().includes(q) || p.info.some((i) => i.value.toLowerCase().includes(q))) &&
         Object.entries(fieldFilter).every(([name, v]) => !v || fieldValue(p, name) === v),
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // The league's default sort (first or last name)
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   // Captains can't pick other captains or package deals, so their list leaves them out
   const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
   const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));

@@ -1,13 +1,14 @@
 import "server-only";
 import { draftPool, lockedPlayers } from "./draft";
 import { fitMock, type MockDraft, type MockPick } from "./mock";
+import { nameKey, type NameSort } from "./name-sort";
 import { playerName, type SeasonData } from "./seasons";
 import type { createAdminClient } from "./supabase/server";
 
 type Db = ReturnType<typeof createAdminClient>;
 
 /** Everything the mock-draft editor needs for a season's league mock (admins and guest links). */
-export async function leagueMockEditor(db: Db, data: SeasonData) {
+export async function leagueMockEditor(db: Db, data: SeasonData, sort: NameSort = "first") {
   const { season } = data;
   const { data: row } = await db
     .from("mock_drafts")
@@ -30,6 +31,7 @@ export async function leagueMockEditor(db: Db, data: SeasonData) {
         id,
         {
           name: playerName(data.players.get(id)),
+          sortKey: nameKey(data.players.get(id)?.first_name ?? "", data.players.get(id)?.last_name ?? "", sort),
           color: pos?.color,
           note: pos?.name,
           locked: lockedIds.has(id),

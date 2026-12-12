@@ -79,6 +79,23 @@ function LeagueSettings({ league }: { league: League }) {
             placeholder="https://yourleague.com"
           />
         </Field>
+        <Segmented
+          name="name_sort"
+          label="Default sort"
+          defaultValue={league.name_sort === "last" ? "last" : "first"}
+          options={[
+            {
+              value: "first",
+              label: "First name",
+              hint: "Players are listed by first name everywhere: boards, rosters, analytics and the roster image.",
+            },
+            {
+              value: "last",
+              label: "Last name",
+              hint: "Players are listed by last name everywhere: boards, rosters, analytics and the roster image.",
+            },
+          ]}
+        />
         <Switch
           name="show_photos"
           label="Show player photos on draft boards"

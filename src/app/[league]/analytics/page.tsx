@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameKey, nameSortOf } from "@/lib/name-sort";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -108,6 +109,10 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
     })),
     links: (links ?? []).map((l) => ({ seasonId: l.season_id, a: l.player_id, b: l.partner_id })),
     locked: (lockedPicks ?? []).filter((l) => l.player_id).map((l) => ({ seasonId: l.season_id, playerId: l.player_id! })),
+    sortKey: (id) => {
+      const p = byId.get(id);
+      return p ? nameKey(p.first_name, p.last_name, nameSortOf(league)) : id;
+    },
     playerName: (id) => {
       const p = byId.get(id);
       return p ? `${p.first_name} ${p.last_name}`.trim() : "Unknown player";

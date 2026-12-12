@@ -1,4 +1,5 @@
 import { textingStatus } from "@/lib/sms";
+import { nameKey, nameSortOf } from "@/lib/name-sort";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
@@ -59,7 +60,7 @@ async function Mock({
   }
 
   const db = createAdminClient();
-  const editor = await leagueMockEditor(db, data);
+  const editor = await leagueMockEditor(db, data, nameSortOf(league));
   const { data: share } = await db
     .from("mock_draft_links")
     .select("token, email, phone, name")
@@ -84,11 +85,12 @@ async function Mock({
       .map((p) => ({
         id: p.id,
         name: playerName(p),
+        sortKey: nameKey(p.first_name, p.last_name, nameSortOf(league)),
         email: !!contactOf.get(p.id)?.email?.trim(),
         phone: !!contactOf.get(p.id)?.phone?.trim(),
       }))
       .filter((p) => p.email || (texting.ready && p.phone))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     return (
       <Page title="Add mock draft" back={{ href: back, label: season.name }}>
         <WhoMakesIt leagueSlug={league.slug} seasonSlug={season.slug} people={people} texting={texting} selfHref="?mode=self" />

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { compareByName, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
@@ -38,8 +39,8 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
   const players = [...data.players.values()]
     // Inactive players can't be picked (ones already set up this season stay)
     .filter((p) => p.is_active || used.has(p.id))
-    .map((p) => ({ id: p.id, name: playerName(p) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareByName(a, b, nameSortOf(league)))
+    .map((p) => ({ id: p.id, name: playerName(p) }));
 
   return (
     <Page title="Captains" back={{ href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }}>

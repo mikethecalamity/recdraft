@@ -53,10 +53,21 @@ function toRow(p: PlayerWithContact): Row {
 const cell = `${inputClass} w-full min-w-0 py-1.5 text-sm`;
 
 /** Players table: read-only rows with a pencil to edit, ✓ to save and ✕ to cancel. */
-export function PlayersTable({ slug, fields, initial }: { slug: string; fields: CustomField[]; initial: PlayerWithContact[] }) {
+export function PlayersTable({
+  slug,
+  fields,
+  initial,
+  nameSort = "first",
+}: {
+  slug: string;
+  fields: CustomField[];
+  initial: PlayerWithContact[];
+  /** The league's default sort */
+  nameSort?: "first" | "last";
+}) {
   const [rows, setRows] = useState<Row[]>(() => initial.map(toRow));
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>({ by: "last_name", dir: 1 });
+  const [sort, setSort] = useState<Sort>({ by: nameSort === "last" ? "last_name" : "first_name", dir: 1 });
   const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkError, setBulkError] = useState<string | null>(null);

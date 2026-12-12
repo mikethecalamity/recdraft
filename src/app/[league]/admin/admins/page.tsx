@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
@@ -43,8 +44,8 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
       .from("players")
       .select("id, first_name, last_name")
       .eq("league_id", league.id)
-      .order("first_name")
-      .order("last_name")
+      .order(nameColumns(nameSortOf(league))[0])
+      .order(nameColumns(nameSortOf(league))[1])
       .returns<{ id: string; first_name: string; last_name: string }[]>(),
   ]);
   const playerList = (players ?? []).map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`.trim() }));

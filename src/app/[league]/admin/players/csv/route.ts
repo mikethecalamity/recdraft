@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { exampleCsv, playersCsv, type ExportPlayer } from "@/lib/player-import";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
@@ -21,8 +22,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/[leag
       .from("players")
       .select("*, player_contacts(*)")
       .eq("league_id", league.id)
-      .order("last_name")
-      .order("first_name")
+      .order(nameColumns(nameSortOf(league))[0])
+      .order(nameColumns(nameSortOf(league))[1])
       .returns<PlayerWithContact[]>();
     const players: ExportPlayer[] = (data ?? []).map((p) => ({
       ...p,

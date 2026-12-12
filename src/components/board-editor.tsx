@@ -7,6 +7,8 @@ import { useUndoToast } from "./undo-toast";
 
 export interface EditorPlayer {
   name: string;
+  /** Sort key by the league's default sort (falls back to the name) */
+  sortKey?: string;
   /** Position color */
   color?: string;
   /** Captains and package deals: shown with ★ / 🔗 and can't be moved */
@@ -62,7 +64,7 @@ export function BoardEditor({
   );
   const undrafted = Object.keys(placement)
     .filter((id) => !placement[id])
-    .sort((a, b) => players[a].name.localeCompare(players[b].name));
+    .sort((a, b) => (players[a].sortKey ?? players[a].name).localeCompare(players[b].sortKey ?? players[b].name));
 
   const where = (spot: Spot | null) => (spot ? `${teams[spot.team]}, round ${spot.round}` : "Undrafted");
 

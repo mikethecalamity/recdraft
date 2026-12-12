@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameKey, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -41,7 +42,9 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
     Object.keys(placement).map((id) => {
       const pos = season.positions_enabled ? positions.get(positionOf.get(id) ?? "") : undefined;
       const marker = data.teams.some((t) => t.captain_player_id === id) ? ("captain" as const) : ("deal" as const);
-      return [id, { name: playerName(data.players.get(id)), color: pos?.color, note: pos?.name, locked: lockedPlayers.has(id), marker }];
+      const p = data.players.get(id);
+      const sortKey = nameKey(p?.first_name ?? "", p?.last_name ?? "", nameSortOf(league));
+      return [id, { name: playerName(p), sortKey, color: pos?.color, note: pos?.name, locked: lockedPlayers.has(id), marker }];
     }),
   );
 

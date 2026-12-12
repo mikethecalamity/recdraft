@@ -54,6 +54,12 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       Captains page then. Add to contacts asks who to include first
 - [x] Roster sheet: captain listed first under their position with the gold C
 
+- [x] League setting "Default sort" (first or last name), used everywhere players are listed: boards,
+      Players tab, captain summary, contacts, trades, rosters, mock/board editors, analytics ties, the roster
+      image, admin player lists and the CSV export
+- [x] Analytics: Rounds drop-downs (rest of each round's top N), positions section, winning trios/quartets,
+      #1 overall = first player actually drafted; Players bulk bar only offers the change that applies
+
 ## 2. First after the MVP
 
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

@@ -259,7 +259,7 @@ function ContactsPicker({
 }) {
   const contacts = data.captain?.contacts ?? {};
   const reachable = (id: string) => !!(contacts[id]?.phone || contacts[id]?.email);
-  const sorted = [...ids].sort((a, b) => (data.players[a]?.name ?? "").localeCompare(data.players[b]?.name ?? ""));
+  const sorted = [...ids].sort((a, b) => (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? ""));
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(ids.filter(reachable)));
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
@@ -397,7 +397,7 @@ export function TeamSummary({
 
   // Everyone but the captain, grouped by position (league order), then by name
   const teammates = members.filter((id) => id !== team.captainId);
-  const byName = (a: string, b: string) => (data.players[a]?.name ?? "").localeCompare(data.players[b]?.name ?? "");
+  const byName = (a: string, b: string) => (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? "");
   const byPosition = [
     ...data.positions.map((p) => ({
       id: p.id,

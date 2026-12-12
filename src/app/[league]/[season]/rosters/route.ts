@@ -19,6 +19,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/[league]
     teams: data.teams.map((t) => ({ id: t.id, name: t.name, captainId: t.captainId, draftSlot: t.slot })),
     members,
     name: (id) => data.players[id]?.name ?? "Unknown player",
+    sortKey: (id) => data.players[id]?.sortKey ?? "",
     positionOf: (id) => data.players[id]?.positionId ?? null,
     positions: data.positions,
     captainOnTeam: true,

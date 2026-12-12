@@ -146,7 +146,7 @@ function TradeComposer({ data, fromTeamId, onClose }: { data: BoardData; fromTea
     [...teamOf]
       .filter(([, t]) => t === teamId)
       .map(([id]) => id)
-      .sort((a, b) => (data.players[a]?.name ?? "").localeCompare(data.players[b]?.name ?? ""));
+      .sort((a, b) => (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? ""));
   const position = (id: string) => data.positions.find((p) => p.id === data.players[id]?.positionId);
 
   useEffect(() => {

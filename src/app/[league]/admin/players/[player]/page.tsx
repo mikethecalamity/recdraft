@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -78,8 +79,8 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
       .select("id, slug, first_name, last_name")
       .eq("league_id", league.id)
       .neq("id", player.id)
-      .order("first_name")
-      .order("last_name")
+      .order(nameColumns(nameSortOf(league))[0])
+      .order(nameColumns(nameSortOf(league))[1])
       .returns<(NamedPlayer & { id: string })[]>(),
     supabase
       .from("season_links")

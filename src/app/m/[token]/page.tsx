@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { nameSortOf } from "@/lib/name-sort";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { leagueMockEditor } from "@/lib/mock-editor-data";
@@ -45,7 +46,7 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
   // Read-only once the draft starts: just show the mock on the board
   if (season.status !== "setup" || season.archived_at) redirect(`/${league.slug}/${season.slug}?tab=mock`);
 
-  const editor = await leagueMockEditor(db, await loadSeasonData(db, season));
+  const editor = await leagueMockEditor(db, await loadSeasonData(db, season), nameSortOf(league));
   return (
     <Page title={`${season.name} mock draft`}>
       <p className="-mt-2 text-sm text-neutral-500">
