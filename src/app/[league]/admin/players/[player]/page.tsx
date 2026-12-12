@@ -8,6 +8,8 @@ import { Card } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { findNameMatches, type NamedPlayer } from "@/lib/name-match";
 import { compareSeasons, historyTeams } from "@/lib/seasons";
+import { pickStats } from "@/lib/pick-stats";
+import { PickStatsList } from "@/components/pick-stats";
 import type { CustomField, PlayerWithContact, Position, Season } from "@/lib/types";
 import { MergePlayer } from "./merge-player";
 import { PlayerEditor } from "./player-editor";
@@ -171,8 +173,19 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
       </PlayerEditor>
 
       <Card title="Draft history">
+        <PickStatsList
+          stats={pickStats(
+            drafted.map(({ season, h }) => ({
+              season: season.name,
+              round: h.round,
+              overall: h.overall,
+              wasCaptain: h.is_captain,
+              hasPartner: !!partnerBySeason.get(season.id),
+            })),
+          )}
+        />
         {drafted.length ? (
-          <ul className="space-y-1 text-sm">
+          <ul className="mt-3 space-y-1 text-sm">
             {drafted.map(({ season, h }) => {
               const pos = h.position_id ? positionsById.get(h.position_id) : undefined;
               const parts = [

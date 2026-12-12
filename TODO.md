@@ -99,6 +99,13 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
+- [x] Player card and profile: Average / Most recent / Highest / Lowest pick (R3 (#32.6) · Season 2), leaving out seasons as
+      captain or in a package deal; the average counts recent drafts more (each older draft 0.75× the next). Players tab
+      can sort by Average pick (new players by their spot in the league's mock draft)
+- [ ] xRank (expected pick), building on the Average pick sort: percentile-normalize each season (pick ÷ players drafted)
+      so seasons of different sizes compare; blend recency-weighted history with captains' completed mock drafts (median;
+      ignore untouched copies of the league mock; at least 3 mocks before they count); freeze it when the draft starts;
+      keep it hidden for now and use it for auto-draft and filling queues
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
       mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)

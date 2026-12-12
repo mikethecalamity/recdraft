@@ -1,6 +1,8 @@
 "use client";
 
 import { Trophy, WithTrophies } from "@/components/trophy";
+import { PickStatsList } from "@/components/pick-stats";
+import { pickStats } from "@/lib/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -606,6 +608,11 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
   );
 }
 
+const statsOf = (p: BoardPlayer) =>
+  pickStats(
+    p.history.map((h) => ({ season: h.season, round: h.round, overall: h.overall, wasCaptain: h.wasCaptain, hasPartner: !!h.partner })),
+  );
+
 /** Team name; admins and the team's own captain can click it to rename (blank = default name). */
 function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
   // Before lock: admins and the team's captain. After lock (until archived): the captain only;
@@ -901,6 +908,8 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
           </dl>
         )}
 
+        <PickStatsList stats={statsOf(player)} />
+
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-neutral-500">Earlier drafts</h3>
           {seasonsShown.length ? (
@@ -955,7 +964,7 @@ function Players({
 }) {
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"position" | "az">(data.positions.length ? "position" : "az");
+  const [sort, setSort] = useState<"position" | "az" | "avg">(data.positions.length ? "position" : "az");
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
   const q = query.trim().toLowerCase();
@@ -977,6 +986,15 @@ function Players({
   ]);
   const undraftedIds = new Set(data.available);
 
+  // Average pick in earlier drafts; players with none use their spot in the league's mock draft, if there is one
+  const mockSpot = new Map((data.mock?.board.grid.flat() ?? []).filter((c) => c.playerId).map((c) => [c.playerId!, c.overall]));
+  const expected = new Map<string, { n: number; label: string }>();
+  for (const p of Object.values(data.players)) {
+    const avg = statsOf(p)?.average.overall;
+    if (avg !== undefined) expected.set(p.id, { n: avg, label: `avg #${avg}` });
+    else if (mockSpot.has(p.id)) expected.set(p.id, { n: mockSpot.get(p.id)!, label: `mock #${mockSpot.get(p.id)}` });
+  }
+
   const fieldValue = (p: BoardPlayer, name: string) => p.info.find((i) => i.label === name)?.value ?? "";
   const everyone = Object.values(data.players)
     .filter(
@@ -985,8 +1003,12 @@ function Players({
         (!q || p.name.toLowerCase().includes(q) || p.info.some((i) => i.value.toLowerCase().includes(q))) &&
         Object.entries(fieldFilter).every(([name, v]) => !v || fieldValue(p, name) === v),
     )
-    // The league's default sort (first or last name)
-    .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    // The league's default sort (first or last name), or average pick (new players by the official mock, then last)
+    .sort(
+      (a, b) =>
+        (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
+        a.sortKey.localeCompare(b.sortKey),
+    );
   // Captains can't pick other captains or package deals, so their list leaves them out
   const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
   const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));
@@ -1128,6 +1150,11 @@ function Players({
                         {showTeam && teamOf.get(p.id) && (
                           <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
                         )}
+                        {!showTeam && sort === "avg" && (
+                          <span className="block truncate text-xs text-neutral-500">
+                            {expected.get(p.id)?.label ?? "No earlier drafts"}
+                          </span>
+                        )}
                         {!showTeam && p.info.length > 0 && (
                           <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
                         )}
@@ -1163,6 +1190,7 @@ function Players({
         >
           {data.positions.length > 0 && <option value="position">By position</option>}
           <option value="az">A–Z</option>
+          <option value="avg">Average pick</option>
         </select>
         {choiceFields.map((f) => (
           <select
