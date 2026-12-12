@@ -119,9 +119,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             View draft board ↗
           </a>
         )}
-        {/* Private seasons can't send links, so it isn't shown at all */}
+        {/* Private seasons (or leagues) can't send links: captains couldn't see the board, so it isn't shown at all */}
         {!season.is_historical &&
           !season.is_private &&
+          !league.is_private &&
           season.status !== "locked" &&
           !season.archived_at &&
           (problems.length ? (
