@@ -24,7 +24,7 @@ type Item = {
   file: string;
   url?: string;
   blob?: Blob;
-  /** Original file and the square kept from it (Adjust changes it) */
+  /** Original file and the square kept from it (the ✎ button changes it) */
   source?: File;
   crop?: Crop;
   playerId: string;
@@ -118,7 +118,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
     setReading(null);
   }
 
-  // Adjust: reposition the circle on the original photo
+  // Edit (✎): reposition the circle on the original photo
   const [adjusting, setAdjusting] = useState<{ key: string; bitmap: ImageBitmap; crop?: Crop } | null>(null);
   async function startAdjust(item: Item) {
     if (!item.source) return;
@@ -156,7 +156,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
   const blockedReason = unassigned
     ? `Pick a player for ${unassigned} photo${unassigned === 1 ? "" : "s"}, or remove ${unassigned === 1 ? "it" : "them"} with ✕`
     : unconfirmed.length
-      ? "Confirm the guessed players first"
+      ? "Confirm the matched players first"
       : doubled.size
         ? "Each player can only get one photo"
         : undefined;
@@ -259,10 +259,23 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                         type="button"
                         onClick={() => startAdjust(item)}
                         disabled={saving}
-                        title="Move the circle onto their face"
-                        className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white hover:bg-black/80"
+                        title="Edit: move the circle onto their face"
+                        aria-label={`Edit the crop for ${item.file}`}
+                        className="absolute bottom-1 left-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
                       >
-                        Adjust
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-4 w-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
                       </button>
                     )}
                     {item.state === "saved" && (
@@ -316,7 +329,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                       )}
                       {item.guessed && item.playerId && item.state === "ready" && (
                         <span className="mt-1 block space-y-1">
-                          <span className="block text-amber-700 dark:text-amber-400">Guessed from the file name</span>
+                          <span className="block text-amber-700 dark:text-amber-400">Matched by file name</span>
                           <button
                             type="button"
                             onClick={() => patch(item.key, { guessed: false })}
@@ -341,7 +354,7 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
                 onClick={() => setItems((it) => it.map((x) => (x.guessed ? { ...x, guessed: false } : x)))}
                 className="rounded-lg border border-amber-400 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950"
               >
-                {unconfirmed.length === 1 ? "Confirm guess" : `Confirm all ${unconfirmed.length} guesses`}
+                {unconfirmed.length === 1 ? "Confirm match" : `Confirm all ${unconfirmed.length} matches`}
               </button>
             )}
             <span className={`text-sm ${blockedReason ? "text-amber-700 dark:text-amber-400" : "text-neutral-500"}`}>

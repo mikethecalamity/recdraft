@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800";
 const button =
   "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { RELOADING } from "@/components/update-watcher";
 import { ReloadNotice } from "@/components/reload-notice";
 import { saveDraft, takeDraft } from "@/lib/saved-draft";
 import { isContactMatch } from "@/lib/name-match";
@@ -43,10 +44,25 @@ export function ImportPlayers({ slug }: { slug: string }) {
 
   /** A server call failed (usually RecDraft was updated while the page was open): keep everything for after a reload. */
   function keepForReload(text = csv, name = fileName) {
-    if (text) saveDraft(draftKey, { csv: text, fileName: name, pasted, sameAs, rejected: [...rejected] } satisfies Saved);
+    saveForReload(text, name);
     setStale(true);
     setBusy(false);
   }
+
+  function saveForReload(text = csv, name = fileName) {
+    if (text) saveDraft(draftKey, { csv: text, fileName: name, pasted, sameAs, rejected: [...rejected] } satisfies Saved);
+  }
+
+  // "RecDraft was updated, Reload": save first so the import comes back
+  const saveLatest = useRef(saveForReload);
+  useEffect(() => {
+    saveLatest.current = saveForReload;
+  });
+  useEffect(() => {
+    const save = () => saveLatest.current();
+    window.addEventListener(RELOADING, save);
+    return () => window.removeEventListener(RELOADING, save);
+  }, []);
 
   async function load(text: string, name: string, restore?: Saved) {
     reset();

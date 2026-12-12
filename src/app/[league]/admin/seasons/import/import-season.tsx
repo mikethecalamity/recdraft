@@ -6,6 +6,7 @@ import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { NameSlug } from "@/components/name-slug";
 import type { Placement } from "@/lib/board-edit";
 import { ReloadNotice } from "@/components/reload-notice";
+import { RELOADING } from "@/components/update-watcher";
 import { isRedirect, saveDraft, takeDraft } from "@/lib/saved-draft";
 import { importSeason, previewSeasonImport, type SeasonImportPreview } from "./actions";
 
@@ -44,6 +45,11 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
 
   /** A server call failed (usually RecDraft was updated while the page was open): keep everything for after a reload. */
   function keepForReload(text = csv, name = source) {
+    saveForReload(text, name);
+    setStale(true);
+  }
+
+  function saveForReload(text = csv, name = source) {
     if (text) {
       saveDraft(draftKey, {
         csv: text,
@@ -55,8 +61,18 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
         placement,
       } satisfies SavedImport);
     }
-    setStale(true);
   }
+
+  // "RecDraft was updated, Reload": save first so the import comes back
+  const saveLatest = useRef(saveForReload);
+  useEffect(() => {
+    saveLatest.current = saveForReload;
+  });
+  useEffect(() => {
+    const save = () => saveLatest.current();
+    window.addEventListener(RELOADING, save);
+    return () => window.removeEventListener(RELOADING, save);
+  }, []);
 
   function load(text: string, name: string, restore?: SavedImport) {
     setError(null);

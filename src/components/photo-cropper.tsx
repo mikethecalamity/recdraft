@@ -34,6 +34,7 @@ export function PhotoCropper({
   });
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const area = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -59,15 +60,43 @@ export function PhotoCropper({
 
   const zoomLevel = max / circle.d; // 1 = whole short side
 
+  // Scroll wheel (or two-finger trackpad scroll) over the picture zooms too.
+  // React's onWheel can't stop the page from scrolling, so listen directly.
+  const zoomBy = useRef<(deltaY: number) => void>(() => {});
+  useEffect(() => {
+    zoomBy.current = (deltaY: number) => {
+      setCircle((c) => {
+        const level = Math.min(4, Math.max(1, (max / c.d) * Math.exp(-deltaY * 0.0015)));
+        const d = max / level;
+        return clamp({ d, x: c.x + (c.d - d) / 2, y: c.y + (c.d - d) / 2 });
+      });
+    };
+  });
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      zoomBy.current(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal aria-label="Position the photo">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal
+      aria-label="Position the photo"
+    >
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-4 shadow-xl sm:p-6 dark:bg-neutral-900">
         <div>
           <h2 className="text-lg font-semibold">Position the photo</h2>
-          <p className="text-sm text-neutral-500">Drag the circle onto their face. Use the slider to zoom in.</p>
+          <p className="text-sm text-neutral-500">Drag the circle onto their face. Zoom with the slider or your scroll wheel.</p>
         </div>
         <div className="flex justify-center">
-          <div className="relative touch-none select-none overflow-hidden rounded-lg" style={{ width: w, height: h }}>
+          <div ref={area} className="relative touch-none select-none overflow-hidden rounded-lg" style={{ width: w, height: h }}>
             <canvas ref={canvas} width={w} height={h} className="block" />
             <div
               className="absolute cursor-move rounded-full ring-2 ring-white"

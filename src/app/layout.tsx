@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { UpdateWatcher } from "@/components/update-watcher";
 import { SiteFooter } from "@/components/site-footer";
 import "./globals.css";
 
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         {children}
         <SiteFooter />
+        <UpdateWatcher />
       </body>
     </html>
   );
