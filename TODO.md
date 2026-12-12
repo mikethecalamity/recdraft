@@ -50,6 +50,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       team its own color (fixed, in draft order), captain on top with a gold C, players by position and
       alphabetical, no picks or rounds. Font: Geist (assets/fonts, SIL Open Font License)
 
+- [x] Captains can rename their own team after the draft is locked (until archived); admins still use the
+      Captains page then. Add to contacts asks who to include first
+- [x] Roster sheet: captain listed first under their position with the gold C
+
 ## 2. First after the MVP
 
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

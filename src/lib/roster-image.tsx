@@ -29,7 +29,9 @@ const LINE = 34;
 function cardHeight(team: SheetTeam, cardWidth: number): number {
   const headerLines = team.name.length * 15 > cardWidth - 32 ? 2 : 1;
   const groups = team.groups.reduce((h, g) => h + (g.position ? 30 : 0) + g.players.length * LINE + 10, 0);
-  return 24 + headerLines * 34 + 54 + groups + 16;
+  // The captain sits at the top of their position's group (or on their own line without positions)
+  const captain = team.captainPosition ? LINE : 54;
+  return 24 + headerLines * 34 + captain + groups + 16;
 }
 
 /** The roster sheet as a PNG: season title, then a grid of team cards. */
@@ -93,26 +95,10 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
               >
                 {t.name}
               </div>
-              {t.captain && (
+              {t.captain && !t.captainPosition && (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "14px 12px 6px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 26, fontWeight: 700, color: "#111" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "center",
-                        alignItems: "center",
-                        width: 30,
-                        height: 30,
-                        borderRadius: 15,
-                        background: "#f59e0b",
-                        color: "#fff",
-                        fontSize: 20,
-                        fontWeight: 700,
-                        fontStyle: "italic",
-                      }}
-                    >
-                      C
-                    </div>
+                    <Badge />
                     {t.captain}
                   </div>
                 </div>
@@ -140,6 +126,14 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
                       {g.position}
                     </div>
                   )}
+                  {t.captain && g.position === t.captainPosition && (
+                    <div
+                      style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 24, fontWeight: 700, color: "#111", height: LINE }}
+                    >
+                      <Badge small />
+                      {t.captain}
+                    </div>
+                  )}
                   {g.players.map((p) => (
                     <div key={p} style={{ display: "flex", fontSize: 24, color: "#222", height: LINE, alignItems: "center" }}>
                       {p}
@@ -154,5 +148,29 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
       <div style={{ display: "flex", justifyContent: "flex-end", fontSize: 18, color: "#888", marginTop: "auto" }}>{subtitle}</div>
     </div>,
     { width: WIDTH, height, fonts: await fonts },
+  );
+}
+
+/** The captain's gold C */
+function Badge({ small = false }: { small?: boolean }) {
+  const size = small ? 24 : 30;
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        background: "#f59e0b",
+        color: "#fff",
+        fontSize: small ? 16 : 20,
+        fontWeight: 700,
+        fontStyle: "italic",
+      }}
+    >
+      C
+    </div>
   );
 }

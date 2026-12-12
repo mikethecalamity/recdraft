@@ -41,6 +41,8 @@ export interface SheetTeam {
   color: string;
   text: string;
   captain: string | null;
+  /** The captain's position this season, if positions are used */
+  captainPosition: string | null;
   groups: { position: string | null; color: string | null; players: string[] }[];
 }
 
@@ -59,6 +61,7 @@ export function buildRosterSheet(input: {
   return ordered.map((t, i) => {
     const color = TEAM_COLORS[i % TEAM_COLORS.length];
     const players = (input.members[t.id] ?? []).filter((id) => id !== t.captainId);
+    const captainPos = t.captainId ? input.positions.find((p) => p.id === input.positionOf(t.captainId)) : undefined;
     const groups = input.positions.length
       ? [
           ...input.positions.map((p) => ({
@@ -77,8 +80,16 @@ export function buildRosterSheet(input: {
               .map(input.name)
               .sort(byName),
           },
-        ].filter((g) => g.players.length)
+          // The captain's position shows even if no one else plays it (they're listed at its top)
+        ].filter((g) => g.players.length || (captainPos && g.position === captainPos.name))
       : [{ position: null, color: null, players: players.map(input.name).sort(byName) }];
-    return { name: t.name, color, text: textOn(color), captain: t.captainId ? input.name(t.captainId) : null, groups };
+    return {
+      name: t.name,
+      color,
+      text: textOn(color),
+      captain: t.captainId ? input.name(t.captainId) : null,
+      captainPosition: captainPos?.name ?? null,
+      groups,
+    };
   });
 }

@@ -607,9 +607,10 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
 
 /** Team name; admins and the team's own captain can click it to rename (blank = default name). */
 function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
-  // Until the draft is locked; after that admins rename teams on the season's Captains page
-  const canEdit =
-    !data.season.archived && data.season.status !== "locked" && (data.viewer.isAdmin || data.viewer.captainOf.includes(team.id));
+  // Before lock: admins and the team's captain. After lock (until archived): the captain only;
+  // admins rename teams on the season's Captains page
+  const isCaptain = data.viewer.captainOf.includes(team.id);
+  const canEdit = !data.season.archived && (data.season.status === "locked" ? isCaptain : data.viewer.isAdmin || isCaptain);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(team.customName);
   const [error, setError] = useState<string | null>(null);
@@ -644,6 +645,11 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
         className={`group flex max-w-full items-center gap-1 text-left ${className}`}
       >
         <span className="truncate">{team.name}</span>
+        {data.season.championTeamId === team.id && (
+          <span aria-label="Season champion" className="shrink-0">
+            👑
+          </span>
+        )}
         <span aria-hidden className="text-xs font-normal text-neutral-400 group-hover:text-emerald-600">
           ✎
         </span>
