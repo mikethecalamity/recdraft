@@ -61,11 +61,16 @@ export function useMyList(data: BoardData): MyList | null {
   );
 
   if (!teamId) return null;
+  // Numbers count only players still in the queue (taken players, and ones the team can't take any more, drop off),
+  // so "Draft #1 in my queue" and the #s on player rows match what My queue shows
+  const eligible = new Set(data.captain?.eligible[teamId] ?? []);
+  const available = new Set(data.available);
+  const live = ids.filter((id) => data.players[id] && eligible.has(id) && available.has(id));
   return {
     teamId,
     ids,
     rank: (id) => {
-      const i = ids.indexOf(id);
+      const i = live.indexOf(id);
       return i === -1 ? null : i + 1;
     },
     toggle: (id) => update(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]),
