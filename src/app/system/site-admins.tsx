@@ -19,7 +19,13 @@ export function SiteAdmins({ me, admins }: { me: string; admins: Admin[] }) {
               <span className="font-medium">{a.email}</span>
               {a.email === me && <span className="text-neutral-500"> (you)</span>}
               <span className="block text-xs text-neutral-500">
-                {a.from_settings ? "From the SITE_ADMIN_EMAILS setting" : a.added_by ? `Added by ${a.added_by}` : "Added"}
+                {a.from_settings ? (
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">Founder</span>
+                ) : a.added_by ? (
+                  `Added by ${a.added_by}`
+                ) : (
+                  "Added"
+                )}
               </span>
             </span>
             {!a.from_settings && (

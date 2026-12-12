@@ -1,11 +1,9 @@
 "use server";
 
-import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
-import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/env";
+import { accountByEmail, emailProblem, sendInviteEmail } from "@/lib/admin-invites";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { AdminRole, FormState } from "@/lib/types";
 
@@ -23,47 +21,6 @@ async function ownerCount(leagueId: string): Promise<number> {
     .eq("league_id", leagueId)
     .eq("role", "owner");
   return count ?? 0;
-}
-
-/**
- * Emails an invite: a Supabase invite for new people, a login link for people
- * who already have an account. Either way the link lands on the league.
- */
-async function sendInviteEmail(email: string, leagueSlug: string): Promise<string | null> {
-  const origin = (await headers()).get("origin") ?? "";
-  const redirectTo = `${origin}/${leagueSlug}/admin`;
-  // New people land on their account page first to set a password, then go on to the league
-  const { error } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
-    redirectTo: `${origin}/account?welcome=${encodeURIComponent(leagueSlug)}`,
-  });
-  if (!error) return null;
-  if (error.code === "email_exists" || /already.*registered/i.test(error.message)) {
-    const { error: linkError } = await createStatelessClient(supabaseUrl(), supabasePublishableKey(), {
-      auth: { persistSession: false },
-    }).auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: redirectTo } });
-    return linkError ? linkError.message : null;
-  }
-  return error.message;
-}
-
-function emailProblem(message: string): string {
-  return /rate limit/i.test(message)
-    ? "Too many emails were sent in the last hour"
-    : /not authorized/i.test(message)
-      ? "Supabase's built-in email only sends to your Supabase team. Set up custom SMTP to email anyone"
-      : message;
-}
-
-/** The account with this email, if there is one (looks through every account). */
-async function accountByEmail(email: string): Promise<{ id: string } | null> {
-  const db = createAdminClient();
-  for (let page = 1; page <= 20; page++) {
-    const { data } = await db.auth.admin.listUsers({ page, perPage: 1000 });
-    const found = data?.users.find((u) => u.email?.toLowerCase() === email);
-    if (found) return { id: found.id };
-    if (!data || data.users.length < 1000) return null;
-  }
-  return null;
 }
 
 /**

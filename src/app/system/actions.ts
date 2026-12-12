@@ -1,5 +1,7 @@
 "use server";
 
+import { accountByEmail, emailProblem, sendInviteEmail } from "@/lib/admin-invites";
+
 import { createClient as createStatelessClient } from "@supabase/supabase-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
@@ -197,4 +199,92 @@ export async function approveAccessRequest(messageId: string): Promise<{ error?:
   if (problem)
     return { message: `Approved ${email}, but the email didn't send (${problem}). They can log in at /admin/login with that email.` };
   return { message: `Approved and emailed ${email}.` };
+}
+
+/** Writes a line to the site admin log for a change to someone else's league. */
+async function logOwnerChange(me: string, league: { id: string; name: string }, what: string) {
+  await createAdminClient()
+    .from("site_admin_log")
+    .insert({ email: me, league_id: league.id, league_name: league.name, action: "changed", path: what });
+}
+
+/**
+ * Makes someone an owner of a league: an existing account (promoted if they're
+ * already an admin there), or a new email that gets an owner invite and a login link.
+ */
+export async function addLeagueOwner(
+  leagueId: string,
+  who: { userId: string } | { email: string },
+): Promise<{ error?: string; message?: string }> {
+  const me = await requireSiteAdmin();
+  const db = createAdminClient();
+  const { data: league } = await db
+    .from("leagues")
+    .select("id, name, slug")
+    .eq("id", leagueId)
+    .maybeSingle<{ id: string; name: string; slug: string }>();
+  if (!league) return { error: "League not found." };
+
+  let userId = "userId" in who ? who.userId : null;
+  let email = "email" in who ? who.email.trim().toLowerCase() : "";
+  if (userId) {
+    const { data } = await db.auth.admin.getUserById(userId);
+    if (!data.user) return { error: "Account not found." };
+    email = data.user.email?.toLowerCase() ?? "";
+  } else {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+    userId = (await accountByEmail(email))?.id ?? null;
+  }
+
+  if (userId) {
+    const { error } = await db
+      .from("league_admins")
+      .upsert({ league_id: league.id, user_id: userId, role: "owner" }, { onConflict: "league_id,user_id" });
+    if (error) return { error: "Couldn't make them an owner." };
+    await db.from("league_invites").delete().eq("league_id", league.id).eq("email", email);
+    await logOwnerChange(me.email!, league, `made ${email} an owner`);
+    refresh();
+    return { message: `${email} is now an owner of ${league.name}.` };
+  }
+
+  // No account yet: an owner invite, claimed when they sign up or log in with that email
+  const { error } = await db.from("league_invites").upsert({ league_id: league.id, email, role: "owner", invited_by: me.id });
+  if (error) return { error: "Couldn't save the invite." };
+  const emailError = await sendInviteEmail(email, league.slug);
+  await logOwnerChange(me.email!, league, `invited ${email} as owner`);
+  refresh();
+  return emailError
+    ? {
+        message: `Owner invite saved, but the email didn't send (${emailProblem(emailError)}). They'll be added when they sign up with ${email}.`,
+      }
+    : { message: `Sent ${email} a link. They'll be an owner of ${league.name} once they sign in.` };
+}
+
+/** Takes away someone's owner access to a league (a league keeps at least one owner). */
+export async function removeLeagueOwner(leagueId: string, userId: string): Promise<{ error?: string }> {
+  const me = await requireSiteAdmin();
+  const db = createAdminClient();
+  const { data: league } = await db.from("leagues").select("id, name").eq("id", leagueId).maybeSingle<{ id: string; name: string }>();
+  if (!league) return { error: "League not found." };
+  const { count } = await db
+    .from("league_admins")
+    .select("user_id", { count: "exact", head: true })
+    .eq("league_id", league.id)
+    .eq("role", "owner");
+  if ((count ?? 0) <= 1) return { error: "A league needs at least one owner. Add another owner first." };
+  const { data } = await db.auth.admin.getUserById(userId);
+  const { error } = await db.from("league_admins").delete().eq("league_id", league.id).eq("user_id", userId).eq("role", "owner");
+  if (error) return { error: "Couldn't remove them." };
+  await logOwnerChange(me.email!, league, `removed owner ${data.user?.email ?? userId}`);
+  refresh();
+  return {};
+}
+
+/** Cancels an owner invite that hasn't been used yet. */
+export async function cancelOwnerInvite(leagueId: string, email: string): Promise<{ error?: string }> {
+  await requireSiteAdmin();
+  const { error } = await createAdminClient().from("league_invites").delete().eq("league_id", leagueId).eq("email", email);
+  if (error) return { error: "Couldn't cancel it." };
+  refresh();
+  return {};
 }

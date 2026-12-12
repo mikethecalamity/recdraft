@@ -31,7 +31,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "sh
 async function Dashboard() {
   const me = await requireSiteAdmin();
   const db = createAdminClient();
-  const [leagues, seasons, players, admins, users, siteAdmins, open, log] = await Promise.all([
+  const [leagues, seasons, players, admins, users, siteAdmins, open, log, ownerInvites] = await Promise.all([
     db
       .from("leagues")
       .select("id, name, slug, created_at")
@@ -62,6 +62,7 @@ async function Dashboard() {
       .order("at", { ascending: false })
       .limit(20)
       .returns<{ at: string; email: string; league_name: string | null; action: string; path: string | null }[]>(),
+    db.from("league_invites").select("league_id, email").eq("role", "owner").returns<{ league_id: string; email: string }[]>(),
   ]);
 
   const about = await siteContent("about");
@@ -76,13 +77,16 @@ async function Dashboard() {
   const drafting = new Set((seasons.data ?? []).filter((s) => s.status === "drafting").map((s) => s.league_id));
   const playerCount = count(players.data);
   const rows: LeagueRow[] = (leagues.data ?? []).map((l) => {
-    const owners = (admins.data ?? []).filter((a) => a.league_id === l.id && a.role === "owner").map((a) => emailOf.get(a.user_id) ?? "?");
+    const owners = (admins.data ?? [])
+      .filter((a) => a.league_id === l.id && a.role === "owner")
+      .map((a) => ({ userId: a.user_id, email: emailOf.get(a.user_id) ?? "?" }));
     return {
       id: l.id,
       name: l.name,
       slug: l.slug,
       created: l.created_at,
       owners,
+      ownerInvites: (ownerInvites.data ?? []).filter((i) => i.league_id === l.id).map((i) => i.email),
       admins: (admins.data ?? []).filter((a) => a.league_id === l.id).length,
       seasons: allSeasons.get(l.id) ?? 0,
       active: activeSeasons.get(l.id) ?? 0,
@@ -176,7 +180,13 @@ async function Dashboard() {
       </Card>
 
       <Card title="Leagues">
-        <LeaguesTable rows={rows} />
+        <LeaguesTable
+          rows={rows}
+          accounts={(users.data?.users ?? [])
+            .filter((u) => u.email && !u.email.endsWith("@players.recdraft.app"))
+            .map((u) => ({ id: u.id, email: u.email! }))
+            .sort((a, b) => a.email.localeCompare(b.email))}
+        />
       </Card>
 
       <Card title="About page">
