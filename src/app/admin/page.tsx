@@ -35,7 +35,11 @@ async function Leagues() {
     .select("leagues(*, seasons(status, archived_at, is_historical))")
     .eq("user_id", user.id)
     .returns<{ leagues: League & { seasons: SeasonSummary[] } }[]>();
-  const leagues = (data ?? []).map((row) => row.leagues).filter(Boolean);
+  // Alphabetical by league name
+  const leagues = (data ?? [])
+    .map((row) => row.leagues)
+    .filter(Boolean)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
   return (
     <>

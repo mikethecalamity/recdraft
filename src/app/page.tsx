@@ -13,11 +13,11 @@ export default function Home({ searchParams }: PageProps<"/">) {
           RecDraft
           <Beta />
         </h1>
-        <p className="text-neutral-500">Live draft boards for rec leagues.</p>
+        <p className="text-neutral-500">Live draft boards for recreational leagues.</p>
       </header>
 
       <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <h2 className="text-lg font-semibold">Go to your league</h2>
+        <h2 className="text-lg font-semibold">Find your league</h2>
         {/* Leagues aren't listed here: you go to your own league's page */}
         <form action="/go" className="flex flex-wrap gap-2">
           <label className="flex min-w-0 flex-1 items-center rounded-lg border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-900">

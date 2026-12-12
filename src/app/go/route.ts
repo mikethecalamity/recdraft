@@ -4,7 +4,7 @@ import { RESERVED_LEAGUE_SLUGS } from "@/lib/reserved";
 import { siteOrigin } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 
-/** "Go to your league": /go?league=BVLA (or a pasted address) → /bvla. */
+/** "Find your league": /go?league=BVLA (or a pasted address) → /bvla. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const origin = await siteOrigin();
