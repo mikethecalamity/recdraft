@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { Page } from "@/components/ui";
+import { GUIDES } from "@/lib/guides";
+
+export const metadata = { title: "Help" };
+
+/** Video guides (more to come). */
+export default function HelpPage() {
+  return (
+    <Page title="Help">
+      <p className="text-neutral-600 dark:text-neutral-400">Short videos that show how RecDraft works.</p>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {GUIDES.map((g) => (
+          <li key={g.slug}>
+            <Link
+              href={`/help/${g.slug}`}
+              className="flex gap-3 rounded-xl border border-neutral-200 p-3 hover:border-emerald-500 dark:border-neutral-800"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static poster */}
+              <img src={g.poster} alt="" className="h-24 w-[54px] shrink-0 rounded-md object-cover" />
+              <span className="space-y-1">
+                <span className="block font-semibold">▶ {g.title}</span>
+                <span className="block text-sm text-neutral-500">{g.description}</span>
+                <span className="block text-xs text-neutral-400">{g.minutes} minutes</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Page>
+  );
+}

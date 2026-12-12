@@ -26,6 +26,9 @@ export function SiteFooter() {
         <Link href="/about" className="hover:underline">
           About
         </Link>
+        <Link href="/help" className="hover:underline">
+          Help
+        </Link>
         <Link href="/contact" className="hover:underline">
           Contact
         </Link>

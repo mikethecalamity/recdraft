@@ -1,15 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { GuideVideo } from "@/components/guide-video";
+import { guide } from "@/lib/guides";
 import { createClient } from "@/lib/supabase/client";
 
 const OPEN = "recdraft:open-captain-guide";
-/** Where each part starts in captain-guide.mp4 (seconds) */
-const CHAPTERS = [
-  { label: "Before the draft", at: 0 },
-  { label: "Draft night", at: 107.4 },
-  { label: "After the draft", at: 189.9 },
-];
 const ASKED = "recdraft:captain-guide-asked";
 
 /** "Watch the captain guide" link: opens the guide wherever <CaptainGuide /> is on the page. */
@@ -33,15 +29,7 @@ export function CaptainGuideLink({ className = "" }: { className?: string }) {
 export function CaptainGuide() {
   const [open, setOpen] = useState<"ask" | "play" | null>(null);
   const [dontShow, setDontShow] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-  const [now, setNow] = useState(0);
-  const chapter = CHAPTERS.findLastIndex((c) => now >= c.at - 0.5);
-  const jump = (at: number) => {
-    const v = video.current;
-    if (!v) return;
-    v.currentTime = at;
-    void v.play().catch(() => {});
-  };
+  const video = useRef<{ pause: () => void }>(null);
 
   useEffect(() => {
     const show = () => setOpen("play");
@@ -94,42 +82,7 @@ export function CaptainGuide() {
             </p>
           </div>
         ) : (
-          <video
-            ref={video}
-            controls
-            autoPlay
-            playsInline
-            preload="metadata"
-            poster="/guide/captain-guide.jpg"
-            onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
-            className="mx-auto max-h-[62vh] w-full rounded-xl bg-black"
-          >
-            <source src="/guide/captain-guide.mp4" type="video/mp4" />
-            {/* Captions are off until turned on with the player's CC button */}
-            <track kind="captions" src="/guide/captain-guide.vtt" srcLang="en" label="English" />
-            <track kind="chapters" src="/guide/captain-guide-chapters.vtt" srcLang="en" label="Chapters" />
-          </video>
-        )}
-        {open === "play" && (
-          // Chapters: jump straight to a part
-          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Chapters">
-            {CHAPTERS.map((c, i) => (
-              <button
-                key={c.label}
-                type="button"
-                onClick={() => jump(c.at)}
-                aria-current={i === chapter ? "true" : undefined}
-                className={`rounded-lg border px-2 py-1.5 text-left text-xs leading-tight ${
-                  i === chapter
-                    ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40"
-                    : "border-neutral-300 hover:border-emerald-500 dark:border-neutral-700"
-                }`}
-              >
-                <span className="block text-neutral-500">Part {i + 1}</span>
-                <span className="font-medium">{c.label}</span>
-              </button>
-            ))}
-          </div>
+          <GuideVideo ref={video} guide={guide("captain")!} autoPlay className="max-h-[62vh]" />
         )}
         <label className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
           <input
