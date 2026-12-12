@@ -332,7 +332,11 @@ export function computeAnalytics(input: AnalyticsInput) {
   const firstOff: Leader[] = order(
     input.positions
       .filter((p) => firstPosition.get(p.id))
-      .map((p) => ({ name: p.name, value: plural(firstPosition.get(p.id)!, "draft"), score: firstPosition.get(p.id)! })),
+      .map((p) => {
+        const n = firstPosition.get(p.id)!;
+        const of = [...firstPosition.values()].reduce((sum, x) => sum + x, 0);
+        return { name: p.name, value: `${plural(n, "draft")} (${Math.round((100 * n) / of)}%)`, score: n };
+      }),
   );
   // ---- Position trends, adjusted for how many of each position there are
   const posRows = picked.filter((h) => h.positionId && h.round);
