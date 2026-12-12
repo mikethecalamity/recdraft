@@ -14,6 +14,7 @@ import { displayUrl } from "@/lib/url";
 import { makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
+import { CaptainGuide, CaptainGuideLink } from "./captain-guide";
 import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
@@ -235,6 +236,8 @@ export function DraftBoard({
           onClose={closeLinks}
         />
       )}
+      {/* Captains (not admins): offered the captain guide video until they say don't show it again */}
+      {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuide />}
       {data.viewer.isAdmin && season.status === "complete" && <AdminTrades data={data} />}
       {askToLock && (
         <LockPrompt
@@ -1374,7 +1377,7 @@ function ViewerBanner({
     return viewer.captainOf.length ? (
       <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm dark:bg-neutral-900">
         You&apos;re captaining <span className="font-semibold">{teams.find((t) => t.id === viewer.captainOf[0])?.name}</span>. You&apos;ll
-        draft from this page once the draft starts.
+        draft from this page once the draft starts. <CaptainGuideLink />
       </p>
     ) : null;
   }
