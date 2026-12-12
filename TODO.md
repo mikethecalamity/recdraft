@@ -63,7 +63,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Automatic texting through Twilio (Sole Proprietor A2P 10DLC, number (484) 699-0836): campaign approved
       Dec 2026. Turns on by itself (checked every 30 min) or with Test connection on Site admin. Costs about
       $3/month (campaign $2 + number) plus fractions of a cent per text; $20 auto-recharge
-  - [ ] Send a real test text from a test season (captain links → Text), and check STOP / START replies
+  - [x] Real test text sent from a test season (captain links → Text): works
+  - [ ] Check STOP / START replies
   - [ ] Add the SMS consent checkbox (wording on /sms) to the league's registration form
 - [x] Mock draft links can be texted too (email and/or text)
 - [x] Status checks for email (Resend) and texting (Twilio): yellow banner for admins when either is off,
