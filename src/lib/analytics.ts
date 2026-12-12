@@ -1,8 +1,8 @@
 /**
- * League analytics from draft history: records, captain stats, rounds and league
- * trends. Pure (no database): the page loads the rows and passes them in.
- * Every list comes back best first with a score; the page shows the top few scores,
- * ties sharing a rank.
+ * League analytics from draft history: records, captain stats, rounds, positions and
+ * league trends. Pure (no database): the page loads the rows and passes them in.
+ * Every list comes back best first with a score (ties alphabetical by the league's
+ * sort); the page shows the top few scores, ties sharing a rank.
  */
 
 export interface HistoryRow {
@@ -31,7 +31,11 @@ export interface AnalyticsInput {
   teams: TeamRow[];
   /** Package deals each season (either direction) */
   links?: { seasonId: string; a: string; b: string }[];
+  /** Picks set before the draft (captains, package deals): nobody "took" them */
+  locked?: { seasonId: string; playerId: string }[];
   playerName: (id: string) => string;
+  /** Tie-break order (the league's default sort: first or last name) */
+  sortKey?: (id: string) => string;
   positions: { id: string; name: string; color: string }[];
 }
 
@@ -43,6 +47,8 @@ export interface Leader {
   score: number;
   /** 🔗: mostly package deals */
   chain?: boolean;
+  /** Tie-break (alphabetical by the league's sort) */
+  key?: string;
 }
 
 const LIMIT = 100;
@@ -51,7 +57,11 @@ const best = <T>(rows: T[], score: (r: T) => number) =>
     .map((r) => ({ r, s: score(r) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
-    .slice(0, LIMIT);
+    .slice(0, LIMIT * 2);
+
+/** Best first; ties alphabetical (by the league's default sort) */
+const order = (rows: Leader[]) =>
+  [...rows].sort((a, b) => b.score - a.score || (a.key ?? a.name).localeCompare(b.key ?? b.name)).slice(0, LIMIT);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -63,13 +73,13 @@ export function rankTies(scores: number[]): number[] {
 
 /** The entries whose score is among the `n` best distinct scores (ties all included) */
 export function topDistinct<T extends { score: number }>(rows: T[], n: number): T[] {
-  const cut = [...new Set(rows.map((r) => r.score))].sort((a, b) => b - a).slice(0, Math.max(1, n));
-  const keep = new Set(cut);
+  const keep = new Set([...new Set(rows.map((r) => r.score))].sort((a, b) => b - a).slice(0, Math.max(1, n)));
   return rows.filter((r) => keep.has(r.score));
 }
 
 export function computeAnalytics(input: AnalyticsInput) {
   const { seasons, history, teams, playerName } = input;
+  const keyOf = input.sortKey ?? playerName;
   const seasonIndex = new Map(seasons.map((s, i) => [s.id, i]));
   const seasonName = new Map(seasons.map((s) => [s.id, s.name]));
   const rows = history.filter((h) => seasonIndex.has(h.seasonId));
@@ -80,28 +90,34 @@ export function computeAnalytics(input: AnalyticsInput) {
   const draftedIndex = new Map(draftedSeasons.map((s, i) => [s.id, i]));
   const linked = new Set((input.links ?? []).flatMap((l) => [`${l.seasonId}:${l.a}|${l.b}`, `${l.seasonId}:${l.b}|${l.a}`]));
   const isDeal = (seasonId: string, a: string, b: string) => linked.has(`${seasonId}:${a}|${b}`);
+  const lockedSet = new Set((input.locked ?? []).map((l) => `${l.seasonId}:${l.playerId}`));
+  // The first player actually drafted each season (captains and package deals set beforehand don't count)
+  const firstPick = new Map(
+    draftedSeasons.flatMap((season) => {
+      const first = picked
+        .filter((h) => h.seasonId === season.id && !lockedSet.has(`${h.seasonId}:${h.playerId}`))
+        .sort((a, b) => a.overall! - b.overall!)[0];
+      return first ? [[season.id, first] as const] : [];
+    }),
+  );
 
   const byPlayer = new Map<string, HistoryRow[]>();
   for (const h of rows) byPlayer.set(h.playerId, [...(byPlayer.get(h.playerId) ?? []), h]);
   const players = [...byPlayer.entries()].map(([id, hs]) => {
     const sorted = [...hs].sort((a, b) => seasonIndex.get(a.seasonId)! - seasonIndex.get(b.seasonId)!);
-    return { id, name: playerName(id), rows: sorted, picks: sorted.filter((h) => !h.isCaptain && h.overall) };
+    return { id, name: playerName(id), key: keyOf(id), rows: sorted, picks: sorted.filter((h) => !h.isCaptain && h.overall) };
   });
   type P = (typeof players)[number];
+  const leader = (p: P, value: string, score: number, detail?: string): Leader => ({ name: p.name, key: p.key, value, score, detail });
 
   // ---- Player records
   const seasonsOf = (p: P) => new Set(p.rows.map((h) => h.seasonId)).size;
-  const mostSeasons: Leader[] = best(players, seasonsOf).map(({ r: p, s }) => ({ name: p.name, value: plural(s, "season"), score: s }));
+  const mostSeasons = best(players, seasonsOf).map(({ r: p, s }) => leader(p, plural(s, "season"), s));
 
   const titlesOf = (p: P) => p.rows.filter((h) => team(h)?.champion);
-  const mostTitles: Leader[] = best(players, (p) => titlesOf(p).length).map(({ r: p, s }) => ({
-    name: p.name,
-    value: `${s} 👑`,
-    detail: titlesOf(p)
-      .map((h) => seasonName.get(h.seasonId))
-      .join(", "),
-    score: s,
-  }));
+  const mostTitles = best(players, (p) => titlesOf(p).length).map(({ r: p, s }) =>
+    leader(p, `${s} 👑`, s, `Latest: ${seasonName.get(titlesOf(p).at(-1)!.seasonId)}`),
+  );
 
   // Taken in about the same spot every time: smallest spread between their earliest and latest pick (3+ drafts)
   const consistent: Leader[] = players
@@ -110,28 +126,21 @@ export function computeAnalytics(input: AnalyticsInput) {
       const spots = p.picks.map((h) => h.overall!);
       const lo = Math.min(...spots);
       const hi = Math.max(...spots);
-      return { p, lo, hi, range: hi - lo };
-    })
-    .sort((a, b) => a.range - b.range || b.p.picks.length - a.p.picks.length)
-    .slice(0, LIMIT)
-    .map(({ p, lo, hi, range }) => ({
-      name: p.name,
-      value: range === 0 ? `#${lo} every time` : `within ${plural(range, "pick")}`,
-      detail: `${range === 0 ? "" : `#${lo}–#${hi}, `}${plural(p.picks.length, "draft")}`,
-      // Smaller spread is better
-      score: 1000 - range,
-    }));
+      const mean = avg(spots);
+      const sd = Math.sqrt(avg(spots.map((x) => (x - mean) ** 2)));
+      return leader(
+        p,
+        hi === lo ? `#${lo} every time` : `within ${plural(hi - lo, "pick")}`,
+        1000 - (hi - lo),
+        hi === lo ? plural(p.picks.length, "draft") : `#${lo}–#${hi} · usually ±${sd.toFixed(1)} · ${plural(p.picks.length, "draft")}`,
+      );
+    });
 
-  const firstRounders: Leader[] = best(players, (p) => p.picks.filter((h) => h.round === 1).length).map(({ r: p, s }) => ({
-    name: p.name,
-    value: plural(s, "time"),
-    score: s,
-  }));
-  const numberOnes: Leader[] = best(players, (p) => p.picks.filter((h) => h.overall === 1).length).map(({ r: p, s }) => ({
-    name: p.name,
-    value: plural(s, "time"),
-    score: s,
-  }));
+  const firstCount = new Map<string, number>();
+  for (const h of firstPick.values()) firstCount.set(h.playerId, (firstCount.get(h.playerId) ?? 0) + 1);
+  const numberOnes = best(players, (p) => firstCount.get(p.id) ?? 0).map(({ r: p, s }) =>
+    leader(p, plural(s, "time"), s, `out of ${plural(seasonsOf(p), "season")} played`),
+  );
 
   // Seasons in a row (in league order, counting only seasons that had a draft)
   const streakOf = (p: P) => {
@@ -144,11 +153,7 @@ export function computeAnalytics(input: AnalyticsInput) {
     });
     return top;
   };
-  const longestStreak: Leader[] = best(players, streakOf).map(({ r: p, s }) => ({
-    name: p.name,
-    value: `${plural(s, "season")} in a row`,
-    score: s,
-  }));
+  const longestStreak = best(players, streakOf).map(({ r: p, s }) => leader(p, `${plural(s, "season")} in a row`, s));
   const captainsOf = (p: P) =>
     new Set(
       p.rows
@@ -156,51 +161,37 @@ export function computeAnalytics(input: AnalyticsInput) {
         .map((h) => team(h)?.captainId)
         .filter(Boolean),
     ).size;
-  const mostCaptains: Leader[] = best(players, captainsOf).map(({ r: p, s }) => ({ name: p.name, value: plural(s, "captain"), score: s }));
+  const mostCaptains = best(players, captainsOf).map(({ r: p, s }) => leader(p, plural(s, "captain"), s));
 
   // Draft spot from one season they played to the next
   const moves = players.flatMap((p) =>
-    p.picks.slice(1).map((h, i) => ({ name: p.name, change: p.picks[i].overall! - h.overall!, from: p.picks[i], to: h })),
+    p.picks.slice(1).map((h, i) => ({ p, change: p.picks[i].overall! - h.overall!, from: p.picks[i], to: h })),
   );
   const describe = (m: (typeof moves)[number]) =>
     `#${m.from.overall} (${seasonName.get(m.from.seasonId)}) → #${m.to.overall} (${seasonName.get(m.to.seasonId)})`;
-  const risers: Leader[] = best(moves, (m) => m.change).map(({ r: m, s }) => ({
-    name: m.name,
-    value: `▲ ${s}`,
-    detail: describe(m),
-    score: s,
-  }));
-  const fallers: Leader[] = best(moves, (m) => -m.change).map(({ r: m, s }) => ({
-    name: m.name,
-    value: `▼ ${s}`,
-    detail: describe(m),
-    score: s,
-  }));
+  const risers = best(moves, (m) => m.change).map(({ r: m, s }) => leader(m.p, `▲ ${s}`, s, describe(m)));
+  const fallers = best(moves, (m) => -m.change).map(({ r: m, s }) => leader(m.p, `▼ ${s}`, s, describe(m)));
 
   // ---- Captains
   const captains = new Map<string, TeamRow[]>();
   for (const t of teams.filter((t) => draftedIndex.has(t.seasonId))) captains.set(t.captainId, [...(captains.get(t.captainId) ?? []), t]);
-  const captainList = [...captains.entries()].map(([id, ts]) => ({
-    id,
-    name: playerName(id),
-    teams: ts,
-    wins: ts.filter((t) => t.champion).length,
-  }));
+  const captainList = [...captains.entries()].map(([id, ts]) => ({ id, teams: ts, wins: ts.filter((t) => t.champion).length }));
   const pct = (c: (typeof captainList)[number]) => Math.round((100 * c.wins) / c.teams.length);
-  const mostCaptained: Leader[] = best(captainList, (c) => c.teams.length).map(({ r: c, s }) => ({
-    name: c.name,
-    value: plural(s, "time"),
-    detail: c.wins ? `${c.wins} 👑 (${pct(c)}%)` : "no titles yet",
-    score: s,
-  }));
-  const captainTitles: Leader[] = best(captainList, (c) => c.wins).map(({ r: c, s }) => ({
-    name: c.name,
-    value: `${s} 👑`,
-    detail: `${pct(c)}% of ${plural(c.teams.length, "season")} as captain`,
-    score: s,
-  }));
+  const captainLeader = (id: string, value: string, score: number, detail?: string): Leader => ({
+    name: playerName(id),
+    key: keyOf(id),
+    value,
+    score,
+    detail,
+  });
+  const mostCaptained = best(captainList, (c) => c.teams.length).map(({ r: c, s }) =>
+    captainLeader(c.id, plural(s, "time"), s, c.wins ? `${c.wins} 👑 (${pct(c)}%)` : "no titles"),
+  );
+  const captainTitles = best(captainList, (c) => c.wins).map(({ r: c, s }) =>
+    captainLeader(c.id, `${s} 👑`, s, `out of ${plural(c.teams.length, "season")} as captain (${pct(c)}%)`),
+  );
 
-  // The player each captain drafted (or was packaged with) most, twice or more
+  // The player each captain had most (drafted or packaged), twice or more
   const pairs = new Map<string, { n: number; deals: number }>();
   for (const h of picked) {
     const c = team(h)?.captainId;
@@ -212,6 +203,7 @@ export function computeAnalytics(input: AnalyticsInput) {
     const [c, p] = key.split("|");
     return {
       name: `${playerName(c)} → ${playerName(p)}`,
+      key: `${keyOf(c)} ${keyOf(p)}`,
       value: plural(s, "time"),
       detail: v.deals ? `${v.deals} as a package deal` : undefined,
       chain: v.deals * 2 > v.n,
@@ -219,44 +211,38 @@ export function computeAnalytics(input: AnalyticsInput) {
     };
   });
 
-  // Which draft slot the champion picked from
+  // Which draft slot (round 1 order) the champion picked from
   const slotWins = new Map<number, number>();
   for (const t of teams)
     if (t.champion && t.draftSlot && draftedIndex.has(t.seasonId)) slotWins.set(t.draftSlot, (slotWins.get(t.draftSlot) ?? 0) + 1);
-  const winningSlots: Leader[] = [...slotWins.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .map(([slot, n]) => ({ name: `Pick #${slot} in round 1`, value: `${n} 👑`, score: n }));
+  const winningSlots: Leader[] = [...slotWins.entries()].map(([slot, n]) => ({
+    name: `Pick #${slot}`,
+    value: `${n} 👑`,
+    score: n,
+    key: String(slot).padStart(3, "0"),
+  }));
 
   // ---- Rounds: who goes in each round most often, and which position
   const roundCount = Math.max(0, ...picked.map((h) => h.round ?? 0));
-  const positionName = new Map(input.positions.map((p) => [p.id, p]));
+  const positionById = new Map(input.positions.map((p) => [p.id, p]));
   const rounds = Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => {
     const inRound = picked.filter((h) => h.round === round);
     const count = new Map<string, number>();
     for (const h of inRound) count.set(h.playerId, (count.get(h.playerId) ?? 0) + 1);
-    const most = Math.max(0, ...count.values());
-    const regulars =
-      most >= 2
-        ? [...count.entries()]
-            .filter(([, n]) => n === most)
-            .map(([id]) => playerName(id))
-            .sort()
-        : [];
+    // Everyone taken in this round twice or more, most first
+    const ranking = order(
+      [...count.entries()]
+        .filter(([, n]) => n >= 2)
+        .map(([id, n]) => ({ name: playerName(id), key: keyOf(id), value: plural(n, "time"), score: n })),
+    );
     const posCount = new Map<string, number>();
     for (const h of inRound) if (h.positionId) posCount.set(h.positionId, (posCount.get(h.positionId) ?? 0) + 1);
     const [topPos, topPosN] = [...posCount.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+    const pos = topPos ? positionById.get(topPos) : undefined;
     return {
       round,
-      picks: inRound.length,
-      regulars,
-      times: most,
-      position: topPos
-        ? {
-            name: positionName.get(topPos)?.name ?? "",
-            color: positionName.get(topPos)?.color ?? "",
-            share: Math.round((100 * topPosN) / inRound.length),
-          }
-        : null,
+      ranking,
+      position: pos ? { name: pos.name, color: pos.color, share: Math.round((100 * topPosN) / inRound.length) } : null,
     };
   });
 
@@ -272,10 +258,10 @@ export function computeAnalytics(input: AnalyticsInput) {
     // The first season is all new players by definition
     .slice(1);
 
-  const teammates = new Map<string, { seasons: number; titles: number; deals: number }>();
   const groups = new Map<string, HistoryRow[]>();
   for (const h of rows)
     if (h.teamName) groups.set(`${h.seasonId}:${h.teamName}`, [...(groups.get(`${h.seasonId}:${h.teamName}`) ?? []), h]);
+  const teammates = new Map<string, { seasons: number; titles: number; deals: number }>();
   for (const [key, members] of groups) {
     const seasonId = members[0].seasonId;
     const won = !!teamOf.get(key)?.champion;
@@ -291,27 +277,49 @@ export function computeAnalytics(input: AnalyticsInput) {
         });
       }
   }
-  const pairName = (k: string) =>
+  const groupName = (k: string) =>
     k
       .split("|")
-      .map((id) => playerName(id))
-      .join(" & ");
-  const duos: Leader[] = best([...teammates.entries()], ([, v]) => (v.seasons >= 2 ? v.seasons : 0)).map(({ r: [k, v], s }) => ({
-    name: pairName(k),
-    value: plural(s, "season"),
-    detail:
+      .map((id) => ({ name: playerName(id), key: keyOf(id) }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  const groupLeader = (k: string, value: string, score: number, detail?: string, chain?: boolean): Leader => {
+    const people = groupName(k);
+    return { name: people.map((p) => p.name).join(" & "), key: people.map((p) => p.key).join(" "), value, score, detail, chain };
+  };
+  const duos = best([...teammates.entries()], ([, v]) => (v.seasons >= 2 ? v.seasons : 0)).map(({ r: [k, v], s }) =>
+    groupLeader(
+      k,
+      plural(s, "season"),
+      s,
       [v.titles ? `${v.titles} 👑 together` : "", v.deals ? `${v.deals} as a package deal` : ""].filter(Boolean).join(" · ") || undefined,
-    chain: v.deals * 2 > v.seasons,
-    score: s,
-  }));
-  const winningDuos: Leader[] = best([...teammates.entries()], ([, v]) => (v.titles >= 2 ? v.titles : 0)).map(({ r: [k, v], s }) => ({
-    name: pairName(k),
-    value: `${s} 👑`,
-    detail: `teammates ${plural(v.seasons, "season")}${v.deals ? ` · ${v.deals} as a package deal` : ""}`,
-    chain: v.deals * 2 > v.seasons,
-    score: s,
-  }));
+      v.deals * 2 > v.seasons,
+    ),
+  );
+  const winningDuos = best([...teammates.entries()], ([, v]) => (v.titles >= 2 ? v.titles : 0)).map(({ r: [k, v], s }) =>
+    groupLeader(
+      k,
+      `${s} 👑`,
+      s,
+      `teammates ${plural(v.seasons, "season")}${v.deals ? ` · ${v.deals} as a package deal` : ""}`,
+      v.deals * 2 > v.seasons,
+    ),
+  );
 
+  // Groups of 3 and 4 who won together more than once
+  const groupWins = (size: number) => {
+    const counts = new Map<string, number>();
+    const combos = (ids: string[], k: number, start = 0, acc: string[] = []): string[][] =>
+      acc.length === k ? [acc] : ids.slice(start).flatMap((id, i) => combos(ids, k, start + i + 1, [...acc, id]));
+    for (const [key, members] of groups) {
+      if (!teamOf.get(key)?.champion) continue;
+      const ids = [...new Set(members.map((m) => m.playerId))].sort();
+      if (ids.length > 16) continue;
+      for (const c of combos(ids, size)) counts.set(c.join("|"), (counts.get(c.join("|")) ?? 0) + 1);
+    }
+    return order([...counts.entries()].filter(([, n]) => n >= 2).map(([k, n]) => groupLeader(k, `${n} 👑`, n)));
+  };
+
+  // ---- Positions
   const positions = input.positions
     .map((pos) => {
       const ps = picked.filter((h) => h.positionId === pos.id);
@@ -319,6 +327,23 @@ export function computeAnalytics(input: AnalyticsInput) {
     })
     .filter((p) => p.count > 0)
     .sort((a, b) => a.average - b.average);
+  const firstPosition = new Map<string, number>();
+  for (const h of firstPick.values()) if (h.positionId) firstPosition.set(h.positionId, (firstPosition.get(h.positionId) ?? 0) + 1);
+  const firstOff: Leader[] = order(
+    input.positions
+      .filter((p) => firstPosition.get(p.id))
+      .map((p) => ({ name: p.name, value: plural(firstPosition.get(p.id)!, "draft"), score: firstPosition.get(p.id)! })),
+  );
+  // Taken earliest at each position (2+ drafts there)
+  const positionStars = input.positions.flatMap((pos) => {
+    const leaders = order(
+      players
+        .map((p) => ({ p, spots: p.picks.filter((h) => h.positionId === pos.id).map((h) => h.overall!) }))
+        .filter((x) => x.spots.length >= 2)
+        .map((x) => leader(x.p, `#${avg(x.spots).toFixed(1)}`, 1000 - avg(x.spots), `average over ${plural(x.spots.length, "draft")}`)),
+    ).slice(0, 3);
+    return leaders.length ? [{ position: pos, leaders }] : [];
+  });
 
   return {
     totals: {
@@ -327,10 +352,31 @@ export function computeAnalytics(input: AnalyticsInput) {
       picks: picked.length,
       champions: teams.filter((t) => t.champion && draftedIndex.has(t.seasonId)).length,
     },
-    players: { mostSeasons, mostTitles, consistent, firstRounders, numberOnes, longestStreak, mostCaptains, risers, fallers },
-    captains: { mostCaptained, captainTitles, favorites, winningSlots },
+    players: {
+      mostSeasons: order(mostSeasons),
+      mostTitles: order(mostTitles),
+      consistent: order(consistent),
+      numberOnes: order(numberOnes),
+      longestStreak: order(longestStreak),
+      mostCaptains: order(mostCaptains),
+      risers: order(risers),
+      fallers: order(fallers),
+    },
+    captains: {
+      mostCaptained: order(mostCaptained),
+      captainTitles: order(captainTitles),
+      favorites: order(favorites),
+      winningSlots: order(winningSlots),
+    },
     rounds,
-    league: { returning, duos, winningDuos, positions },
+    league: {
+      returning,
+      duos: order(duos),
+      winningDuos: order(winningDuos),
+      winningTrios: groupWins(3),
+      winningQuartets: groupWins(4),
+    },
+    positions: { averages: positions, firstOff, stars: positionStars },
   };
 }
 

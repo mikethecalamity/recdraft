@@ -158,6 +158,7 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
 
   // Fixed widths: the table scrolls sideways on phones instead of squashing cells
   const selectable = visible.filter((r) => r.id).map((r) => r.id!);
+  const selectedRows = rows.filter((r) => r.id && selected.has(r.id));
   const allChecked = selectable.length > 0 && selectable.every((id) => selected.has(id));
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -234,22 +235,27 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm dark:bg-emerald-950/40">
           <span className="font-medium">{selected.size} selected</span>
-          <button
-            type="button"
-            disabled={bulkBusy}
-            onClick={() => markSelected(true)}
-            className="rounded-lg bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            Mark active
-          </button>
-          <button
-            type="button"
-            disabled={bulkBusy}
-            onClick={() => markSelected(false)}
-            className="rounded-lg border border-neutral-300 px-3 py-1 font-medium hover:bg-white disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          >
-            Mark inactive
-          </button>
+          {/* Only what applies: inactive players can be marked active, active ones inactive */}
+          {selectedRows.some((r) => !r.active) && (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => markSelected(true)}
+              className="rounded-lg bg-emerald-600 px-3 py-1 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              Mark active
+            </button>
+          )}
+          {selectedRows.some((r) => r.active) && (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => markSelected(false)}
+              className="rounded-lg border border-neutral-300 px-3 py-1 font-medium hover:bg-white disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            >
+              Mark inactive
+            </button>
+          )}
           <button type="button" onClick={() => setSelected(new Set())} className="px-2 py-1 text-neutral-500 hover:underline">
             Clear
           </button>

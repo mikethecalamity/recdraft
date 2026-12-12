@@ -29,10 +29,13 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
         {board("Most seasons", stats.players.mostSeasons)}
         {board("Most championships", stats.players.mostTitles, undefined, "No champions picked yet")}
         {board("Most consistent draft spot", stats.players.consistent, "Taken in about the same spot every time (3+ drafts)")}
-        {board("Most first-round picks", stats.players.firstRounders)}
-        {board("Most #1 overall picks", stats.players.numberOnes)}
+        {board(
+          "Most #1 overall picks",
+          stats.players.numberOnes,
+          "First player actually drafted (captains and package deals set beforehand don't count)",
+        )}
         {board("Longest streak", stats.players.longestStreak)}
-        {board("Played for the most captains", stats.players.mostCaptains)}
+        {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}
         {board("Biggest risers", stats.players.risers, "Draft spot, one season to their next")}
         {board("Biggest drops", stats.players.fallers, "Draft spot, one season to their next")}
       </Section>
@@ -46,49 +49,25 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
           "Captain → the player they had most. 🔗 mostly package deals",
           "No repeat picks yet",
         )}
-        {board("Winning draft spot", stats.captains.winningSlots, "Where each champion picked in round 1", "No champions picked yet")}
+        <Board
+          title="Winning draft spot"
+          note="Where each champion picked in round 1"
+          leaders={stats.captains.winningSlots}
+          n={1000}
+          empty="No champions picked yet"
+        />
       </Section>
 
       {stats.rounds.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Rounds</h2>
-          <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-            <table className="w-full text-sm">
-              <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500 dark:bg-neutral-900">
-                <tr>
-                  <th className="px-3 py-2">Round</th>
-                  <th className="px-3 py-2">Taken in this round most</th>
-                  <th className="px-3 py-2">Top position</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                {stats.rounds.map((r) => (
-                  <tr key={r.round}>
-                    <td className="px-3 py-2 font-semibold">R{r.round}</td>
-                    <td className="px-3 py-2">
-                      {r.regulars.length ? (
-                        <>
-                          <span className="font-medium">{r.regulars.join(", ")}</span>{" "}
-                          <span className="text-neutral-500">({r.times} times)</span>
-                        </>
-                      ) : (
-                        <span className="text-neutral-400">No one twice yet</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {r.position ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.position.color }} aria-hidden />
-                          {r.position.name} <span className="text-neutral-500">({r.position.share}%)</span>
-                        </span>
-                      ) : (
-                        <span className="text-neutral-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <p className="-mt-2 text-xs text-neutral-500">
+            Who&apos;s been taken in each round most. Tap a round to see the rest of its top {n}.
+          </p>
+          <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {stats.rounds.map((r) => (
+              <RoundRow key={r.round} round={r} n={n} />
+            ))}
           </div>
         </section>
       )}
@@ -99,14 +78,86 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
             <Returning rows={stats.league.returning} />
           </Card>
         )}
-        {stats.league.positions.length > 0 && (
-          <Card title="Positions" note="Average pick: lower means drafted earlier">
-            <Positions rows={stats.league.positions} />
-          </Card>
-        )}
         {board("Best duos", stats.league.duos, "Teammates the most seasons. 🔗 mostly package deals", "No repeat teammates yet")}
         {board("Winning duos", stats.league.winningDuos, "Won together the most. 🔗 mostly package deals", "No pair has won twice yet")}
+        {stats.league.winningTrios.length > 0 &&
+          board("Winning trios", stats.league.winningTrios, "Three teammates who won together more than once")}
+        {stats.league.winningQuartets.length > 0 &&
+          board("Winning quartets", stats.league.winningQuartets, "Four teammates who won together more than once")}
       </Section>
+
+      {stats.positions.averages.length > 0 && (
+        <Section title="Positions">
+          <Card title="How early each position goes" note="Average pick: lower means drafted earlier">
+            <Positions rows={stats.positions.averages} />
+          </Card>
+          {board("First off the board", stats.positions.firstOff, "Position of each draft's first pick (after captains and package deals)")}
+          {stats.positions.stars.map((p) => (
+            <Board
+              key={p.position.id}
+              title={`Top ${p.position.name}`}
+              note={`Taken earliest as a ${p.position.name.toLowerCase()} (2+ drafts)`}
+              leaders={p.leaders}
+              n={3}
+            />
+          ))}
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/** One round: its leader(s) on the line, the rest of the top N under a ▸ drop-down */
+function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number }) {
+  const [open, setOpen] = useState(false);
+  const shown = topDistinct(round.ranking, n);
+  const ranks = rankTies(shown.map((l) => l.score));
+  const leaders = shown.filter((_, i) => ranks[i] === 1);
+  const rest = shown.filter((_, i) => ranks[i] > 1);
+  return (
+    <div className="px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          disabled={!rest.length}
+          aria-expanded={open}
+          className="flex w-14 shrink-0 items-center gap-1 font-semibold disabled:cursor-default"
+        >
+          <span className={`text-xs text-neutral-400 transition-transform ${open ? "rotate-90" : ""} ${rest.length ? "" : "invisible"}`}>
+            ▶
+          </span>
+          R{round.round}
+        </button>
+        <span className="min-w-0 flex-1">
+          {leaders.length ? (
+            <>
+              <span className="font-medium">{leaders.map((l) => l.name).join(", ")}</span>{" "}
+              <span className="text-neutral-500">({leaders[0].value})</span>
+            </>
+          ) : (
+            <span className="text-neutral-400">No one twice yet</span>
+          )}
+        </span>
+        {round.position && (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-neutral-500">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: round.position.color }} aria-hidden />
+            {round.position.name} {round.position.share}%
+          </span>
+        )}
+      </div>
+      {open && rest.length > 0 && (
+        // Tree: the rest of the round's top N, tucked under it
+        <ol className="ml-7 mt-1 space-y-0.5 border-l border-neutral-200 pl-3 dark:border-neutral-800">
+          {rest.map((l, i) => (
+            <li key={`${l.name}-${i}`} className="flex items-baseline gap-2">
+              <span className="w-5 shrink-0 text-right text-xs text-neutral-400">{ranks[leaders.length + i]}</span>
+              <span className="min-w-0 flex-1">{l.name}</span>
+              <span className="shrink-0 text-neutral-500 tabular-nums">{l.value}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

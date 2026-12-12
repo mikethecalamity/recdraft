@@ -42,7 +42,7 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
   ]);
   const seasons = [...(seasonRows ?? [])].sort(compareSeasons);
   const ids = seasons.map((s) => s.id);
-  const [{ data: history }, { data: teamRows }, { data: links }] = ids.length
+  const [{ data: history }, { data: teamRows }, { data: links }, { data: lockedPicks }] = ids.length
     ? await Promise.all([
         supabase
           .from("draft_history")
@@ -69,8 +69,15 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
           .select("season_id, player_id, partner_id")
           .in("season_id", ids)
           .returns<{ season_id: string; player_id: string; partner_id: string }[]>(),
+        // Set before the draft (captains, package deals): not "taken" by anyone
+        supabase
+          .from("picks")
+          .select("season_id, player_id")
+          .in("season_id", ids)
+          .eq("is_locked", true)
+          .returns<{ season_id: string; player_id: string | null }[]>(),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
 
   const byId = new Map((players ?? []).map((p) => [p.id, p]));
   const champions = new Set(seasons.map((s) => s.champion_team_id).filter(Boolean));
@@ -100,6 +107,7 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
       champion: champions.has(t.id),
     })),
     links: (links ?? []).map((l) => ({ seasonId: l.season_id, a: l.player_id, b: l.partner_id })),
+    locked: (lockedPicks ?? []).filter((l) => l.player_id).map((l) => ({ seasonId: l.season_id, playerId: l.player_id! })),
     playerName: (id) => {
       const p = byId.get(id);
       return p ? `${p.first_name} ${p.last_name}`.trim() : "Unknown player";
