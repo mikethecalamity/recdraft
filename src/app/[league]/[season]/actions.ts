@@ -21,6 +21,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { fillForcedPicks } from "@/lib/auto-fill";
+import { sendText, textingStatus } from "@/lib/sms";
 
 type Result = { error?: string };
 
@@ -390,6 +391,36 @@ export async function emailCaptainLinks(
       // A double click within the same minute doesn't send twice
       idempotencyKey: `captain-link/${c.teamId}/${minute}`,
     });
+    results.push({ teamId: c.teamId, link, error });
+  }
+  return { results };
+}
+
+/**
+ * Texts each chosen captain their permanent link through Twilio, once the texting
+ * campaign is approved (see textingStatus). "BVLA via RecDraft: Hi Mike, ..."
+ */
+export async function textCaptainLinks(
+  leagueSlug: string,
+  seasonSlug: string,
+  teamIds: string[],
+): Promise<{ error?: string; results?: LinkResult[] }> {
+  const status = await textingStatus();
+  if (!status.ready) return { error: status.reason };
+  const r = await captainsForLinks(leagueSlug, seasonSlug);
+  if ("error" in r) return { error: r.error };
+  const links = await permanentLinks(r);
+  const results: LinkResult[] = [];
+  for (const c of r.captains) {
+    if (!teamIds.includes(c.teamId)) continue;
+    const link = links.get(c.teamId);
+    if (!c.phone || !link) {
+      results.push({ teamId: c.teamId, link, error: "No phone on file" });
+      continue;
+    }
+    const hi = c.firstName ? `Hi ${c.firstName}, here's` : "Here's";
+    const body = `${r.ctx.league.name} via RecDraft: ${hi} your captain link for the ${r.ctx.season.name} draft: ${link} Reply STOP to opt out.`;
+    const { error } = await sendText(c.phone, body);
     results.push({ teamId: c.teamId, link, error });
   }
   return { results };

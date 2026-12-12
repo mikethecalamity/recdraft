@@ -10,6 +10,7 @@ import { displayUrl } from "@/lib/url";
 import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, PrivacyButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
 import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
+import { textingStatus } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]">): Promise<Metadata> {
@@ -70,6 +71,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
     )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
   const contactOf = new Map((contactRows ?? []).map((c) => [c.player_id, c]));
+  const texting = await textingStatus();
   const captainContacts = data.teams.map((t) => ({
     teamId: t.id,
     playerId: t.captain_player_id,
@@ -117,6 +119,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
               seasonName={season.name}
               captains={captainContacts}
               teamNames={Object.fromEntries(data.teams.map((t) => [t.id, t.name]))}
+              texting={texting}
             />
           ))}
         {data.picks.length > 0 && (

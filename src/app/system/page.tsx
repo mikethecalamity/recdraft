@@ -1,3 +1,4 @@
+import { textingStatus } from "@/lib/sms";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/components/ui";
@@ -103,6 +104,7 @@ async function Dashboard() {
     }))
     .sort((a, b) => a.email.localeCompare(b.email));
   const openCount = open.count ?? 0;
+  const texting = await textingStatus();
   const topicLabel = new Map<string, string>(TOPICS.map((t) => [t.value, t.label]));
 
   return (
@@ -126,6 +128,17 @@ async function Dashboard() {
         <Stat label="Drafting now" value={drafting.size} />
         <Stat label="Accounts" value={users.data?.users.length ?? 0} />
       </div>
+
+      {/* Texting turns itself on once Twilio approves the campaign (checked every few minutes) */}
+      <p
+        className={`rounded-lg border px-4 py-2 text-sm ${
+          texting.ready
+            ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
+            : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        }`}
+      >
+        <span className="font-semibold">Texting: {texting.ready ? "on" : "off"}.</span> {texting.reason}
+      </p>
 
       <Card>
         <div className="flex items-center justify-between gap-2">

@@ -9,6 +9,7 @@ import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDate
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
+import { textingStatus, type TextingStatus } from "./sms";
 
 export interface BoardPlayer {
   id: string;
@@ -95,6 +96,8 @@ export interface BoardData {
    */
   pendingDeal: { teamName: string; player: string; partners: { id: string; name: string }[]; openRounds: number[] } | null;
   /** Only for admins: each captain's contact info, for sending login links */
+  /** Admins only: whether texts can go out through Twilio, and why not */
+  texting: TextingStatus | null;
   captainContacts: { teamId: string; playerId: string; name: string; phone: string | null; email: string | null }[] | null;
 }
 
@@ -392,6 +395,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
   }
 
   let captainContacts: BoardData["captainContacts"] = null;
+  // Admins: whether Send captain links can text (Twilio campaign approved)
+  const texting = viewer.isAdmin ? await textingStatus() : null;
   if (viewer.isAdmin) {
     const { data: rows } = await createAdminClient()
       .from("player_contacts")
@@ -456,6 +461,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     pickable,
     captain,
     captainContacts,
+    texting,
     locked,
     trades,
     mock,

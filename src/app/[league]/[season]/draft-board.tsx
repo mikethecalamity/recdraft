@@ -214,6 +214,7 @@ export function DraftBoard({
           seasonName={season.name}
           captains={data.captainContacts ?? []}
           teamNames={Object.fromEntries(teams.map((t) => [t.id, t.name]))}
+          texting={data.texting}
           onClose={closeLinks}
         />
       )}

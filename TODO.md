@@ -39,9 +39,8 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [x] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
   - [x] RecDraft email templates pasted into Supabase (links go through /auth/confirm)
-- [ ] Automatic texting (priority 2): send captains' login links by text automatically through a texting
-      service (e.g. Twilio: a few cents a text, plus US business-texting registration). Today the
-      "Send captain links" pop-up shows Text as "Coming soon" (a tap-to-text version is built but hidden)
+- [x] Automatic texting through Twilio: Send captain links texts from RecDraft once the A2P campaign is approved
+      (checked automatically; status on Site admin). Waiting on Twilio approval.
 - [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
       in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
 - [x] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
