@@ -16,9 +16,10 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return home;
 
   const db = createAdminClient();
+  // seasons!teams_season_id_fkey: seasons.champion_team_id is a second link between the two tables
   const { data: link } = await db
     .from("captain_links")
-    .select("team_id, captain_player_id, teams(captain_player_id, seasons(slug, archived_at, leagues(slug)))")
+    .select("team_id, captain_player_id, teams(captain_player_id, seasons!teams_season_id_fkey(slug, archived_at, leagues(slug)))")
     .eq("token", token)
     .maybeSingle<{
       team_id: string;
