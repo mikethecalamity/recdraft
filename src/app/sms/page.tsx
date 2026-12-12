@@ -71,7 +71,7 @@ export default function SmsPage() {
             Your number is used only for your league&apos;s draft messages. We never sell or share it, or your consent to get texts, for
             anyone&apos;s marketing. See the{" "}
             <Link href="/privacy" className={link}>
-              Privacy policy
+              Privacy Policy
             </Link>{" "}
             and{" "}
             <Link href="/terms" className={link}>

@@ -3,13 +3,13 @@ import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 import { LEGAL, operatorName } from "@/lib/legal";
 
-export const metadata = { title: "Terms" };
+export const metadata = { title: "Terms of Service" };
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 
 export default function TermsPage() {
   return (
-    <Page title="Terms of use">
+    <Page title="Terms of Service">
       <div className="space-y-6 text-neutral-700 dark:text-neutral-300">
         <p className="text-sm text-neutral-500">Last updated {LEGAL.updated}</p>
         <p>
@@ -73,7 +73,7 @@ export default function TermsPage() {
           </ul>
         </LegalSection>
 
-        <LegalSection title="Text messages">
+        <LegalSection title="SMS Terms">
           <p>
             RecDraft sends text messages for leagues, such as a captain&apos;s login link for the draft and draft updates. You get them only
             if your league admin added your number with your permission. How many depends on your league; usually a few per season.
@@ -90,7 +90,7 @@ export default function TermsPage() {
             </Link>{" "}
             and our{" "}
             <Link href="/privacy" className={link}>
-              Privacy policy
+              Privacy Policy
             </Link>
             .
           </p>

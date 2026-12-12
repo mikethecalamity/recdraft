@@ -3,13 +3,13 @@ import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 import { LEGAL, operatorName } from "@/lib/legal";
 
-export const metadata = { title: "Privacy" };
+export const metadata = { title: "Privacy Policy" };
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 
 export default function PrivacyPage() {
   return (
-    <Page title="Privacy policy">
+    <Page title="Privacy Policy">
       <div className="space-y-6 text-neutral-700 dark:text-neutral-300">
         <p className="text-sm text-neutral-500">Last updated {LEGAL.updated}</p>
         <p>This explains what {operatorName()} stores, why, who can see it, how long we keep it, and how to get it changed or removed.</p>
@@ -95,6 +95,9 @@ export default function PrivacyPage() {
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>We don&apos;t send marketing texts.</li>
+            <li className="font-medium">
+              We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.
+            </li>
             <li>
               We don&apos;t sell, rent or share phone numbers or text opt-in information with anyone for their own marketing or promotions.
               Text messaging originator opt-in data and consent are never shared with third parties, except the providers that deliver the
