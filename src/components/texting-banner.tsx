@@ -14,8 +14,7 @@ export async function TextingBanner({ siteAdmin, className = "" }: { siteAdmin: 
       className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-100 ${className} px-4 py-2 text-center text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100`}
     >
       <span>
-        <span className="font-semibold">Texting is off.</span> {status.reason} Captain and mock draft links go out by email until it&apos;s
-        back.
+        <span className="font-semibold">Texting is off.</span> {status.reason} Links can only be sent by email until it&apos;s back up.
       </span>
       {siteAdmin && <TestTextingButton />}
     </div>
