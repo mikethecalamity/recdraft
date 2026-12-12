@@ -29,7 +29,7 @@ const LINE = 34;
 function cardHeight(team: SheetTeam, cardWidth: number): number {
   const headerLines = team.name.length * 15 > cardWidth - 32 ? 2 : 1;
   const groups = team.groups.reduce((h, g) => h + (g.position ? 30 : 0) + g.players.length * LINE + 10, 0);
-  return 24 + headerLines * 34 + 80 + groups + 16;
+  return 24 + headerLines * 34 + 54 + groups + 16;
 }
 
 /** The roster sheet as a PNG: season title, then a grid of team cards. */
@@ -85,7 +85,7 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
                   textAlign: "center",
                   padding: "12px 16px",
                   background: t.color,
-                  color: t.text,
+                  color: "#111111", // team names always black
                   fontSize: 28,
                   fontWeight: 700,
                   borderBottom: "3px solid #111",
@@ -94,8 +94,7 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
                 {t.name}
               </div>
               {t.captain && (
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "12px 12px 8px" }}>
-                  <div style={{ display: "flex", fontSize: 22, fontStyle: "italic", color: "#555" }}>Captain</div>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "14px 12px 6px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 26, fontWeight: 700, color: "#111" }}>
                     <div
                       style={{
@@ -138,7 +137,6 @@ export async function rosterImage(title: string, subtitle: string, teams: SheetT
                         height: 24,
                       }}
                     >
-                      {g.color && <div style={{ display: "flex", width: 12, height: 12, borderRadius: 6, background: g.color }} />}
                       {g.position}
                     </div>
                   )}

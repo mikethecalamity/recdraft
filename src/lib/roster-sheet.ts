@@ -7,22 +7,23 @@
 
 /** Distinct, easy-on-the-eyes header colors */
 export const TEAM_COLORS = [
-  "#D4A373", // camel
-  "#A8DADC", // powder blue
-  "#F4D58D", // butter
-  "#B5C99A", // sage
-  "#E5989B", // dusty rose
-  "#9D8DF1", // lavender
-  "#F28C5B", // apricot
-  "#6CC4A1", // mint
-  "#C9ADA7", // mauve
-  "#7FB7E6", // sky
-  "#E9C46A", // saffron
-  "#90A955", // olive
-  "#F6BD60", // marigold
-  "#84A59D", // eucalyptus
-  "#CDB4DB", // lilac
-  "#FF9F9F", // coral
+  // Light enough that black team names read well on every one
+  "#E3B98F", // camel
+  "#B9E0E2", // powder blue
+  "#F7DF9E", // butter
+  "#C8D9B0", // sage
+  "#EDB6B8", // dusty rose
+  "#C9C0F5", // lavender
+  "#F7B892", // apricot
+  "#A8DEC6", // mint
+  "#DCC7C2", // mauve
+  "#B5D5F2", // sky
+  "#F0D48A", // saffron
+  "#C5D69B", // olive
+  "#F9CE8C", // marigold
+  "#B8CFC9", // eucalyptus
+  "#DECBE8", // lilac
+  "#FFC2C2", // coral
 ];
 
 /** Black or white text, whichever reads better on the color */
