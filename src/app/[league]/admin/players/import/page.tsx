@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ResetOnLeave } from "@/components/reset-on-leave";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
@@ -23,7 +24,9 @@ async function Import({ params }: { params: PageProps<"/[league]/admin/players/i
   return (
     <Page title="Import players" back={{ href: `/${league.slug}/admin/players`, label: "Players" }}>
       <p className="-mt-2 text-sm text-neutral-500">Add new players or update existing ones from a spreadsheet.</p>
-      <ImportPlayers slug={league.slug} />
+      <ResetOnLeave>
+        <ImportPlayers slug={league.slug} />
+      </ResetOnLeave>
     </Page>
   );
 }

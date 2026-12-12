@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ResetOnLeave } from "@/components/reset-on-leave";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
@@ -27,7 +28,9 @@ async function Import({ params }: { params: PageProps<"/[league]/admin/seasons/i
       <p className="-mt-2 text-sm text-neutral-500">
         Bring in a draft from before RecDraft so players&apos; history goes back further. The season is saved as finished.
       </p>
-      <ImportSeason leagueSlug={league.slug} baseUrl={`${await siteOrigin()}/${league.slug}`} currentYear={currentYear} />
+      <ResetOnLeave>
+        <ImportSeason leagueSlug={league.slug} baseUrl={`${await siteOrigin()}/${league.slug}`} currentYear={currentYear} />
+      </ResetOnLeave>
     </Page>
   );
 }
