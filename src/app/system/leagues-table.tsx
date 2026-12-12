@@ -22,6 +22,7 @@ export type LeagueRow = {
 /** Every league on the site, searchable by name, address or owner email. */
 export function LeaguesTable({ rows, accounts }: { rows: LeagueRow[]; accounts: { id: string; email: string }[] }) {
   const [managing, setManaging] = useState<string | null>(null);
+  const [showing, setShowing] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const term = q.trim().toLowerCase();
   const matches = term
@@ -55,13 +56,35 @@ export function LeaguesTable({ rows, accounts }: { rows: LeagueRow[]; accounts: 
                   )}
                 </p>
                 <p className="text-sm text-neutral-500">
-                  {r.owners.length ? `Owner: ${r.owners.map((o) => o.email).join(", ")}` : "No owner"} · {r.admins} admin
+                  {r.owners.length ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowing(showing === r.id ? null : r.id)}
+                      aria-expanded={showing === r.id}
+                      className="hover:text-neutral-800 dark:hover:text-neutral-200"
+                    >
+                      {r.owners.length === 1 ? "Owner" : "Owners"} {showing === r.id ? "▲" : "▼"}
+                    </button>
+                  ) : (
+                    "No owner"
+                  )}{" "}
+                  · {r.admins} admin
                   {r.admins === 1 ? "" : "s"} · {r.players} player{r.players === 1 ? "" : "s"} · {r.active} active of {r.seasons} season
                   {r.seasons === 1 ? "" : "s"} · since{" "}
                   {new Date(r.created).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
                 </p>
+                {showing === r.id && (
+                  <ul className="mt-1 space-y-0.5 text-sm text-neutral-600 dark:text-neutral-300">
+                    {r.owners.map((o) => (
+                      <li key={o.userId}>{o.email}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
               <div className="flex gap-3 text-sm">
+                <a href={`/${r.slug}`} className="text-neutral-500 hover:underline">
+                  Public page
+                </a>
                 <button
                   type="button"
                   onClick={() => setManaging(managing === r.id ? null : r.id)}
@@ -70,9 +93,6 @@ export function LeaguesTable({ rows, accounts }: { rows: LeagueRow[]; accounts: 
                 >
                   Owners
                 </button>
-                <a href={`/${r.slug}`} className="text-neutral-500 hover:underline">
-                  Public page
-                </a>
                 <a href={`/${r.slug}/admin`} className="font-medium text-violet-700 hover:underline dark:text-violet-400">
                   Open as admin
                 </a>
