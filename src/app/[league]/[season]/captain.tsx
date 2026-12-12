@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyIcon } from "@/components/copy-icon";
 import {
   DndContext,
   KeyboardSensor,
@@ -386,19 +387,28 @@ export function TeamSummary({
                 return (
                   <li key={id} className="min-w-0 py-1.5">
                     <p className="font-medium">{data.players[id]?.name}</p>
-                    <p className="flex flex-wrap gap-x-3 text-neutral-600 dark:text-neutral-300">
-                      {c?.phone && (
-                        <a href={`tel:${c.phone}`} className="hover:underline">
-                          {c.phone}
-                        </a>
-                      )}
-                      {c?.email && (
-                        <a href={`mailto:${c.email}`} className="min-w-0 break-all hover:underline">
-                          {c.email}
-                        </a>
-                      )}
-                      {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
-                    </p>
+                    {/* Contact info only once the results are final (locked) */}
+                    {done && (
+                      <p className="flex flex-wrap items-center gap-x-3 text-neutral-600 dark:text-neutral-300">
+                        {c?.phone && (
+                          <span className="inline-flex items-center">
+                            <a href={`tel:${c.phone}`} className="hover:underline">
+                              {c.phone}
+                            </a>
+                            <CopyIcon text={c.phone} label="Copy phone" />
+                          </span>
+                        )}
+                        {c?.email && (
+                          <span className="inline-flex min-w-0 items-center">
+                            <a href={`mailto:${c.email}`} className="min-w-0 break-all hover:underline">
+                              {c.email}
+                            </a>
+                            <CopyIcon text={c.email} label="Copy email" />
+                          </span>
+                        )}
+                        {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
+                      </p>
+                    )}
                   </li>
                 );
               })}

@@ -25,6 +25,24 @@ export function defaultTeamName(captainFirstName: string): string {
 }
 
 /**
+ * Default team names for a season's captains, in the same order: "Team Nate", or when
+ * two captains share a first name, their last initial too ("Team NateM", "Team NateG"),
+ * or the whole last name if that's shared as well. Matches default_team_name() in SQL.
+ */
+export function defaultTeamNames(captains: { first: string; last: string }[]): string[] {
+  const norm = (s: string) => s.trim().toLowerCase();
+  return captains.map((c, i) => {
+    const first = c.first.trim();
+    const last = c.last.trim();
+    const twins = captains.filter((o, j) => j !== i && norm(o.first) === norm(first));
+    if (!twins.length || !last) return `Team ${first}`;
+    const initial = last[0].toUpperCase();
+    const sameInitial = twins.some((o) => norm(o.last).charAt(0) === initial.toLowerCase());
+    return `Team ${first}${sameInitial ? last.replace(/\s+/g, "") : initial}`;
+  });
+}
+
+/**
  * Link that opens the phone's messaging app with every number filled in.
  * iOS needs the /open?addresses= form for group messages; Android takes a list.
  */

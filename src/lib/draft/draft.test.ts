@@ -9,6 +9,7 @@ import {
   openRounds,
   currentSlot,
   defaultTeamName,
+  defaultTeamNames,
   initialLockedPicks,
   isTeamComplete,
   lastUndoablePick,
@@ -519,5 +520,20 @@ describe("positions without a count (any number)", () => {
   it("still lets a team take hitters while there's room", () => {
     const s = anyHitters();
     expect(availablePlayers(s, [], "t3")).toContain("h5");
+  });
+});
+
+describe("defaultTeamNames", () => {
+  it("adds the last initial when captains share a first name", () => {
+    expect(
+      defaultTeamNames([
+        { first: "Nate", last: "Mensch" },
+        { first: "Nate", last: "Gale" },
+        { first: "Sam", last: "Lee" },
+      ]),
+    ).toEqual(["Team NateM", "Team NateG", "Team Sam"]);
+  });
+  it("uses the whole last name when initials match too", () => {
+    expect(defaultTeamNames([{ first: "nate", last: "Mensch" }, { first: "Nate ", last: "Miller" }])).toEqual(["Team nateMensch", "Team NateMiller"]);
   });
 });

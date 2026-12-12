@@ -78,6 +78,12 @@ function LeagueSettings({ league }: { league: League }) {
             placeholder="https://yourleague.com"
           />
         </Field>
+        <Checkbox
+          name="show_photos"
+          label="Show player photos on draft boards"
+          hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
+          defaultChecked={league.show_photos !== false}
+        />
         <Field label="Teams" hint="How many captains, one team each">
           <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />
         </Field>

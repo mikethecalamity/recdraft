@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultTeamNames } from "@/lib/draft";
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import { deleteTeam, removePackageDeal, savePackageDeal, saveTeam } from "../../actions";
@@ -132,6 +133,14 @@ export function CaptainsEditor({
   const dealChoices = players.filter((p) => onRoster.has(p.id));
   const options = (list: Option[], current: string) => list.filter((p) => p.id === current || !taken(current).has(p.id));
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? "";
+  // "Team Nate", or "Team NateM" / "Team NateG" when captains share a first name
+  const defaults = defaultTeamNames(
+    teams.map((t) => {
+      const [first = "", ...rest] = name(t.captainPlayerId).split(" ");
+      return { first, last: rest.join(" ") };
+    }),
+  );
+  const defaultNameOf = (key: string) => defaults[teams.findIndex((t) => t.key === key)] ?? "Team";
 
   return (
     <div className="space-y-4">
@@ -222,7 +231,7 @@ export function CaptainsEditor({
                 disabled={!!readOnlyReason}
                 onChange={(e) => patch(team.key, { name: e.target.value })}
                 onBlur={() => persistTeam(teams.find((t) => t.key === team.key)!)}
-                placeholder={`Team ${name(team.captainPlayerId).split(" ")[0]}`}
+                placeholder={defaultNameOf(team.key)}
                 className={`${inputClass} w-full`}
               />
             </label>

@@ -5,7 +5,7 @@ import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
-import { compareSeasons, defaultTeamName, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
+import { compareSeasons, defaultTeamNamesById, loadSeasonData, playerName, seasonDates, teamCaptains } from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
@@ -214,7 +214,8 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       id,
       name: nameOf(id),
       firstName: p.first_name,
-      photoPath: p.photo_path,
+      // League setting: no photos on draft boards
+      photoPath: league.show_photos === false ? null : p.photo_path,
       positionId: season.positions_enabled ? (positionOf.get(id) ?? null) : null,
       info: (fields ?? [])
         .filter((f) => p.field_values[f.id] !== undefined && p.field_values[f.id] !== "")
@@ -427,6 +428,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       ])
     : new Set<string>();
 
+  const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   return {
     league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(season.logo_path) },
     season: {
@@ -443,7 +445,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
       id: t.id,
       name: t.name,
       customName: t.custom_name ? t.name : "",
-      defaultName: defaultTeamName(data.players.get(t.captain_player_id)),
+      defaultName: teamDefaults.get(t.id)!,
       captainId: t.captain_player_id,
       slot: t.draft_slot,
     })),
@@ -499,7 +501,8 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
       .in("team_id", teamIds)
       .order("rank")
       .returns<{ team_id: string; player_id: string; rank: number }[]>(),
-    members.size
+    // Teammates' contact info is only shared once the results are final (locked)
+    members.size && data.season.status === "locked"
       ? db
           .from("player_contacts")
           .select("player_id, phone, email")

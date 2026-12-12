@@ -23,6 +23,8 @@ export interface League extends DraftSettingsRow {
   slug: string;
   name: string;
   homepage_url: string | null;
+  /** Player photos on draft boards (off: initials only). Missing before its migration runs. */
+  show_photos?: boolean;
   /** League logo in the photos bucket */
   logo_path: string | null;
   /** Only its admins and site admins can see it (not found for anyone else) */

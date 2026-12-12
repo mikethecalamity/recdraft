@@ -22,21 +22,24 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   const homepage = cleanUrl(formData.get("homepage_url"));
   if ("error" in homepage) return { error: homepage.error };
 
-  const { error } = await supabase
+  const settings = {
+    name,
+    homepage_url: homepage.url,
+    team_count: teamCount,
+    rounds,
+    format: oneOf<DraftFormat>(formData.get("format"), ["snake", "linear"], "snake"),
+    reverse_final_round: formData.get("reverse_final_round") === "on",
+    captain_on_team: formData.get("captain_on_team") === "on",
+    count_mode: oneOf<CountMode>(formData.get("count_mode"), ["exact", "at_least"], "exact"),
+    order_mode: oneOf<OrderMode>(formData.get("order_mode"), ["shuffle", "fixed"], "shuffle"),
+    positions_enabled: formData.get("positions_enabled") === "on",
+  };
+  let { error } = await supabase
     .from("leagues")
-    .update({
-      name,
-      homepage_url: homepage.url,
-      team_count: teamCount,
-      rounds,
-      format: oneOf<DraftFormat>(formData.get("format"), ["snake", "linear"], "snake"),
-      reverse_final_round: formData.get("reverse_final_round") === "on",
-      captain_on_team: formData.get("captain_on_team") === "on",
-      count_mode: oneOf<CountMode>(formData.get("count_mode"), ["exact", "at_least"], "exact"),
-      order_mode: oneOf<OrderMode>(formData.get("order_mode"), ["shuffle", "fixed"], "shuffle"),
-      positions_enabled: formData.get("positions_enabled") === "on",
-    })
+    .update({ ...settings, show_photos: formData.get("show_photos") === "on" })
     .eq("id", league.id);
+  // Before the show_photos column exists (migration not pushed yet): save the rest
+  if (error?.code === "PGRST204") ({ error } = await supabase.from("leagues").update(settings).eq("id", league.id));
   if (error) return { error: "Couldn't save settings." };
 
   refresh();

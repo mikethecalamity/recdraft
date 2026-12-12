@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { BoardCell } from "@/lib/board";
@@ -568,9 +569,9 @@ function Cell({
 
 type BoardTeam = BoardData["teams"][number];
 
-/** 2025 Fall - 3 (#9) - Ballers - Casey Brooks */
+/** 2025 Fall - R3 (#9) - Ballers - Casey Brooks */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
-  const parts = [h.round ? `${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", h.team, h.captain].filter(Boolean);
+  const parts = [h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", h.team, h.captain].filter(Boolean);
   return (
     <>
       <span className="font-medium">{h.season}</span>
@@ -793,14 +794,39 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
   const played = new Set(player.history.map((h) => h.seasonId));
   const oldest = data.earlierSeasons.findLastIndex((x) => played.has(x.id));
   const seasonsShown = data.earlierSeasons.slice(0, oldest + 1);
+  // Tap the photo to see it bigger; tap anywhere (or Escape) to shrink it back
+  const [zoomed, setZoomed] = useState(false);
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (zoomed) setZoomed(false);
+      else onClose();
+    };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
+  }, [onClose, zoomed]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+      {zoomed && photoUrl(player.photoPath) && (
+        <div
+          className="fixed inset-0 z-[60] flex cursor-zoom-out items-center justify-center bg-black/75 p-6"
+          onClick={(e) => {
+            e.stopPropagation();
+            setZoomed(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${player.name}'s photo`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo */}
+          <img
+            src={photoUrl(player.photoPath)!}
+            alt={player.name}
+            className="max-h-[80vh] w-[min(80vw,28rem)] rounded-2xl object-cover shadow-2xl motion-safe:animate-[zoom-in_150ms_ease-out]"
+          />
+        </div>
+      )}
       <div
         role="dialog"
         aria-modal="true"
@@ -809,7 +835,19 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
         className="max-h-[85vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl dark:bg-neutral-900"
       >
         <div className="flex items-center gap-4">
-          <Avatar player={player} size="h-20 w-20 text-2xl" />
+          {photoUrl(player.photoPath) ? (
+            <button
+              type="button"
+              onClick={() => setZoomed(true)}
+              aria-label={`See ${player.name}'s photo bigger`}
+              title="See bigger"
+              className="shrink-0 cursor-zoom-in rounded-full focus-visible:outline-2 focus-visible:outline-emerald-500"
+            >
+              <Avatar player={player} size="h-20 w-20 text-2xl" />
+            </button>
+          ) : (
+            <Avatar player={player} size="h-20 w-20 text-2xl" />
+          )}
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-bold">{player.name}</h2>
             {position && (
@@ -1485,7 +1523,7 @@ function ContactLines({ contact }: { contact?: { phone: string | null; email: st
   const rows = [
     { label: "Phone", value: contact?.phone ?? null, href: contact?.phone ? `tel:${contact.phone}` : "" },
     { label: "Email", value: contact?.email ?? null, href: contact?.email ? `mailto:${contact.email}` : "" },
-  ];
+  ].filter((r) => r.label !== "Email" || r.value); // no Email line when there isn't one
   return (
     <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
       {rows.map((r) => (
@@ -1504,38 +1542,5 @@ function ContactLines({ contact }: { contact?: { phone: string | null; email: st
         </div>
       ))}
     </dl>
-  );
-}
-
-function CopyIcon({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // No clipboard (e.g. plain http): let them copy it by hand
-      window.prompt(label, text);
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      aria-label={label}
-      title={copied ? "Copied" : label}
-      className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-    >
-      {copied ? (
-        <span className="block h-4 w-4 text-center text-xs leading-4 text-emerald-600">✓</span>
-      ) : (
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4" aria-hidden>
-          <rect x="7" y="7" width="10" height="10" rx="2" />
-          <path d="M13 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-        </svg>
-      )}
-    </button>
   );
 }

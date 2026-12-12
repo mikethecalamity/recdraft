@@ -38,3 +38,15 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Player photo popping out of its card */
+@keyframes zoom-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

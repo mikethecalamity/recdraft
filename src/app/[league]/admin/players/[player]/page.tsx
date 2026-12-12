@@ -174,7 +174,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
             {drafted.map(({ season, h }) => {
               const pos = h.position_id ? positionsById.get(h.position_id) : undefined;
               const parts = [
-                h.round ? `${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—",
+                h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—",
                 h.team_name,
                 h.team_name ? captains.get(`${season.id}:${h.team_name}`) : null,
               ].filter(Boolean);

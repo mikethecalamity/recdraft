@@ -1,6 +1,6 @@
 import "server-only";
 import { notFound } from "next/navigation";
-import { validateSeasonSetup, type SeasonSetup } from "./draft";
+import { defaultTeamNames, validateSeasonSetup, type SeasonSetup } from "./draft";
 import type { requireLeagueAdmin } from "./auth";
 import type { PackageDealRow, PickRow, Player, Position, Season, SeasonPlayerRow, Team } from "./types";
 
@@ -74,10 +74,11 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
       .returns<{ player_id: string; partner_id: string }[]>(),
   ]);
   const playersById = new Map((playersRes.data ?? []).map((p) => [p.id, p]));
+  const defaults = defaultTeamNamesById(teamsRes.data ?? [], (id) => playersById.get(id));
   const teams: Team[] = (teamsRes.data ?? [])
     .map((t) => ({
       ...t,
-      name: t.name || defaultTeamName(playersById.get(t.captain_player_id)),
+      name: t.name || defaults.get(t.id)!,
       custom_name: !!t.name,
     }))
     .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99) || a.name.localeCompare(b.name));
@@ -137,9 +138,17 @@ export async function loadSeasonData(supabase: Db, season: Season): Promise<Seas
   };
 }
 
-/** "Team Nate": used when a team has no name of its own. */
-export function defaultTeamName(captain: Pick<Player, "first_name"> | undefined): string {
-  return captain ? `Team ${captain.first_name}` : "Team";
+/**
+ * "Team Nate" for each team without a name of its own, keyed by team id. Captains who
+ * share a first name get their last initial ("Team NateM"); see defaultTeamNames.
+ */
+export function defaultTeamNamesById(
+  teams: { id: string; captain_player_id: string }[],
+  playerOf: (id: string) => Pick<Player, "first_name" | "last_name"> | undefined,
+): Map<string, string> {
+  const captains = teams.map((t) => playerOf(t.captain_player_id));
+  const names = defaultTeamNames(captains.map((c) => ({ first: c?.first_name ?? "", last: c?.last_name ?? "" })));
+  return new Map(teams.map((t, i) => [t.id, captains[i] ? names[i] : "Team"]));
 }
 
 export function playerName(p: Pick<Player, "first_name" | "last_name"> | undefined): string {
@@ -163,12 +172,28 @@ export async function teamCaptains(supabase: Db, seasonIds: string[]): Promise<M
   if (!seasonIds.length) return new Map();
   const { data } = await supabase
     .from("teams")
-    .select("season_id, name, captain:players!teams_captain_player_id_fkey(first_name, last_name)")
+    .select("id, season_id, name, captain_player_id, captain:players!teams_captain_player_id_fkey(first_name, last_name)")
     .in("season_id", seasonIds)
-    .returns<{ season_id: string; name: string | null; captain: Pick<Player, "first_name" | "last_name"> | null }[]>();
-  return new Map(
-    (data ?? []).map((t) => [`${t.season_id}:${t.name || defaultTeamName(t.captain ?? undefined)}`, playerName(t.captain ?? undefined)]),
-  );
+    .returns<
+      {
+        id: string;
+        season_id: string;
+        name: string | null;
+        captain_player_id: string;
+        captain: Pick<Player, "first_name" | "last_name"> | null;
+      }[]
+    >();
+  const rows = data ?? [];
+  const captainOf = new Map(rows.map((t) => [t.captain_player_id, t.captain ?? undefined]));
+  const defaults = new Map<string, string>();
+  for (const seasonId of new Set(rows.map((t) => t.season_id))) {
+    const names = defaultTeamNamesById(
+      rows.filter((t) => t.season_id === seasonId),
+      (id) => captainOf.get(id),
+    );
+    names.forEach((v, k) => defaults.set(k, v));
+  }
+  return new Map(rows.map((t) => [`${t.season_id}:${t.name || defaults.get(t.id)}`, playerName(t.captain ?? undefined)]));
 }
 
 /**

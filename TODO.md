@@ -3,7 +3,8 @@
 Running list, ordered from "finish the app" to "run it as a business". Work top to bottom.
 Checked items stay for a bit so we can see recent progress.
 
-Every time you pull: `npx supabase db push --remote` if there's a new migration.
+Every time there's a new migration: `npx supabase db push --remote` (the live site updates itself from
+GitHub; `git pull` is only needed for running it locally).
 
 ## 1. Finish the MVP
 
@@ -19,6 +20,19 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 - [x] Package deals on the season Roster page (🔗), shared with the Captains page; regular-player deals (chains allowed) pause the draft until an admin places the partner; more than one deal per player
 
 - [x] Edit board vs trades: approving a trade now swaps board spots (earliest for earliest), so Edit board keeps them; Edit board also works mid-draft
+- [x] Captain summary: teammates' contact info only after lock (not even sent to the browser before), copy
+      buttons next to each phone and email, no Email line when there isn't one (player cards too)
+- [x] Default team names: "Team NateM" / "Team NateG" when captains share a first name (whole last name if
+      the initial matches too); locked history updated to match
+- [x] New seasons can start from an imported season (captain deals come along in the round the partner was
+      drafted); "Also copy its players" takes every active player, contact info or not
+- [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history
+      rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
+- [ ] Captains' queue on desktop: also add "Add to my queue" in the player pop-up and a + on the Undrafted
+      list under the board (today the + is only on the Players tab)
+- [ ] Imported seasons: Archive/Unarchive to move one between Past and Active (stays locked as imported).
+      Turning an imported season into a regular one you can unlock/redraft is a bigger job (history and
+      board would be rebuilt; deals stored differently): only if really needed
 
 ## 2. First after the MVP
 
@@ -39,8 +53,15 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
   - [x] With the same provider: email the site admins when a contact message comes in
         (the inbox and red count already work without it)
   - [x] RecDraft email templates pasted into Supabase (links go through /auth/confirm)
-- [x] Automatic texting through Twilio: Send captain links texts from RecDraft once the A2P campaign is approved
-      (checked automatically; status on Site admin). Waiting on Twilio approval.
+- [x] Automatic texting through Twilio (Sole Proprietor A2P 10DLC, number (484) 699-0836): campaign approved
+      Dec 2026. Turns on by itself (checked every 30 min) or with Test connection on Site admin. Costs about
+      $3/month (campaign $2 + number) plus fractions of a cent per text; $20 auto-recharge
+  - [ ] Send a real test text from a test season (captain links → Text), and check STOP / START replies
+  - [ ] Add the SMS consent checkbox (wording on /sms) to the league's registration form
+- [x] Mock draft links can be texted too (email and/or text)
+- [x] Status checks for email (Resend) and texting (Twilio): yellow banner for admins when either is off,
+      Email/Texting lines and Test connection on Site admin. Supabase's own login emails (SMTP) can't be
+      checked from the app: if those stop, look at Supabase → Authentication → Emails
 - [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
       in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
 - [x] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
@@ -64,14 +85,20 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
 
 - [ ] Let search engines in: set ALLOW_INDEXING=true where the site is hosted (until then every page is noindex)
 
-- [ ] Deploy (e.g. Vercel) on recdraft.app (DNS on Cloudflare, records "DNS only"); update Supabase Site URL and redirect URLs; add
-      SITE_ADMIN_EMAILS to the hosting settings
+- [x] Deployed on Vercel at recdraft.app (DNS on Cloudflare, "DNS only"); pushes to main go live in about a
+      minute; Supabase Site URL and redirects updated; settings (keys) entered in Vercel
+- [x] Open pages notice a new deploy (/api/version, every 2 min and when you come back to the tab) and
+      reload themselves, or ask first if something was typed. Imports and bulk photos keep their work
+      through the reload. (Vercel Pro's Skew Protection would remove the 2-minute gap)
+- [ ] Vercel Pro once RecDraft is commercial (Hobby is for personal use; also adds Skew Protection)
 - [ ] Two-step verification (authenticator app) required for site admins
 - [ ] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on (if not already)
 - [ ] Suspend a league; turn new-league sign-ups on/off
 
 ## 4. Before opening it up to other leagues
 
+- [x] League setting: show player photos on draft boards (off = initials). First piece of the youth mode below
+- [x] Private leagues (Make private on the league dashboard): only admins see the league and its players
 - [ ] Youth leagues / privacy: a league setting for who can see its public pages, e.g.
       Public (today) · Names only (no photos, custom fields or history to the public) · Private (only
       people with access: admins, captains, and invited viewers or a share code, e.g. parents).
@@ -89,6 +116,17 @@ Every time you pull: `npx supabase db push --remote` if there's a new migration.
       payment/refund terms, and a plan field per league that the Site admin dashboard can change
 
 ## Done
+
+- [x] Site admins: add/remove owners of any league (pick an account or invite an email), owner list behind
+      Owners ▼; "Founder" for the SITE_ADMIN_EMAILS admins
+- [x] "Also a player" links itself when an admin's login email matches a player; owners can set it for anyone
+- [x] Player emails are optional (captains need a phone); captain login works without one
+- [x] Player pages addressed by id (/bvla/admin/players/<id>); old name links redirect
+- [x] Photos keep their original: the ✎ on a player's photo re-positions the circle any time; scroll wheel
+      zooms the cropper; bulk photos "Matched by file name"; no Ctrl+V hints (pasting still works)
+- [x] Import screens start fresh each visit; past seasons listed newest first; season link under its name
+- [x] Forgot password: real reset email, then back to the login page
+- [x] No real people's names in examples, placeholders or tests
 
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
 - [x] Admin mock draft (shuffle or fixed order, drag and drop, Clear), shown as a Mock draft tab once saved
