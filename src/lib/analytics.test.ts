@@ -35,6 +35,10 @@ const data = computeAnalytics({
     h("d", "s2", 1, "Team Bo"),
   ],
   teams: [t("s1", "Team Ann", "a", 1, true), t("s1", "Team Bo", "b", 2), t("s2", "Team Ann", "a", 2, true), t("s2", "Team Bo", "b", 1)],
+  links: [
+    { seasonId: "s1", a: "a", b: "c" },
+    { seasonId: "s2", a: "a", b: "c" },
+  ],
   playerName: (id) => names[id],
   positions: [],
 });
@@ -53,9 +57,21 @@ describe("computeAnalytics", () => {
     expect(data.league.winningDuos[0]).toMatchObject({ name: "Ann & Cy", value: "2 👑" });
     expect(data.captains.winningSlots.map((s) => s.value)).toEqual(["1 👑", "1 👑"]);
     expect(data.players.longestStreak[0].value).toBe("2 seasons in a row");
-    expect(data.league.returning).toEqual([
-      { season: "2025 Fall", returning: 0, new: 4 },
-      { season: "2026 Spring", returning: 4, new: 0 },
-    ]);
+    // The first season (all new) is left out
+    expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, new: 0 }]);
+  });
+});
+
+describe("ties and package deals", () => {
+  it("ranks ties together and keeps every tie in the top scores", async () => {
+    const { rankTies, topDistinct } = await import("./analytics");
+    expect(rankTies([10, 9, 9, 8, 8, 7])).toEqual([1, 2, 2, 4, 4, 6]);
+    const rows = [10, 9, 9, 8, 8, 7].map((score) => ({ score }));
+    expect(topDistinct(rows, 3).map((r) => r.score)).toEqual([10, 9, 9, 8, 8]);
+  });
+  it("marks pairs that were mostly package deals", () => {
+    expect(data.captains.favorites[0]).toMatchObject({ name: "Ann → Cy", chain: true });
+    expect(data.captains.favorites[1]).toMatchObject({ name: "Bo → Di", chain: false });
+    expect(data.league.winningDuos[0].chain).toBe(true);
   });
 });
