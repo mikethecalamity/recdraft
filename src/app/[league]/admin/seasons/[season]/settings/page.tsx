@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { MonthYear } from "@/components/month-year";
 import { NameSlug } from "@/components/name-slug";
-import { Card, Checkbox, Field, Input, Page, Radio } from "@/components/ui";
+import { Card, Checkbox, ComingSoon, Field, Input, Page, Radio } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
@@ -116,6 +116,7 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                 hint="Each captain fills one roster spot in the round you set on the Captains page"
                 defaultChecked={season.captain_on_team}
               />
+              <ComingSoon label="Auto-draft" hint="When a captain's time runs out, draft the top available player from their queue." />
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Players this season</legend>
                 <Radio

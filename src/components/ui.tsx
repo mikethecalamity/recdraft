@@ -36,6 +36,24 @@ export function Checkbox({ label, hint, ...props }: InputHTMLAttributes<HTMLInpu
   );
 }
 
+/** A setting that isn't built yet: greyed out, can't be ticked, marked "Coming soon". */
+export function ComingSoon({ label, hint }: { label: string; hint?: string }) {
+  return (
+    <label className="flex cursor-not-allowed items-start gap-3 opacity-60" title="Coming soon">
+      <input type="checkbox" disabled className="mt-1 h-4 w-4" />
+      <span>
+        <span className="text-sm font-medium">
+          {label}{" "}
+          <span className="ml-1 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            Coming soon
+          </span>
+        </span>
+        {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
 export function Radio({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
   return (
     <label className="flex items-start gap-3">

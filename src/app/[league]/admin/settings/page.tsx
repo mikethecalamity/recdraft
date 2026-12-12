@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { Card, Checkbox, Field, Input, Page, Radio } from "@/components/ui";
+import { Card, Checkbox, ComingSoon, Field, Input, Page, Radio } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
 import { saveLeagueSettings } from "../actions";
@@ -84,6 +84,10 @@ function LeagueSettings({ league }: { league: League }) {
           hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
           defaultChecked={league.show_photos !== false}
         />
+        <ComingSoon
+          label="Youth mode"
+          hint="For leagues with kids: tighter limits on what the public sees. Applies to every season and can't be changed per season."
+        />
         <Field label="Teams" hint="How many captains, one team each">
           <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />
         </Field>
@@ -150,6 +154,10 @@ function LeagueSettings({ league }: { league: League }) {
           label="Use positions"
           hint="Color-coded on the board, with an exact number of each per team"
           defaultChecked={league.positions_enabled}
+        />
+        <ComingSoon
+          label="Auto-draft"
+          hint="When a captain's time runs out, draft the top available player from their queue. Seasons can turn it off."
         />
         <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-800">
           <SubmitButton>Save</SubmitButton>

@@ -32,8 +32,6 @@ GitHub; `git pull` is only needed for running it locally).
       rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
 - [x] 👑 Season champion: picked on the season page once the draft is locked (archived and imported seasons
       too), one team per season; crown on the board's team name and in player histories
-- [ ] Captains' queue on desktop: also add "Add to my queue" in the player pop-up and a + on the Undrafted
-      list under the board (today the + is only on the Players tab)
 - [ ] Imported seasons: Archive/Unarchive to move one between Past and Active (stays locked as imported).
       Turning an imported season into a regular one you can unlock/redraft is a bigger job (history and
       board would be rebuilt; deals stored differently): only if really needed
@@ -73,7 +71,7 @@ GitHub; `git pull` is only needed for running it locally).
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
 - [x] Auto-fill forced picks: the only player a team can take, or a package deal that fits only one team's open spots exactly (exact-count seasons); undoing the pick that led to them takes them back
-- [ ] Auto-drafting (priority 5): when a captain's time runs out (or they're marked away), draft the top
+- [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
@@ -103,7 +101,7 @@ GitHub; `git pull` is only needed for running it locally).
 
 - [x] League setting: show player photos on draft boards (off = initials). First piece of the youth mode below
 - [x] Private leagues (Make private on the league dashboard): only admins see the league and its players
-- [ ] Youth leagues / privacy: a league setting for who can see its public pages, e.g.
+- [ ] Youth leagues / privacy ("Youth mode", league-only, shown as "Coming soon" in League settings): a league setting for who can see its public pages, e.g.
       Public (today) · Names only (no photos, custom fields or history to the public) · Private (only
       people with access: admins, captains, and invited viewers or a share code, e.g. parents).
       Private and names-only pages also ask search engines not to list them. Check what applies to
