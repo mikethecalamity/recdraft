@@ -66,7 +66,7 @@ export function PhotoCropper({
   useEffect(() => {
     zoomBy.current = (deltaY: number) => {
       setCircle((c) => {
-        const level = Math.min(4, Math.max(1, (max / c.d) * Math.exp(-deltaY * 0.0015)));
+        const level = Math.min(4, Math.max(1, (max / c.d) * Math.exp(-deltaY * 0.000375)));
         const d = max / level;
         return clamp({ d, x: c.x + (c.d - d) / 2, y: c.y + (c.d - d) / 2 });
       });

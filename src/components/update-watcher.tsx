@@ -64,7 +64,8 @@ export function UpdateWatcher() {
           onClick={() => {
             // Long forms (imports) save themselves first and pick up after the reload
             window.dispatchEvent(new Event(RELOADING));
-            window.location.reload();
+            // Give photo saving (IndexedDB) a moment to finish
+            setTimeout(() => window.location.reload(), 400);
           }}
           className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
         >

@@ -11,6 +11,9 @@ import { centerCrop, cropToJpeg, decodeImage, type Crop } from "@/lib/resize-ima
 import { createClient } from "@/lib/supabase/client";
 import { createPhotoUpload, setPlayerPhoto } from "../actions";
 import { uid } from "@/lib/uid";
+import { ReloadNotice } from "@/components/reload-notice";
+import { RELOADING } from "@/components/update-watcher";
+import { storeFiles, takeFiles } from "@/lib/tab-store";
 
 type PlayerOption = {
   id: string;
@@ -46,6 +49,37 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
 
   // Free thumbnail memory when leaving the page
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  // If RecDraft is updated while photos are waiting, keep them through the reload
+  const [stale, setStale] = useState(false);
+  const draftKey = `bulk-photos:${slug}`;
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
+  const keep = () =>
+    storeFiles(
+      draftKey,
+      latest.current
+        .filter((i) => i.state !== "saved" && i.blob)
+        .map((i) => ({ ...i, url: undefined, state: "ready" as const, error: undefined })),
+    );
+  useEffect(() => {
+    const save = () => void keep();
+    window.addEventListener(RELOADING, save);
+    // Back after a reload: put the waiting photos back
+    takeFiles<Item[]>(draftKey).then((saved) => {
+      if (!saved?.length) return;
+      const restored = saved.map((i) => {
+        const url = URL.createObjectURL(i.blob!);
+        urls.current.push(url);
+        return { ...i, url };
+      });
+      setItems((it) => [...restored, ...it]);
+    });
+    return () => window.removeEventListener(RELOADING, save);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function addFiles(list: FileList | File[]) {
     const files: File[] = [];
@@ -167,14 +201,26 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
     const db = createClient();
     for (const item of toSave) {
       patch(item.key, { state: "saving", error: undefined });
+      let ticket: Awaited<ReturnType<typeof createPhotoUpload>>;
       try {
-        const ticket = await createPhotoUpload(slug, item.playerId);
+        ticket = await createPhotoUpload(slug, item.playerId);
+      } catch {
+        // RecDraft was updated (or the connection dropped): this page can't save any more.
+        // Keep the photos for after a reload instead of failing every one.
+        patch(item.key, { state: "ready" });
+        await keep();
+        setStale(true);
+        break;
+      }
+      try {
         if ("error" in ticket) throw new Error(ticket.error);
         const { error } = await db.storage.from(PHOTO_BUCKET).uploadToSignedUrl(ticket.path, ticket.token, item.blob!, {
           contentType: "image/jpeg",
         });
         if (error) throw new Error("Upload failed.");
-        const saved = await setPlayerPhoto(slug, item.playerId, ticket.path);
+        const saved = await setPlayerPhoto(slug, item.playerId, ticket.path).catch(() => ({
+          error: "Couldn't finish saving. Reload and try again.",
+        }));
         if (saved.error) throw new Error(saved.error);
         patch(item.key, { state: "saved" });
       } catch (e) {
@@ -190,6 +236,9 @@ export function BulkPhotos({ slug, players }: { slug: string; players: PlayerOpt
 
   return (
     <div className="space-y-4">
+      {stale && (
+        <ReloadNotice message="RecDraft was just updated (or the connection dropped) while this page was open. Reload to finish; the photos that weren't saved yet will be waiting." />
+      )}
       {adjusting && (
         <PhotoCropper
           bitmap={adjusting.bitmap}
