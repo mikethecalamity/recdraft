@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import { isContactMatch, type NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
@@ -68,6 +68,15 @@ export function PlayersTable({
   const [rows, setRows] = useState<Row[]>(() => initial.map(toRow));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ by: nameSort === "last" ? "last_name" : "first_name", dir: 1 });
+  // The last sort picked in this browser sticks (e.g. after opening a player and coming back)
+  const sortKey = `recdraft:players-sort:${slug}`;
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(sortKey) ?? "null") as Sort | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring a browser-only setting after hydration
+      if (saved && (saved.by === "first_name" || saved.by === "last_name") && (saved.dir === 1 || saved.dir === -1)) setSort(saved);
+    } catch {}
+  }, [sortKey]);
   const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -123,7 +132,13 @@ export function PlayersTable({
   }
 
   function toggleSort(by: Sort["by"]) {
-    setSort((s) => (s.by === by ? { by, dir: s.dir === 1 ? -1 : 1 } : { by, dir: 1 }));
+    setSort((s) => {
+      const next: Sort = s.by === by ? { by, dir: s.dir === 1 ? -1 : 1 } : { by, dir: 1 };
+      try {
+        localStorage.setItem(sortKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   }
 
   /** Bulk: mark the checked players active or inactive. */
