@@ -1,5 +1,6 @@
 "use client";
 
+import { ZoomablePhoto } from "@/components/photo-zoom";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
@@ -196,8 +197,11 @@ function PlayerPhoto({ slug, player, editable }: { slug: string; player: PlayerW
       )}
       {url ? (
         <span className="relative block">
-          {/* eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo */}
-          <img src={url} alt="" className={`h-20 w-20 rounded-full object-cover ${busy ? "opacity-50" : ""}`} />
+          <ZoomablePhoto
+            src={url}
+            alt={`${player.first_name} ${player.last_name}`.trim()}
+            className={`block h-20 w-20 rounded-full object-cover ${busy ? "opacity-50" : ""}`}
+          />
           {editable && !busy && (
             <button
               type="button"
