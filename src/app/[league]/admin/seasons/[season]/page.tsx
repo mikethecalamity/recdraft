@@ -146,6 +146,16 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             Export draft ⤓
           </a>
         )}
+        {(season.status === "complete" || season.status === "locked") && (
+          <a
+            href={`/${league.slug}/${season.slug}/rosters`}
+            download
+            className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+            title="The teams as an image: captain on top, players by position, no picks or rounds"
+          >
+            Download rosters ⤓
+          </a>
+        )}
       </div>
       {/* The season's winner, once the draft is final (imported and archived seasons too) */}
       {season.status === "locked" && data.teams.length > 0 && (

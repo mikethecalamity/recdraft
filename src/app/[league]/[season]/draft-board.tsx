@@ -156,6 +156,19 @@ export function DraftBoard({
                   </a>
                 </>
               )}
+              {/* Team list as an image (no picks or rounds), once every pick is in */}
+              {(season.status === "complete" || season.status === "locked") && (
+                <>
+                  {(season.dates || season.linkUrl) && " · "}
+                  <a
+                    href={`/${league.slug}/${season.slug}/rosters`}
+                    download
+                    className="text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    Download rosters ⤓
+                  </a>
+                </>
+              )}
             </p>
           </div>
         </div>

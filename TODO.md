@@ -46,6 +46,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       for, risers/drops); captains (👑 as captain, times captain + win rate, favorite picks, winning draft
       spot); league (new vs returning chart, positions by average pick, best and winning duos)
 
+- [x] Download rosters ⤓ (season page and public board, once every pick is in): the teams as an image, each
+      team its own color (fixed, in draft order), captain on top with a gold C, players by position and
+      alphabetical, no picks or rounds. Font: Geist (assets/fonts, SIL Open Font License)
+
 ## 2. First after the MVP
 
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
