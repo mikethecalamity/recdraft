@@ -3,8 +3,9 @@
 Running list, ordered from "finish the app" to "run it as a business". Work top to bottom.
 Checked items stay for a bit so we can see recent progress.
 
-Every time there's a new migration: `npx supabase db push --remote` (the live site updates itself from
-GitHub; `git pull` is only needed for running it locally).
+Pushing to main updates everything by itself: Vercel deploys the site and Supabase's GitHub integration
+applies new migrations (supabase/migrations). `git pull` is only needed to run it locally. If a migration
+fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is the manual fallback.
 
 ## 1. Finish the MVP
 
