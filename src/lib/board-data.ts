@@ -394,7 +394,14 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
 
   let contacts: BoardData["contacts"] = null;
   if (season.status === "locked" && (viewer.isAdmin || viewer.captainOf.length)) {
-    const ids = [...new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)])];
+    let ids = [...new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)])];
+    // League privacy setting: captains may only see their own team's contact info
+    if (!viewer.isAdmin && league.captains_see_all_contacts === false) {
+      const mine = new Set<string>();
+      for (const t of data.teams) if (viewer.captainOf.includes(t.id)) mine.add(t.captain_player_id);
+      for (const pk of data.picks) if (viewer.captainOf.includes(pk.current_team_id)) mine.add(pk.player_id);
+      ids = ids.filter((id) => mine.has(id));
+    }
     const { data: rows } = ids.length
       ? await createAdminClient()
           .from("player_contacts")

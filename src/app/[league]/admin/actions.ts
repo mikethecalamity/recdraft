@@ -38,7 +38,6 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
     .from("leagues")
     .update({
       ...settings,
-      show_photos: formData.get("show_photos") === "on",
       name_sort: formData.get("name_sort") === "last" ? "last" : "first",
     })
     .eq("id", league.id);
@@ -48,6 +47,21 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
 
   refresh();
   return { message: "Saved. New seasons start with these settings." };
+}
+
+/** The Privacy card: photos on boards, and whose contact info captains see after lock. */
+export async function savePrivacySettings(slug: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { league, supabase } = await requireLeagueAdmin(slug);
+  const showPhotos = formData.get("show_photos") === "on";
+  let { error } = await supabase
+    .from("leagues")
+    .update({ show_photos: showPhotos, captains_see_all_contacts: formData.get("captains_see_all_contacts") === "all" })
+    .eq("id", league.id);
+  // Before the newer column exists (migration not applied yet): save the rest
+  if (error?.code === "PGRST204") ({ error } = await supabase.from("leagues").update({ show_photos: showPhotos }).eq("id", league.id));
+  if (error) return { error: "Couldn't save settings." };
+  refresh();
+  return { message: "Saved." };
 }
 
 export type SaveResult = { id: string; error?: never } | { id?: never; error: string };

@@ -6,7 +6,7 @@ import { AutoSaveForm } from "@/components/form";
 import { Card, ComingSoon, Field, Input, Page, Switch } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
-import { saveLeagueSettings } from "../actions";
+import { saveLeagueSettings, savePrivacySettings } from "../actions";
 import { FieldsEditor } from "../fields-editor";
 import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
@@ -43,6 +43,7 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
         <LogoEditor slug={league.slug} logoPath={league.logo_path} />
       </Card>
       <LeagueSettings league={league} />
+      <PrivacySettings league={league} />
       {league.positions_enabled && (
         <Card title="Positions">
           <PositionsEditor slug={league.slug} rounds={league.rounds} initial={positions ?? []} />
@@ -60,6 +61,42 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
         <SponsorsEditor slug={league.slug} initial={sponsors.map(toSponsor)} />
       </Card>
     </Page>
+  );
+}
+
+function PrivacySettings({ league }: { league: League }) {
+  return (
+    <Card title="Privacy">
+      <AutoSaveForm action={savePrivacySettings.bind(null, league.slug)} className="space-y-5">
+        <ComingSoon
+          label="Youth mode"
+          hint="For leagues with kids: turns on the safest choices below and locks them. Applies to every season and can't be changed per season."
+        />
+        <Switch
+          name="show_photos"
+          label="Show player photos on draft boards"
+          hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
+          defaultChecked={league.show_photos !== false}
+        />
+        <Segmented
+          name="captains_see_all_contacts"
+          label="Contact info for captains"
+          defaultValue={league.captains_see_all_contacts === false ? "team" : "all"}
+          options={[
+            {
+              value: "all",
+              label: "All players",
+              hint: "Once a season is locked, captains can tap anyone on the draft board to see their phone and email.",
+            },
+            {
+              value: "team",
+              label: "Their team only",
+              hint: "Once a season is locked, captains see phone numbers and emails for their own team only.",
+            },
+          ]}
+        />
+      </AutoSaveForm>
+    </Card>
   );
 }
 
@@ -95,16 +132,6 @@ function LeagueSettings({ league }: { league: League }) {
               hint: "Players are listed by last name everywhere: boards, rosters, analytics and the roster image.",
             },
           ]}
-        />
-        <Switch
-          name="show_photos"
-          label="Show player photos on draft boards"
-          hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
-          defaultChecked={league.show_photos !== false}
-        />
-        <ComingSoon
-          label="Youth mode"
-          hint="For leagues with kids: tighter limits on what the public sees. Applies to every season and can't be changed per season."
         />
         <Field label="Teams" hint="How many captains, one team each">
           <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />

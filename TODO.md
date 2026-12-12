@@ -99,6 +99,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
+- [x] League settings: Privacy card: Youth mode (coming soon; will set and lock the choices below), Show player photos,
+      and Contact info for captains after lock (All players, or Their team only)
 - [x] Player card and profile: Average / Most recent / Highest / Lowest pick (R3 (#32.6) · Season 2), counting every pick
       (★ / 🔗 next to seasons as captain or in a package deal; ★ when both); the average counts recent drafts more (each older draft 0.75× the next). Players tab
       can sort by Average pick (new players by their spot in the league's mock draft)
