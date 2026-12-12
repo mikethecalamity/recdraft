@@ -33,7 +33,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
         {board(
           "Most #1 overall picks",
           stats.players.numberOnes,
-          "First player actually drafted (captains and package deals set beforehand don't count)",
+          "First player actually drafted (captains and package deals set beforehand are excluded)",
         )}
         {board("Longest streak", stats.players.longestStreak)}
         {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}

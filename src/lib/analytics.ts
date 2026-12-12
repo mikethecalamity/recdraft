@@ -91,7 +91,7 @@ export function computeAnalytics(input: AnalyticsInput) {
   const linked = new Set((input.links ?? []).flatMap((l) => [`${l.seasonId}:${l.a}|${l.b}`, `${l.seasonId}:${l.b}|${l.a}`]));
   const isDeal = (seasonId: string, a: string, b: string) => linked.has(`${seasonId}:${a}|${b}`);
   const lockedSet = new Set((input.locked ?? []).map((l) => `${l.seasonId}:${l.playerId}`));
-  // The first player actually drafted each season (captains and package deals set beforehand don't count)
+  // The first player actually drafted each season (captains and package deals set beforehand are excluded)
   const firstPick = new Map(
     draftedSeasons.flatMap((season) => {
       const first = picked
