@@ -249,6 +249,13 @@ function OrderStep({
   const [mode, setMode] = useState<"ask" | "fixed">("ask");
   const [order, setOrder] = useState<string[]>([]);
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
+  // The chosen card lights up for a moment before the next step, so the tap shows (on phones too)
+  const [chosen, setChosen] = useState<string | null>(null);
+  const choose = (key: string, then: () => void) => {
+    setChosen(key);
+    setTimeout(then, 180);
+  };
+  const lit = (key: string) => (chosen === key ? " border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : "");
 
   if (mode === "ask") {
     return (
@@ -261,8 +268,8 @@ function OrderStep({
           {startFrom && (
             <button
               type="button"
-              onClick={startFrom.use}
-              className="rounded-xl border border-emerald-500 p-4 text-left hover:bg-emerald-50 sm:col-span-2 dark:hover:bg-emerald-950/40"
+              onClick={() => choose("start", startFrom.use)}
+              className={`rounded-xl border border-emerald-500 p-4 text-left hover:bg-emerald-50 sm:col-span-2 dark:hover:bg-emerald-950/40${lit("start")}`}
             >
               <span className="block font-semibold">📋 {startFrom.label}</span>
               <span className="text-sm text-neutral-500">Same order and picks, then change whatever you like</span>
@@ -270,16 +277,16 @@ function OrderStep({
           )}
           <button
             type="button"
-            onClick={() => onDone(shuffled(teams.map((t) => t.id)))}
-            className="rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
+            onClick={() => choose("shuffle", () => onDone(shuffled(teams.map((t) => t.id))))}
+            className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("shuffle")}`}
           >
             <span className="block font-semibold">🔀 Shuffle</span>
             <span className="text-sm text-neutral-500">Random order</span>
           </button>
           <button
             type="button"
-            onClick={() => setMode("fixed")}
-            className="rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
+            onClick={() => choose("fixed", () => setMode("fixed"))}
+            className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("fixed")}`}
           >
             <span className="block font-semibold">↕ Fixed order</span>
             <span className="text-sm text-neutral-500">Tap teams in the order they pick</span>
