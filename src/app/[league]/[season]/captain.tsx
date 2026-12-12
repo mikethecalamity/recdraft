@@ -99,7 +99,7 @@ export function ListToggle({ list, playerId }: { list: MyList; playerId: string 
   );
 }
 
-/** My queue, in order: drag rows up and down (on a phone, hold a row for a moment first). Taken players are greyed out. */
+/** My queue, in order: drag rows up and down (on a phone, hold a row for a moment first). Taken players, and ones the team can no longer take, drop off. */
 export function MyListView({
   list,
   data,
@@ -143,7 +143,8 @@ export function MyListView({
   if (!ids.length) {
     return (
       <p className="rounded-xl border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
-        Your list is empty. Tap <span className="font-semibold">+ List</span> next to players to rank who you want. Only you can see it.
+        Your queue is empty. Tap <span className="font-semibold">+</span> next to players on the Players tab to add them. Only you can see
+        it.
       </p>
     );
   }
