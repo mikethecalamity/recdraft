@@ -128,19 +128,25 @@ export async function removeAdmin(slug: string, userId: string): Promise<{ error
   return {};
 }
 
-/** "Also a player": links your admin login to your own player record (or unlinks with ""). */
-export async function setMyPlayer(slug: string, playerId: string): Promise<{ error?: string }> {
-  const { league, user, supabase, siteAdmin } = await requireLeagueAdmin(slug);
-  if (siteAdmin) return { error: "You're not an admin of this league." };
+/**
+ * "Also a player": links an admin's login to their player record (or unlinks with "").
+ * Anyone can set their own; owners can set it for every admin and owner.
+ */
+export async function setAdminPlayer(slug: string, userId: string, playerId: string): Promise<{ error?: string }> {
+  const { league, user, supabase, role } = await requireLeagueAdmin(slug);
+  if (userId !== user.id && role !== "owner") return { error: "Only owners can change that for someone else." };
+  const db = createAdminClient();
+  const { data: target } = await db.from("league_admins").select("user_id").eq("league_id", league.id).eq("user_id", userId).maybeSingle();
+  if (!target) return { error: "They're not an admin of this league." };
   if (playerId) {
     const { data: player } = await supabase.from("players").select("id").eq("id", playerId).eq("league_id", league.id).maybeSingle();
     if (!player) return { error: "Player not found." };
   }
-  const { error } = await createAdminClient()
+  const { error } = await db
     .from("league_admins")
     .update({ player_id: playerId || null })
     .eq("league_id", league.id)
-    .eq("user_id", user.id);
+    .eq("user_id", userId);
   if (error) return { error: "Couldn't save that." };
   refresh();
   return {};

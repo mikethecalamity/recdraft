@@ -1,10 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { setMyPlayer } from "./actions";
+import { setAdminPlayer } from "./actions";
 
-/** Your own row: which player you are, so you're recognized as a captain with this login. */
-export function MyPlayer({ slug, playerId, players }: { slug: string; playerId: string; players: { id: string; name: string }[] }) {
+/** Which player this admin is, so they're recognized as that player's captain with their login. */
+export function AdminPlayer({
+  slug,
+  userId,
+  playerId,
+  players,
+}: {
+  slug: string;
+  userId: string;
+  playerId: string;
+  players: { id: string; name: string }[];
+}) {
   const [value, setValue] = useState(playerId);
   const [state, setState] = useState<"idle" | "saved" | string>("idle");
   const [pending, start] = useTransition();
@@ -18,7 +28,7 @@ export function MyPlayer({ slug, playerId, players }: { slug: string; playerId: 
           const next = e.target.value;
           setValue(next);
           start(async () => {
-            const r = await setMyPlayer(slug, next);
+            const r = await setAdminPlayer(slug, userId, next);
             setState(r.error ?? "saved");
           });
         }}

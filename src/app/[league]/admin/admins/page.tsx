@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { AdminRole } from "@/lib/types";
 import { inviteAdmin } from "./actions";
 import { AdminRowControls, InviteRowControls } from "./admin-controls";
-import { MyPlayer } from "./my-player";
+import { AdminPlayer } from "./my-player";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/admins">): Promise<Metadata> {
   return leagueTitle(params, "Admins");
@@ -64,8 +64,9 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
   return (
     <Page title="Admins" back={{ href: `/${league.slug}/admin`, label: league.name }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins. If you also play,
-        pick yourself under &ldquo;Also a player&rdquo; so you can captain with this login.
+        Admins can change settings, manage players and seasons, and run drafts. Owners can also add and remove admins. Anyone who also plays
+        is linked under &ldquo;Also a player&rdquo; so they can captain with their login. RecDraft links them by itself when their login
+        email matches a player&apos;s email.
       </p>
 
       <Card>
@@ -82,8 +83,8 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
                 >
                   {a.role}
                 </span>
-                {a.user_id === user.id ? (
-                  <MyPlayer slug={league.slug} playerId={a.player_id ?? ""} players={playerList} />
+                {a.user_id === user.id || isOwner ? (
+                  <AdminPlayer slug={league.slug} userId={a.user_id} playerId={a.player_id ?? ""} players={playerList} />
                 ) : (
                   a.player_id && <span className="block text-sm text-neutral-500">Also a player: {playerName.get(a.player_id)}</span>
                 )}
