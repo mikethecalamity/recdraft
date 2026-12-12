@@ -23,7 +23,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/[league]
     positions: data.positions,
     captainOnTeam: true,
   });
-  const image = await rosterImage(data.season.name, `${data.league.name} · recdraft.app/${data.league.slug}/${data.season.slug}`, teams);
+  const image = await rosterImage(`${data.league.name} – ${data.season.name}`, "Made with RecDraft · recdraft.app", teams);
   const png = await image.arrayBuffer();
   return new Response(png, {
     headers: {
