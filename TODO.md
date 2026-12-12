@@ -99,7 +99,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       through the reload. (Vercel Pro's Skew Protection would remove the 2-minute gap)
 - [ ] Vercel Pro once RecDraft is commercial (Hobby is for personal use; also adds Skew Protection)
 - [ ] Two-step verification (authenticator app) required for site admins
-- [ ] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on (if not already)
+- [x] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on
 - [ ] Suspend a league; turn new-league sign-ups on/off
 
 ## 4. Before opening it up to other leagues
