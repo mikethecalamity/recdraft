@@ -1,3 +1,4 @@
+import { textingStatus } from "@/lib/sms";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
@@ -61,27 +62,36 @@ async function Mock({
   const editor = await leagueMockEditor(db, data);
   const { data: share } = await db
     .from("mock_draft_links")
-    .select("token, email, name")
+    .select("token, email, phone, name")
     .eq("season_id", season.id)
-    .maybeSingle<{ token: string; email: string | null; name: string | null }>();
+    .maybeSingle<{ token: string; email: string | null; phone: string | null; name: string | null }>();
   const shareLink = share ? `${await linkOrigin()}/m/${share.token}` : null;
   const pre = season.status === "setup";
 
   // First time: who's making it?
   if (pre && !editor.initial && !share && mode !== "self") {
-    const { data: contacts } = await db
-      .from("player_contacts")
-      .select("player_id, email")
-      .in("player_id", [...data.players.keys()])
-      .returns<{ player_id: string; email: string | null }[]>();
-    const withEmail = new Set((contacts ?? []).filter((c) => c.email?.trim()).map((c) => c.player_id));
+    const [{ data: contacts }, texting] = await Promise.all([
+      db
+        .from("player_contacts")
+        .select("player_id, email, phone")
+        .in("player_id", [...data.players.keys()])
+        .returns<{ player_id: string; email: string | null; phone: string | null }[]>(),
+      textingStatus(),
+    ]);
+    const contactOf = new Map((contacts ?? []).map((c) => [c.player_id, c]));
+    // Anyone with an email, or a phone once texting is on
     const people = [...data.players.values()]
-      .filter((p) => withEmail.has(p.id))
-      .map((p) => ({ id: p.id, name: playerName(p) }))
+      .map((p) => ({
+        id: p.id,
+        name: playerName(p),
+        email: !!contactOf.get(p.id)?.email?.trim(),
+        phone: !!contactOf.get(p.id)?.phone?.trim(),
+      }))
+      .filter((p) => p.email || (texting.ready && p.phone))
       .sort((a, b) => a.name.localeCompare(b.name));
     return (
       <Page title="Add mock draft" back={{ href: back, label: season.name }}>
-        <WhoMakesIt leagueSlug={league.slug} seasonSlug={season.slug} people={people} selfHref="?mode=self" />
+        <WhoMakesIt leagueSlug={league.slug} seasonSlug={season.slug} people={people} texting={texting} selfHref="?mode=self" />
       </Page>
     );
   }
@@ -93,7 +103,7 @@ async function Mock({
           leagueSlug={league.slug}
           seasonSlug={season.slug}
           link={shareLink}
-          who={share.name ?? share.email ?? "someone"}
+          who={share.name ?? share.email ?? share.phone ?? "someone"}
           open={pre}
         />
       )}

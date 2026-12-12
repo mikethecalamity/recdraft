@@ -21,6 +21,7 @@ import { type MockPick } from "@/lib/mock";
 import { saveLeagueMock } from "@/lib/mock-editor-data";
 import { linkOrigin } from "@/lib/site-url";
 import { fillForcedPicks } from "@/lib/auto-fill";
+import { sendText, textingStatus, toE164 } from "@/lib/sms";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode, Season } from "@/lib/types";
@@ -708,40 +709,69 @@ export async function saveMockDraft(
 export async function shareMockDraft(
   leagueSlug: string,
   seasonSlug: string,
-  input: { email?: string; playerId?: string },
-): Promise<{ error?: string; link?: string; emailError?: string }> {
+  input: { email?: string; phone?: string; playerId?: string; byEmail: boolean; byText: boolean },
+): Promise<{ error?: string; link?: string; emailed?: string; texted?: string; emailError?: string; textError?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts can only be shared before the draft starts." };
   const db = createAdminClient();
   let email = (input.email ?? "").trim().toLowerCase();
+  let phone = (input.phone ?? "").trim();
   let name: string | null = null;
   if (input.playerId) {
     const { data: player } = await db
       .from("players")
-      .select("first_name, last_name, player_contacts(email)")
+      .select("first_name, last_name, player_contacts(email, phone)")
       .eq("id", input.playerId)
       .eq("league_id", league.id)
-      .maybeSingle<{ first_name: string; last_name: string; player_contacts: { email: string | null } | null }>();
+      .maybeSingle<{ first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }>();
     if (!player) return { error: "Player not found." };
     name = `${player.first_name} ${player.last_name}`.trim();
     email = player.player_contacts?.email?.trim().toLowerCase() ?? "";
-    if (!email) return { error: `${name} has no email on file.` };
+    phone = player.player_contacts?.phone?.trim() ?? "";
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+  const byEmail = input.byEmail && !!email;
+  const byText = input.byText && !!phone;
+  if (!byEmail && !byText)
+    return { error: input.playerId ? `${name} has no ${input.byText ? "phone" : "email"} on file.` : "Enter an email or a phone number." };
+  if (byEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+  if (byText) {
+    const status = await textingStatus();
+    if (!status.ready) return { error: `Texting isn't available yet: ${status.reason}` };
+    if (!toE164(phone)) return { error: "That phone number doesn't look right." };
+  }
 
   const { data: existing } = await db.from("mock_draft_links").select("token").eq("season_id", season.id).maybeSingle<{ token: string }>();
   const token = existing?.token ?? randomBytes(18).toString("base64url");
-  const { error } = await db
-    .from("mock_draft_links")
-    .upsert({ season_id: season.id, token, email, name, created_by: user.email ?? null, created_at: new Date().toISOString() });
+  const { error } = await db.from("mock_draft_links").upsert({
+    season_id: season.id,
+    token,
+    email: email || null,
+    phone: phone || null,
+    name,
+    created_by: user.email ?? null,
+    created_at: new Date().toISOString(),
+  });
   if (error) return { error: "Couldn't share it." };
 
   const link = `${await linkOrigin()}/m/${token}`;
-  const content = mockLinkEmail({ name: name?.split(" ")[0] ?? "", league: league.name, season: season.name, link });
-  const sent = await sendEmail({ from: leagueSender(league), to: email, ...content });
-  refresh();
-  return { link, emailError: sent.error };
+  const first = name?.split(" ")[0] ?? "";
+  const result: { link: string; emailed?: string; texted?: string; emailError?: string; textError?: string } = { link };
+  if (byEmail) {
+    const content = mockLinkEmail({ name: first, league: league.name, season: season.name, link });
+    const sent = await sendEmail({ from: leagueSender(league), to: email, ...content });
+    if (sent.error) result.emailError = sent.error;
+    else result.emailed = email;
+  }
+  if (byText) {
+    const hi = first ? `Hi ${first}, you've` : "You've";
+    const body = `${league.name} via RecDraft: ${hi} been asked to make the mock draft for the ${season.name} draft: ${link} Reply STOP to opt out.`;
+    const sent = await sendText(phone, body);
+    if (sent.error) result.textError = sent.error;
+    else result.texted = phone;
+  }
+  // The page switches to "Shared with …" when the admin taps Done
+  return result;
 }
 
 /** Stops sharing: the guest link no longer works. */
