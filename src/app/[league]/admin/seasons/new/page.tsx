@@ -28,7 +28,8 @@ async function NewSeason({ params }: { params: PageProps<"/[league]/admin/season
   const { league, supabase } = await requireLeagueAdmin(slug);
   const currentYear = new Date().getFullYear(); // after the request-time data above
   const { data } = await supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>();
-  const seasons = (data ?? []).filter((s) => !s.is_historical).sort(compareSeasons);
+  // Imported seasons work as a starting point too
+  const seasons = (data ?? []).slice().sort(compareSeasons);
   const latest = seasons.at(-1);
 
   return (
@@ -55,6 +56,7 @@ async function NewSeason({ params }: { params: PageProps<"/[league]/admin/season
                     .map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
+                        {s.is_historical ? " (imported)" : ""}
                       </option>
                     ))}
                   <option value="">League settings (blank season)</option>
