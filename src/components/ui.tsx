@@ -1,7 +1,6 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
-const inputClass =
-  "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900";
+const inputClass = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -58,7 +57,18 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   );
 }
 
-export function Page({ title, back, children }: { title: string; back?: { href: string; label: string }; children: ReactNode }) {
+export function Page({
+  title,
+  back,
+  actions,
+  children,
+}: {
+  title: string;
+  back?: { href: string; label: string };
+  /** Shown at the right end of the title line */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
       {back && (
@@ -66,7 +76,14 @@ export function Page({ title, back, children }: { title: string; back?: { href: 
           ← {back.label}
         </a>
       )}
-      <h1 className="text-2xl font-bold">{title}</h1>
+      {actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {actions}
+        </div>
+      ) : (
+        <h1 className="text-2xl font-bold">{title}</h1>
+      )}
       {children}
     </main>
   );

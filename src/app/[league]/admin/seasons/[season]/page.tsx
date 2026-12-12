@@ -84,7 +84,15 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
   const link = "font-medium text-emerald-700 hover:underline dark:text-emerald-400";
 
   return (
-    <Page title={season.name} back={{ href: `/${league.slug}/admin`, label: "League" }}>
+    <Page
+      title={season.name}
+      back={{ href: `/${league.slug}/admin`, label: "League" }}
+      actions={
+        season.status === "setup" && !season.archived_at ? (
+          <PrivacyButton leagueSlug={league.slug} seasonSlug={season.slug} isPrivate={season.is_private} />
+        ) : undefined
+      }
+    >
       {season.link_url && (
         <p className="-mt-4 text-sm">
           <a
@@ -137,11 +145,6 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           >
             Export draft ⤓
           </a>
-        )}
-        {season.status === "setup" && !season.archived_at && (
-          <span className="ml-auto">
-            <PrivacyButton leagueSlug={league.slug} seasonSlug={season.slug} isPrivate={season.is_private} />
-          </span>
         )}
       </div>
       {/* The season's winner, once the draft is final (imported and archived seasons too) */}
