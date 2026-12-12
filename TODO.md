@@ -84,6 +84,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)
 - [ ] Mock drafts: "auto-pick by priority list" to simulate the rest
+- [x] /<league>/live: the running draft's board (one live), the league home (none), or a short list to pick
+      from (more than one). "live" and "now" are reserved season addresses
 - [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
       RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
       maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
