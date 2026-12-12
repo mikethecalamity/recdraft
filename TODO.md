@@ -23,7 +23,9 @@ GitHub; `git pull` is only needed for running it locally).
 - [x] Captain summary: teammates' contact info only after lock (not even sent to the browser before), copy
       buttons next to each phone and email, no Email line when there isn't one (player cards too)
 - [x] Default team names: "Team NateM" / "Team NateG" when captains share a first name (whole last name if
-      the initial matches too); locked history updated to match
+      the initial matches too). Only for seasons not yet locked; locked seasons keep "Team Nate" and their history
+- [x] Team names in a season must be clearly different (fuzzy: "Fuzzy Dice" vs "Fuzzzy Die" is refused),
+      on the Captains page and when renaming from the board
 - [x] New seasons can start from an imported season (captain deals come along in the round the partner was
       drafted); "Also copy its players" takes every active player, contact info or not
 - [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history

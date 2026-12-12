@@ -1,5 +1,6 @@
 "use server";
 
+import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
 import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
 import { fitMock, type MockPick } from "@/lib/mock";
@@ -16,7 +17,7 @@ import {
   validatePick,
   validateTrade,
 } from "@/lib/draft";
-import { loadSeasonData } from "@/lib/seasons";
+import { defaultTeamNamesById, loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
@@ -291,6 +292,18 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
   }
 
   const clean = name.trim().slice(0, 40);
+  // Names must be clearly different from the other teams' ("Fuzzy Dice" vs "Fuzzzy Die")
+  const own = data.teams.find((t) => t.id === teamId)!;
+  const ownDefault = defaultTeamNamesById(data.teams, (id) => data.players.get(id)).get(teamId);
+  const clash =
+    clean &&
+    clean !== ownDefault &&
+    clean !== own.name &&
+    tooSimilarTeamName(
+      clean,
+      data.teams.filter((t) => t.id !== teamId).map((t) => t.name),
+    );
+  if (clash) return { error: `"${clean}" is too close to "${clash}". Pick a name that's clearly different.` };
   const { error } = await db
     .from("teams")
     .update({ name: clean || null })

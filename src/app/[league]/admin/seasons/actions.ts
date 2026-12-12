@@ -1,5 +1,6 @@
 "use server";
 
+import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
@@ -22,7 +23,7 @@ import { saveLeagueMock } from "@/lib/mock-editor-data";
 import { linkOrigin } from "@/lib/site-url";
 import { fillForcedPicks } from "@/lib/auto-fill";
 import { sendText, textingStatus, toE164 } from "@/lib/sms";
-import { captainContactProblems, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
+import { captainContactProblems, defaultTeamNamesById, loadSeason, loadSeasonData, playerName, seasonProblems } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CountMode, DraftFormat, FormState, OrderMode, Season } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
@@ -414,6 +415,20 @@ export async function saveTeam(
   }
   // No name = "Team <captain's first name>", which follows the captain
   const name = input.name?.trim() || null;
+  // Names must be clearly different from the other teams' ("Fuzzy Dice" vs "Fuzzzy Die")
+  if (name) {
+    const data = await seasonData(ctx.seasonId);
+    const own = data.teams.find((t) => t.id === input.teamId);
+    const ownDefault = own ? defaultTeamNamesById(data.teams, (id) => data.players.get(id)).get(own.id) : undefined;
+    const clash =
+      name !== ownDefault &&
+      name !== own?.name &&
+      tooSimilarTeamName(
+        name,
+        data.teams.filter((t) => t.id !== input.teamId).map((t) => t.name),
+      );
+    if (clash) return { error: `"${name}" is too close to "${clash}". Pick a name that's clearly different.` };
+  }
 
   if (input.teamId) {
     const update = renameOnly ? { name } : { name, captain_player_id: player.id, captain_round: input.captainRound };

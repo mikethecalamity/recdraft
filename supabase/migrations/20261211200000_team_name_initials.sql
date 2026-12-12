@@ -79,13 +79,13 @@ begin
 end;
 $$;
 
--- Locked seasons already wrote "Team Nate" into history: move them to the new names,
--- using the team each player ended up on
-update draft_history h
-set team_name = default_team_name(t.season_id, t.captain_player_id)
-from picks p
-join teams t on t.id = p.current_team_id
-where p.season_id = h.season_id
-  and p.player_id = h.player_id
+-- Seasons already locked keep the names in their history ("Team Nate"): pin those
+-- names on their teams so the board keeps matching. History itself isn't changed.
+update teams t
+set name = 'Team ' || c.first_name
+from players c, seasons s
+where c.id = t.captain_player_id
+  and s.id = t.season_id
+  and s.status = 'locked'
   and t.name is null
-  and h.team_name is distinct from default_team_name(t.season_id, t.captain_player_id);
+  and default_team_name(t.season_id, t.captain_player_id) <> 'Team ' || c.first_name;
