@@ -44,7 +44,9 @@ export function AdminRowControls({
             type="button"
             disabled={pending}
             className={`${linkButton} text-emerald-700 dark:text-emerald-400`}
-            onClick={() => confirm(`Make ${name} an owner? Owners can add and remove admins.`) && run(() => setAdminRole(slug, userId, "owner"))}
+            onClick={() =>
+              confirm(`Make ${name} an owner? Owners can add and remove admins.`) && run(() => setAdminRole(slug, userId, "owner"))
+            }
           >
             Make owner
           </button>

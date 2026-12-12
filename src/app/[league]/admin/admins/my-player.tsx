@@ -31,7 +31,11 @@ export function MyPlayer({ slug, playerId, players }: { slug: string; playerId: 
           </option>
         ))}
       </select>
-      {state === "saved" ? <span className="text-xs text-emerald-600">Saved</span> : state !== "idle" && <span className="text-xs text-red-600">{state}</span>}
+      {state === "saved" ? (
+        <span className="text-xs text-emerald-600">Saved</span>
+      ) : (
+        state !== "idle" && <span className="text-xs text-red-600">{state}</span>
+      )}
     </label>
   );
 }

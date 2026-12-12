@@ -120,13 +120,28 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
       )}
 
       {isOwner && (
-        <Card title="Invite an admin">
+        <Card title="Add an admin or owner">
           <ActionForm action={inviteAdmin.bind(null, league.slug)} resetOnSuccess>
-            <Field label="Email" hint="They'll get an email with a login link. You can make them an owner once they've joined.">
-              <Input name="email" type="email" autoComplete="off" required />
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+              <Field
+                label="Email"
+                hint="Someone with a RecDraft account is added right away; anyone else gets an invite. Either way they're emailed a link."
+              >
+                <Input name="email" type="email" autoComplete="off" required />
+              </Field>
+              <Field label="Role">
+                <select
+                  name="role"
+                  defaultValue="admin"
+                  className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900"
+                >
+                  <option value="admin">Admin</option>
+                  <option value="owner">Owner</option>
+                </select>
+              </Field>
+            </div>
             <div className="flex justify-end">
-              <SubmitButton>Send invite</SubmitButton>
+              <SubmitButton>Add</SubmitButton>
             </div>
           </ActionForm>
         </Card>

@@ -54,22 +54,56 @@ function emailProblem(message: string): string {
       : message;
 }
 
+/** The account with this email, if there is one (looks through every account). */
+async function accountByEmail(email: string): Promise<{ id: string } | null> {
+  const db = createAdminClient();
+  for (let page = 1; page <= 20; page++) {
+    const { data } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    const found = data?.users.find((u) => u.email?.toLowerCase() === email);
+    if (found) return { id: found.id };
+    if (!data || data.users.length < 1000) return null;
+  }
+  return null;
+}
+
+/**
+ * Adds an admin or owner. Someone who already has a RecDraft account is added right
+ * away (and emailed a login link); anyone else gets an invite that adds them when
+ * they sign up or log in with that email.
+ */
 export async function inviteAdmin(slug: string, _: FormState, formData: FormData): Promise<FormState> {
   const owner = await asOwner(slug);
   if (!owner) return NOT_OWNER;
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+  const role: AdminRole = formData.get("role") === "owner" ? "owner" : "admin";
+  const label = role === "owner" ? "an owner" : "an admin";
 
   const db = createAdminClient();
-  const { data: admins } = await db.from("league_admins").select("user_id").eq("league_id", owner.league.id);
-  for (const a of admins ?? []) {
-    const { data } = await db.auth.admin.getUserById(a.user_id);
-    if (data.user?.email?.toLowerCase() === email) return { error: "They're already an admin of this league." };
+  const account = await accountByEmail(email);
+  if (account) {
+    const { data: existing } = await db
+      .from("league_admins")
+      .select("role")
+      .eq("league_id", owner.league.id)
+      .eq("user_id", account.id)
+      .maybeSingle<{ role: AdminRole }>();
+    if (existing) {
+      return { error: `They're already ${existing.role === "owner" ? "an owner" : "an admin"} here. Change their role in the list above.` };
+    }
+    const { error } = await db.from("league_admins").insert({ league_id: owner.league.id, user_id: account.id, role });
+    if (error) return { error: "Couldn't add them." };
+    await db.from("league_invites").delete().eq("league_id", owner.league.id).eq("email", email);
+    const emailError = await sendInviteEmail(email, owner.league.slug);
+    refresh();
+    return emailError
+      ? { message: `Added ${email} as ${label}. (The heads-up email didn't send: ${emailProblem(emailError)}.)` }
+      : { message: `Added ${email} as ${label} and emailed them a link.` };
   }
 
-  const { error } = await db
-    .from("league_invites")
-    .upsert({ league_id: owner.league.id, email, role: "admin", invited_by: owner.user.id });
+  const { error } = await db.from("league_invites").upsert({ league_id: owner.league.id, email, role, invited_by: owner.user.id });
   if (error) return { error: "Couldn't save the invite." };
 
   const emailError = await sendInviteEmail(email, owner.league.slug);
@@ -79,7 +113,7 @@ export async function inviteAdmin(slug: string, _: FormState, formData: FormData
       error: `Invite saved, but the email didn't send (${emailProblem(emailError)}). They'll still be added when they sign up or log in with ${email}.`,
     };
   }
-  return { message: `Invite sent to ${email}.` };
+  return { message: `Invite sent to ${email}. They'll be ${label} once they sign up.` };
 }
 
 export async function resendInvite(slug: string, email: string): Promise<{ error?: string; message?: string }> {
@@ -110,11 +144,7 @@ export async function setAdminRole(slug: string, userId: string, role: AdminRole
       .single<{ role: AdminRole }>();
     if (data?.role === "owner") return { error: "A league needs at least one owner. Make someone else an owner first." };
   }
-  const { error } = await createAdminClient()
-    .from("league_admins")
-    .update({ role })
-    .eq("league_id", owner.league.id)
-    .eq("user_id", userId);
+  const { error } = await createAdminClient().from("league_admins").update({ role }).eq("league_id", owner.league.id).eq("user_id", userId);
   if (error) return { error: "Couldn't change their role." };
   refresh();
   return {};

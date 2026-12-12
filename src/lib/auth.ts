@@ -41,6 +41,11 @@ export const requireLeagueAdmin = cache(async (slug: string) => {
     return { user, league, supabase, role: "owner" as AdminRole, siteAdmin: true };
   }
 
+  // Site admins who are a plain admin here still get owner powers (manage owners and admins)
+  if (admin.role !== "owner") {
+    const { isSiteAdmin } = await import("./site-admin");
+    if (await isSiteAdmin(user)) return { user, league, supabase, role: "owner" as AdminRole, siteAdmin: false };
+  }
   return { user, league, supabase, role: admin.role, siteAdmin: false };
 });
 
