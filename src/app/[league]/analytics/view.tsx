@@ -89,6 +89,32 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
           <Card title="How early each position goes" note="Average pick: lower means drafted earlier">
             <Positions rows={stats.positions.averages} />
           </Card>
+          {stats.positions.lift.length > 0 && stats.positions.list.length > 1 && (
+            <Card
+              title="Who goes early, adjusted for roster mix"
+              note="Each round's share of a position vs that position's share of all picks. 1.8× means picked almost twice as often as its numbers suggest."
+            >
+              <Lift positions={stats.positions.list} rows={stats.positions.lift} />
+            </Card>
+          )}
+          {stats.positions.goneBy.length > 0 && (
+            <Card title="How fast each position disappears" note="% of that position already drafted by the end of each round">
+              <GoneBy rows={stats.positions.goneBy} />
+            </Card>
+          )}
+          {stats.positions.firstLast.rows.length > 0 && (
+            <Card title="First and last of each position" note="Average pick where the first and the last one goes">
+              <FirstLast rows={stats.positions.firstLast.rows} total={stats.positions.firstLast.picksPerDraft} />
+            </Card>
+          )}
+          {stats.positions.teamFirst.some((t) => t.all !== null) && (
+            <Card
+              title="When teams take their first of each position"
+              note="Average round of a team's first player at that position (captains count)"
+            >
+              <TeamFirst rows={stats.positions.teamFirst} />
+            </Card>
+          )}
           {board(
             "First off the board",
             stats.positions.firstOff,
@@ -159,6 +185,173 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
         </ol>
       )}
     </div>
+  );
+}
+
+/** Heat map: rounds down, positions across; green = goes earlier than its numbers suggest, orange = later */
+function Lift({
+  positions,
+  rows,
+}: {
+  positions: { id: string; name: string }[];
+  rows: { round: number; cells: { positionId: string; ratio: number }[] }[];
+}) {
+  const tone = (r: number) =>
+    r >= 1.5
+      ? "bg-emerald-300 text-emerald-950 dark:bg-emerald-700 dark:text-emerald-50"
+      : r >= 1.15
+        ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100"
+        : r <= 0.67
+          ? "bg-orange-200 text-orange-950 dark:bg-orange-800 dark:text-orange-50"
+          : r <= 0.87
+            ? "bg-orange-50 text-orange-900 dark:bg-orange-950 dark:text-orange-100"
+            : "bg-neutral-100 dark:bg-neutral-800";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-separate border-spacing-1 text-center text-sm">
+        <thead>
+          <tr className="text-xs text-neutral-500">
+            <th />
+            {positions.map((p) => (
+              <th key={p.id} className="font-medium">
+                {p.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.round}>
+              <td className="pr-1 text-left font-semibold">R{r.round}</td>
+              {r.cells.map((c) => (
+                <td key={c.positionId} className={`rounded-md py-1 tabular-nums ${tone(c.ratio)}`}>
+                  {c.ratio.toFixed(1)}×
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs text-neutral-500">Green: goes earlier than its numbers suggest · Orange: later</p>
+    </div>
+  );
+}
+
+/** One line per position: % of it gone by the end of each round */
+function GoneBy({ rows }: { rows: { position: { id: string; name: string; color: string }; points: number[] }[] }) {
+  const rounds = rows[0]?.points.length ?? 0;
+  const W = 340;
+  const H = 170;
+  const x = (i: number) => 40 + (rounds > 1 ? (i * (W - 60)) / (rounds - 1) : 0);
+  const y = (pct: number) => 20 + ((100 - pct) * 120) / 100;
+  return (
+    <div className="space-y-1">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Share of each position drafted by the end of each round">
+        {[0, 50, 100].map((v) => (
+          <g key={v}>
+            <line x1={40} x2={W - 20} y1={y(v)} y2={y(v)} className="stroke-neutral-200 dark:stroke-neutral-800" />
+            <text x={34} y={y(v) + 4} textAnchor="end" className="fill-neutral-500 text-[11px]">
+              {v}%
+            </text>
+          </g>
+        ))}
+        {Array.from({ length: rounds }, (_, i) => (
+          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="fill-neutral-500 text-[11px]">
+            R{i + 1}
+          </text>
+        ))}
+        {rows.map((r) => (
+          <polyline
+            key={r.position.id}
+            fill="none"
+            stroke={r.position.color}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+            points={r.points.map((p, i) => `${x(i)},${y(p)}`).join(" ")}
+          />
+        ))}
+      </svg>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
+        {rows.map((r) => (
+          <span key={r.position.id} className="flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.position.color }} />
+            {r.position.name}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+/** A bar per position from where its first one goes to where its last one goes */
+function FirstLast({
+  rows,
+  total,
+}: {
+  rows: { position: { id: string; name: string; color: string }; first: number; last: number }[];
+  total: number;
+}) {
+  const scale = Math.max(total, ...rows.map((r) => Math.ceil(r.last)), 1);
+  return (
+    <div className="space-y-3 text-sm">
+      {rows.map((r) => (
+        <div key={r.position.id}>
+          <div className="flex justify-between gap-2">
+            <span className="font-medium">{r.position.name}</span>
+            <span className="text-xs text-neutral-500">
+              first avg #{r.first.toFixed(0)} · last avg #{r.last.toFixed(0)}
+            </span>
+          </div>
+          <div className="relative mt-1 h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
+            <div
+              className="absolute h-2.5 rounded-full"
+              style={{
+                left: `${((r.first - 1) * 100) / scale}%`,
+                width: `${Math.max(2, ((r.last - r.first + 1) * 100) / scale)}%`,
+                backgroundColor: r.position.color,
+              }}
+            />
+          </div>
+        </div>
+      ))}
+      <p className="flex justify-between text-[11px] text-neutral-400">
+        <span>#1</span>
+        <span>#{Math.round(scale / 2)}</span>
+        <span>#{scale}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Every team vs champions: average round of a team's first player at each position */
+function TeamFirst({ rows }: { rows: { position: { id: string; name: string }; all: number | null; champions: number | null }[] }) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-left text-xs text-neutral-500">
+          <th className="py-1 font-medium" />
+          <th className="font-medium">Every team</th>
+          <th className="font-medium">Champions</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+        {rows
+          .filter((r) => r.all !== null)
+          .map((r) => {
+            // Champions noticeably earlier (a third of a round or more): highlight it
+            const earlier = r.champions !== null && r.all !== null && r.all - r.champions >= 0.3;
+            return (
+              <tr key={r.position.id}>
+                <td className="py-1.5 font-medium">{r.position.name}</td>
+                <td className="tabular-nums">R{r.all!.toFixed(1)}</td>
+                <td className={`tabular-nums ${earlier ? "font-semibold text-amber-700 dark:text-amber-400" : ""}`}>
+                  {r.champions !== null ? `R${r.champions.toFixed(1)}` : "—"}
+                </td>
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
   );
 }
 

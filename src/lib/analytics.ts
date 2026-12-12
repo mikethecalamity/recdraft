@@ -334,6 +334,71 @@ export function computeAnalytics(input: AnalyticsInput) {
       .filter((p) => firstPosition.get(p.id))
       .map((p) => ({ name: p.name, value: plural(firstPosition.get(p.id)!, "draft"), score: firstPosition.get(p.id)! })),
   );
+  // ---- Position trends, adjusted for how many of each position there are
+  const posRows = picked.filter((h) => h.positionId && h.round);
+  const posList = input.positions.filter((p) => posRows.some((h) => h.positionId === p.id));
+  const totalPos = posRows.length;
+  const byPos = new Map(posList.map((p) => [p.id, posRows.filter((h) => h.positionId === p.id)]));
+  const roundsUsed = Math.max(0, ...posRows.map((h) => h.round!));
+
+  // 1. Share of each round's picks vs the position's share of all picks (1.8× = picked almost twice as often as expected)
+  const lift = Array.from({ length: roundsUsed }, (_, i) => i + 1).map((round) => {
+    const inRound = posRows.filter((h) => h.round === round);
+    return {
+      round,
+      cells: posList.map((p) => {
+        const expected = byPos.get(p.id)!.length / totalPos;
+        const actual = inRound.length ? inRound.filter((h) => h.positionId === p.id).length / inRound.length : 0;
+        return { positionId: p.id, ratio: expected ? actual / expected : 0 };
+      }),
+    };
+  });
+
+  // 2. % of each position already drafted by the end of each round
+  const goneBy = posList.map((p) => {
+    const rowsP = byPos.get(p.id)!;
+    return {
+      position: p,
+      points: Array.from({ length: roundsUsed }, (_, i) =>
+        Math.round((100 * rowsP.filter((h) => h.round! <= i + 1).length) / rowsP.length),
+      ),
+    };
+  });
+
+  // 3. Average pick where the first and last of each position goes, per draft
+  const avgPicks = draftedSeasons.length ? avg(draftedSeasons.map((sn) => picked.filter((h) => h.seasonId === sn.id).length)) : 0;
+  const firstLast = posList
+    .map((p) => {
+      const firsts: number[] = [];
+      const lasts: number[] = [];
+      for (const sn of draftedSeasons) {
+        const spots = byPos
+          .get(p.id)!
+          .filter((h) => h.seasonId === sn.id)
+          .map((h) => h.overall!);
+        if (spots.length) {
+          firsts.push(Math.min(...spots));
+          lasts.push(Math.max(...spots));
+        }
+      }
+      return { position: p, first: firsts.length ? avg(firsts) : 0, last: lasts.length ? avg(lasts) : 0 };
+    })
+    .filter((x) => x.first);
+
+  // 4. Average round of a team's first player at each position (captains count), every team vs champions
+  const teamFirst = posList.map((p) => {
+    const all: number[] = [];
+    const champs: number[] = [];
+    for (const [key, members] of groups) {
+      const rounds = members.filter((h) => h.positionId === p.id && h.round).map((h) => h.round!);
+      if (!rounds.length) continue;
+      const first = Math.min(...rounds);
+      all.push(first);
+      if (teamOf.get(key)?.champion) champs.push(first);
+    }
+    return { position: p, all: all.length ? avg(all) : null, champions: champs.length ? avg(champs) : null };
+  });
+
   // Taken earliest at each position (2+ drafts there)
   const positionStars = input.positions.flatMap((pos) => {
     const leaders = order(
@@ -378,7 +443,16 @@ export function computeAnalytics(input: AnalyticsInput) {
       winningTrios: groupWins(3),
       winningQuartets: groupWins(4),
     },
-    positions: { averages: positions, firstOff, stars: positionStars },
+    positions: {
+      averages: positions,
+      firstOff,
+      stars: positionStars,
+      list: posList,
+      lift,
+      goneBy,
+      firstLast: { rows: firstLast, picksPerDraft: Math.round(avgPicks) },
+      teamFirst,
+    },
   };
 }
 
