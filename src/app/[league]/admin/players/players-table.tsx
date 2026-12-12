@@ -136,11 +136,17 @@ export function PlayersTable({ slug, fields, initial }: { slug: string; fields: 
   }
 
   const q = query.trim().toLowerCase();
-  const counts = { active: rows.filter((r) => r.id && r.active).length, inactive: rows.filter((r) => r.id && !r.active).length };
+  const matches = (r: (typeof rows)[number]) =>
+    !q || `${r.saved.first_name} ${r.saved.last_name} ${r.saved.email}`.toLowerCase().includes(q);
+  // The counts follow the search: "miller" → Active (2), Inactive (1)
+  const counts = {
+    active: rows.filter((r) => r.id && r.active && matches(r)).length,
+    inactive: rows.filter((r) => r.id && !r.active && matches(r)).length,
+  };
   const other = sort.by === "first_name" ? "last_name" : "first_name";
   const visible = rows
     .filter((r) => !r.id || r.editing || status === "all" || r.active === (status === "active"))
-    .filter((r) => !r.id || r.editing || !q || `${r.saved.first_name} ${r.saved.last_name} ${r.saved.email}`.toLowerCase().includes(q))
+    .filter((r) => !r.id || r.editing || matches(r))
     .sort((a, b) => {
       if (!a.id || !b.id) return Number(!a.id) - Number(!b.id); // new rows stay at the bottom
       return (
