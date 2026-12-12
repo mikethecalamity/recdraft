@@ -226,28 +226,24 @@ export function computeAnalytics(input: AnalyticsInput) {
     key: String(slot).padStart(3, "0"),
   }));
 
-  // ---- Rounds: who goes in each round most often, and which position
+  // ---- Rounds: who goes in each round most often, and how often that is out of all their drafts
   const roundCount = Math.max(0, ...picked.map((h) => h.round ?? 0));
-  const positionById = new Map(input.positions.map((p) => [p.id, p]));
+  const draftsOf = new Map(players.map((p) => [p.id, p.picks.length]));
   const rounds = Array.from({ length: roundCount }, (_, i) => i + 1).map((round) => {
-    const inRound = picked.filter((h) => h.round === round);
     const count = new Map<string, number>();
-    for (const h of inRound) count.set(h.playerId, (count.get(h.playerId) ?? 0) + 1);
+    for (const h of picked) if (h.round === round) count.set(h.playerId, (count.get(h.playerId) ?? 0) + 1);
     // Everyone taken in this round twice or more, most first
     const ranking = order(
       [...count.entries()]
         .filter(([, n]) => n >= 2)
-        .map(([id, n]) => ({ name: playerName(id), key: keyOf(id), value: plural(n, "time"), score: n })),
+        .map(([id, n]) => ({
+          name: playerName(id),
+          key: keyOf(id),
+          value: `${plural(n, "time")} (${Math.round((100 * n) / (draftsOf.get(id) || n))}%)`,
+          score: n,
+        })),
     );
-    const posCount = new Map<string, number>();
-    for (const h of inRound) if (h.positionId) posCount.set(h.positionId, (posCount.get(h.positionId) ?? 0) + 1);
-    const [topPos, topPosN] = [...posCount.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-    const pos = topPos ? positionById.get(topPos) : undefined;
-    return {
-      round,
-      ranking,
-      position: pos ? { name: pos.name, color: pos.color, share: Math.round((100 * topPosN) / inRound.length) } : null,
-    };
+    return { round, ranking };
   });
 
   // ---- League
@@ -344,7 +340,9 @@ export function computeAnalytics(input: AnalyticsInput) {
       players
         .map((p) => ({ p, spots: p.picks.filter((h) => h.positionId === pos.id).map((h) => h.overall!) }))
         .filter((x) => x.spots.length >= 2)
-        .map((x) => leader(x.p, `#${avg(x.spots).toFixed(1)}`, 1000 - avg(x.spots), `average over ${plural(x.spots.length, "draft")}`)),
+        .map((x) =>
+          leader(x.p, `avg #${avg(x.spots).toFixed(1)}`, 1000 - avg(x.spots), `average pick over ${plural(x.spots.length, "draft")}`),
+        ),
     ).slice(0, 3);
     return leaders.length ? [{ position: pos, leaders }] : [];
   });

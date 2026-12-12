@@ -59,7 +59,8 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
         <section className="space-y-3">
           <h2 className="text-xl font-bold">Rounds</h2>
           <p className="-mt-2 text-xs text-neutral-500">
-            Who&apos;s been taken in each round most. Tap a round to see the rest of its top {n}.
+            Who&apos;s been taken in each round most. The % is how many of their drafts they went in that round. Tap a round to see the rest
+            of its top {n}.
           </p>
           <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {stats.rounds.map((r) => (
@@ -97,7 +98,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
             <Board
               key={p.position.id}
               title={`Top ${p.position.name}`}
-              note={`Taken earliest as a ${p.position.name.toLowerCase()} (2+ drafts)`}
+              note={`Earliest average pick as a ${p.position.name.toLowerCase()} (2+ drafts)`}
               leaders={p.leaders}
               n={3}
             />
@@ -142,12 +143,6 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
             <span className="text-neutral-400">No one twice yet</span>
           )}
         </span>
-        {round.position && (
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-neutral-500">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: round.position.color }} aria-hidden />
-            {round.position.name} {round.position.share}%
-          </span>
-        )}
       </div>
       {open && rest.length > 0 && (
         // Tree: the rest of the round's top N, tucked under it
