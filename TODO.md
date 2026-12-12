@@ -36,6 +36,10 @@ GitHub; `git pull` is only needed for running it locally).
       Turning an imported season into a regular one you can unlock/redraft is a bigger job (history and
       board would be rebuilt; deals stored differently): only if really needed
 
+- [x] League settings and Draft settings save themselves (no Save button): switches and choices save right
+      away, typed boxes when you click away or press Enter; a Saving… / Saved pill at the bottom. On/off
+      settings are switches, choices are segmented controls with an explanation of the picked option
+
 ## 2. First after the MVP
 
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

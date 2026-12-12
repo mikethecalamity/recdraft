@@ -43,7 +43,7 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   if (error) return { error: "Couldn't save settings." };
 
   refresh();
-  return { message: "Saved. New seasons will start with these settings." };
+  return { message: "Saved. New seasons start with these settings." };
 }
 
 export type SaveResult = { id: string; error?: never } | { id?: never; error: string };

@@ -1,6 +1,16 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useRef, useTransition, type FormEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/types";
 
@@ -84,5 +94,103 @@ export function SubmitButton({
     >
       {pending ? "Saving…" : children}
     </button>
+  );
+}
+
+/**
+ * A settings form with no Save button: switches, choices and dropdowns save the moment
+ * they change; typed boxes save when you leave them (click or tab away) or press Enter.
+ * Dropdowns inside an element marked `data-save-on-leave` (e.g. month + year) wait until
+ * you leave that group, so half-filled pairs aren't saved. A small pill at the bottom of
+ * the screen shows Saving… / Saved / what went wrong.
+ */
+export function AutoSaveForm({ action, children, className = "space-y-4" }: { action: Action; children: ReactNode; className?: string }) {
+  const form = useRef<HTMLFormElement>(null);
+  const dirty = useRef(false);
+  const busy = useRef(false);
+  const again = useRef(false);
+  const [status, setStatus] = useState<{ kind: "saving" | "saved" | "error"; text: string } | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  async function save() {
+    if (!form.current) return;
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
+    busy.current = true;
+    dirty.current = false;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setStatus({ kind: "saving", text: "Saving…" });
+    let result: FormState;
+    try {
+      result = await action(undefined, new FormData(form.current));
+    } catch (e) {
+      // redirect() after a save (e.g. a season's address changed) isn't a failure
+      if (e && typeof e === "object" && "digest" in e && String((e as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) throw e;
+      result = { error: "Couldn't save. Check your connection, then try again." };
+    }
+    busy.current = false;
+    if (result?.error) {
+      setStatus({ kind: "error", text: result.error });
+    } else {
+      setStatus({ kind: "saved", text: result?.message && result.message !== "Saved." ? `✓ ${result.message}` : "✓ Saved" });
+      hideTimer.current = setTimeout(() => setStatus(null), 2500);
+    }
+    if (again.current) {
+      again.current = false;
+      void save();
+    }
+  }
+
+  const savesNow = (el: EventTarget) =>
+    el instanceof HTMLInputElement
+      ? (el.type === "checkbox" || el.type === "radio") && !el.closest("[data-save-on-leave]")
+      : el instanceof HTMLSelectElement && !el.closest("[data-save-on-leave]");
+
+  return (
+    <form
+      ref={form}
+      className={className}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      onKeyDown={(e) => {
+        // Enter in a typed box saves it (there's no submit button for the browser to press)
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement && !savesNow(e.target)) {
+          e.preventDefault();
+          if (dirty.current) void save();
+        }
+      }}
+      onChange={(e) => {
+        if (savesNow(e.target)) void save();
+        else dirty.current = true;
+      }}
+      onBlur={(e) => {
+        if (!dirty.current) return;
+        // Leaving a month + year pair (or any data-save-on-leave group) only counts once focus is outside it
+        const group = (e.target as HTMLElement).closest("[data-save-on-leave]");
+        if (group && e.relatedTarget instanceof Node && group.contains(e.relatedTarget)) return;
+        void save();
+      }}
+    >
+      {children}
+      {status && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="status" aria-live="polite">
+          <span
+            className={`max-w-md rounded-full px-4 py-2 text-sm font-medium shadow-lg ${
+              status.kind === "error"
+                ? "bg-red-600 text-white"
+                : status.kind === "saved"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-neutral-800 text-white dark:bg-neutral-200 dark:text-neutral-900"
+            }`}
+          >
+            {status.text}
+          </span>
+        </div>
+      )}
+    </form>
   );
 }

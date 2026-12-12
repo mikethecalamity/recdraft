@@ -36,22 +36,44 @@ export function Checkbox({ label, hint, ...props }: InputHTMLAttributes<HTMLInpu
   );
 }
 
-/** A setting that isn't built yet: greyed out, can't be ticked, marked "Coming soon". */
-export function ComingSoon({ label, hint }: { label: string; hint?: string }) {
+/** An on/off setting as a sliding switch: label on the left, switch on the right. */
+export function Switch({
+  label,
+  hint,
+  badge,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; badge?: string }) {
   return (
-    <label className="flex cursor-not-allowed items-start gap-3 opacity-60" title="Coming soon">
-      <input type="checkbox" disabled className="mt-1 h-4 w-4" />
+    <label className={`flex items-start justify-between gap-4 ${props.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
       <span>
         <span className="text-sm font-medium">
-          {label}{" "}
-          <span className="ml-1 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-            Coming soon
-          </span>
+          {label}
+          {badge && (
+            <span className="ml-2 rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              {badge}
+            </span>
+          )}
         </span>
         {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
       </span>
+      <span className="relative mt-0.5 inline-flex shrink-0">
+        <input type="checkbox" role="switch" {...props} className="peer sr-only" />
+        <span
+          aria-hidden
+          className="h-6 w-11 rounded-full bg-neutral-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 peer-focus-visible:ring-offset-2 dark:bg-neutral-700 dark:peer-focus-visible:ring-offset-neutral-950"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"
+        />
+      </span>
     </label>
   );
+}
+
+/** A setting that isn't built yet: a greyed-out switch marked "Coming soon". */
+export function ComingSoon({ label, hint }: { label: string; hint?: string }) {
+  return <Switch label={label} hint={hint} badge="Coming soon" disabled title="Coming soon" />;
 }
 
 export function Radio({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {

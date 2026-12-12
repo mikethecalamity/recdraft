@@ -22,7 +22,8 @@ export function MonthYear({
   const years = Array.from({ length: currentYear + 2 - 2000 + 1 }, (_, i) => currentYear + 2 - i);
   if (y && !years.includes(y)) years.push(y);
   return (
-    <fieldset className="space-y-1">
+    // Month and year save together (autosave forms wait until you leave both)
+    <fieldset className="space-y-1" data-save-on-leave>
       <legend className="text-sm font-medium">{label}</legend>
       <div className="flex gap-2">
         <select name={`${name}_month`} defaultValue={m ? String(m) : ""} aria-label={`${label} month`} className={box}>

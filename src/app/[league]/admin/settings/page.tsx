@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { Segmented } from "@/components/segmented";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
-import { ActionForm, SubmitButton } from "@/components/form";
-import { Card, Checkbox, ComingSoon, Field, Input, Page, Radio } from "@/components/ui";
+import { AutoSaveForm } from "@/components/form";
+import { Card, ComingSoon, Field, Input, Page, Switch } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
 import { saveLeagueSettings } from "../actions";
@@ -65,7 +66,7 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
 function LeagueSettings({ league }: { league: League }) {
   return (
     <Card title="League settings">
-      <ActionForm action={saveLeagueSettings.bind(null, league.slug)} className="space-y-5">
+      <AutoSaveForm action={saveLeagueSettings.bind(null, league.slug)} className="space-y-5">
         <Field label="League name">
           <Input name="name" defaultValue={league.name} required />
         </Field>
@@ -78,7 +79,7 @@ function LeagueSettings({ league }: { league: League }) {
             placeholder="https://yourleague.com"
           />
         </Field>
-        <Checkbox
+        <Switch
           name="show_photos"
           label="Show player photos on draft boards"
           hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
@@ -95,61 +96,66 @@ function LeagueSettings({ league }: { league: League }) {
           <Input name="rounds" type="number" min={1} max={30} defaultValue={league.rounds} className="max-w-28" />
         </Field>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Draft format</legend>
-          <Radio name="format" value="snake" label="Snake" hint="Order reverses every round" defaultChecked={league.format === "snake"} />
-          <Radio name="format" value="linear" label="Linear" hint="Same order every round" defaultChecked={league.format === "linear"} />
-        </fieldset>
+        <Segmented
+          name="format"
+          label="Draft format"
+          defaultValue={league.format}
+          options={[
+            {
+              value: "snake",
+              label: "Snake",
+              hint: "The order reverses every round: the team that picks last in round 1 picks first in round 2, so early and late picks even out.",
+            },
+            { value: "linear", label: "Linear", hint: "Same order every round: the team with the first pick picks first in every round." },
+          ]}
+        />
 
-        <Checkbox
+        <Switch
           name="reverse_final_round"
           label="Reverse the final round"
           hint="So the team with the #1 overall pick doesn't also get the best pick of the last round"
           defaultChecked={league.reverse_final_round}
         />
-        <Checkbox
+        <Switch
           name="captain_on_team"
           label="Captains play on their own team"
           hint="The captain fills one roster spot, in a round you choose per season. Turn off if captains only coach."
           defaultChecked={league.captain_on_team}
         />
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Players per season</legend>
-          <Radio
-            name="count_mode"
-            value="exact"
-            label="Exactly enough to fill every team"
-            hint={`Teams × rounds = ${league.team_count * league.rounds} players, including captains`}
-            defaultChecked={league.count_mode === "exact"}
-          />
-          <Radio
-            name="count_mode"
-            value="at_least"
-            label="At least enough (extras go undrafted)"
-            defaultChecked={league.count_mode === "at_least"}
-          />
-        </fieldset>
+        <Segmented
+          name="count_mode"
+          label="Players per season"
+          defaultValue={league.count_mode}
+          options={[
+            {
+              value: "exact",
+              label: "Exactly enough",
+              hint: `Teams × rounds = ${league.team_count * league.rounds} players, including captains. Everyone checked in gets drafted.`,
+            },
+            {
+              value: "at_least",
+              label: "At least enough",
+              hint: "Check in as many players as you like. The draft ends when every team is full, and the rest go undrafted.",
+            },
+          ]}
+        />
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Draft order</legend>
-          <Radio
-            name="order_mode"
-            value="shuffle"
-            label="Shuffle"
-            hint="Random when the draft starts; you can reshuffle before the first pick"
-            defaultChecked={league.order_mode === "shuffle"}
-          />
-          <Radio
-            name="order_mode"
-            value="fixed"
-            label="Set manually"
-            hint="You enter the order slot by slot when the draft starts"
-            defaultChecked={league.order_mode === "fixed"}
-          />
-        </fieldset>
+        <Segmented
+          name="order_mode"
+          label="Draft order"
+          defaultValue={league.order_mode}
+          options={[
+            {
+              value: "shuffle",
+              label: "Shuffle",
+              hint: "RecDraft picks a random order when the draft starts. You can reshuffle until the first pick.",
+            },
+            { value: "fixed", label: "Set manually", hint: "You choose the order team by team when you start the draft." },
+          ]}
+        />
 
-        <Checkbox
+        <Switch
           name="positions_enabled"
           label="Use positions"
           hint="Color-coded on the board, with an exact number of each per team"
@@ -159,10 +165,7 @@ function LeagueSettings({ league }: { league: League }) {
           label="Auto-draft"
           hint="When a captain's time runs out, draft the top available player from their queue. Seasons can turn it off."
         />
-        <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-800">
-          <SubmitButton>Save</SubmitButton>
-        </div>
-      </ActionForm>
+      </AutoSaveForm>
     </Card>
   );
 }
