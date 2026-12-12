@@ -1,11 +1,23 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { MonthYear } from "@/components/month-year";
 import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { NameSlug } from "@/components/name-slug";
 import type { Placement } from "@/lib/board-edit";
+import { ReloadNotice } from "@/components/reload-notice";
+import { isRedirect, saveDraft, takeDraft } from "@/lib/saved-draft";
 import { importSeason, previewSeasonImport, type SeasonImportPreview } from "./actions";
+
+interface SavedImport {
+  csv: string;
+  source: string;
+  pasted: string;
+  sameAs: Record<string, string>;
+  step: "details" | "board";
+  details: [string, string][] | null;
+  placement: Placement | null;
+}
 
 const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800";
 const button =
@@ -27,16 +39,58 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
   const [step, setStep] = useState<"details" | "board">("details");
   const [details, setDetails] = useState<FormData | null>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
+  const [stale, setStale] = useState(false);
+  const draftKey = `import-season:${leagueSlug}`;
 
-  function load(text: string, name: string) {
+  /** A server call failed (usually RecDraft was updated while the page was open): keep everything for after a reload. */
+  function keepForReload(text = csv, name = source) {
+    if (text) {
+      saveDraft(draftKey, {
+        csv: text,
+        source: name,
+        pasted,
+        sameAs,
+        step,
+        details: details ? ([...details.entries()].filter(([, v]) => typeof v === "string") as [string, string][]) : null,
+        placement,
+      } satisfies SavedImport);
+    }
+    setStale(true);
+  }
+
+  function load(text: string, name: string, restore?: SavedImport) {
     setError(null);
-    setSameAs({});
-    setPlacement(null);
+    setSameAs(restore?.sameAs ?? {});
+    setPlacement(restore?.placement ?? null);
     setStep("details");
     setCsv(text);
     setSource(name);
-    startReading(async () => setPreview(await previewSeasonImport(leagueSlug, text)));
+    startReading(async () => {
+      try {
+        setPreview(await previewSeasonImport(leagueSlug, text));
+        if (restore?.step === "board" && restore.details && restore.placement) {
+          const data = new FormData();
+          for (const [k, v] of restore.details) data.append(k, v);
+          setDetails(data);
+          setStep("board");
+        }
+      } catch {
+        keepForReload(text, name);
+      }
+    });
   }
+
+  // Back after a reload: pick up the saved import (sessionStorage only exists in the browser)
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const saved = takeDraft<SavedImport>(draftKey);
+    if (!saved) return;
+    setPasted(saved.pasted);
+    setPasting(!!saved.pasted);
+    load(saved.csv, saved.source, saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const unanswered = preview?.questions.filter((q) => !(q.name in sameAs)).length ?? 0;
   const s = preview?.settings;
@@ -47,13 +101,20 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
     if (!csv || !details) return;
     startSaving(async () => {
       setError(null);
-      const r = await importSeason(leagueSlug, csv, sameAs, details, placement ?? undefined);
-      if (r?.error) setError(r.error);
+      try {
+        const r = await importSeason(leagueSlug, csv, sameAs, details, placement ?? undefined);
+        if (r?.error) setError(r.error);
+      } catch (e) {
+        // A redirect after a successful import isn't a failure
+        if (isRedirect(e)) throw e;
+        keepForReload();
+      }
     });
   }
 
   return (
     <div className="space-y-6">
+      {stale && <ReloadNotice />}
       <section className={`${card} ${step === "board" ? "hidden" : ""}`}>
         <p className="text-sm text-neutral-500">
           One row per pick: <span className="font-mono">Pick, Team, Player, Position, Captain, Package deal</span>. Mark captains with

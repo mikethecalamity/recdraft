@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 const card = "space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800";
 const button =
   "rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ReloadNotice } from "@/components/reload-notice";
+import { saveDraft, takeDraft } from "@/lib/saved-draft";
 import { isContactMatch } from "@/lib/name-match";
 import { ChangeRows } from "./change-rows";
 import { importPlayers, previewImport, type ImportPreview } from "./actions";
@@ -35,14 +37,51 @@ export function ImportPlayers({ slug }: { slug: string }) {
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
 
-  async function load(text: string, name: string) {
+  const [stale, setStale] = useState(false);
+  const draftKey = `import-players:${slug}`;
+  type Saved = { csv: string; fileName: string; pasted: string; sameAs: Record<number, string>; rejected: string[] };
+
+  /** A server call failed (usually RecDraft was updated while the page was open): keep everything for after a reload. */
+  function keepForReload(text = csv, name = fileName) {
+    if (text) saveDraft(draftKey, { csv: text, fileName: name, pasted, sameAs, rejected: [...rejected] } satisfies Saved);
+    setStale(true);
+    setBusy(false);
+  }
+
+  async function load(text: string, name: string, restore?: Saved) {
     reset();
     setBusy(true);
     setFileName(name);
     setCsv(text);
-    setPreview(await previewImport(slug, text));
+    try {
+      const first = await previewImport(slug, text);
+      setPreview(first);
+      if (restore) {
+        // Recalculate with the saved answers, keeping every question on screen
+        if (Object.keys(restore.sameAs).length) {
+          const updated = await previewImport(slug, text, restore.sameAs);
+          setPreview({ ...updated, duplicates: first.duplicates });
+        }
+        setSameAs(restore.sameAs);
+        setRejected(new Set(restore.rejected));
+      }
+    } catch {
+      return keepForReload(text, name);
+    }
     setBusy(false);
   }
+
+  // Back after a reload: pick up the saved import (sessionStorage only exists in the browser)
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const saved = takeDraft<Saved>(draftKey);
+    if (!saved) return;
+    setPasted(saved.pasted);
+    setPasting(!!saved.pasted);
+    void load(saved.csv, saved.fileName, saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   async function choose(file: File | undefined) {
     if (file) await load(await file.text(), file.name);
@@ -56,7 +95,12 @@ export function ImportPlayers({ slug }: { slug: string }) {
       const [playerSlug, key] = id.split("|");
       (skip[playerSlug] ??= []).push(key);
     }
-    const result = await importPlayers(slug, csv, sameAs, skip);
+    let result: Awaited<ReturnType<typeof importPlayers>>;
+    try {
+      result = await importPlayers(slug, csv, sameAs, skip);
+    } catch {
+      return keepForReload();
+    }
     setBusy(false);
     if (result.error) return setError(result.error);
     // Back to Players, which shows how many were added and updated
@@ -68,7 +112,12 @@ export function ImportPlayers({ slug }: { slug: string }) {
     if (!csv) return;
     const next = { ...sameAs, [line]: slugOrNew };
     setSameAs(next);
-    const updated = await previewImport(slug, csv, next);
+    let updated: ImportPreview;
+    try {
+      updated = await previewImport(slug, csv, next);
+    } catch {
+      return keepForReload();
+    }
     // Keep already-answered questions on screen so answers can be changed
     setPreview((prev) => (prev ? { ...updated, duplicates: prev.duplicates } : updated));
   }
@@ -89,6 +138,7 @@ export function ImportPlayers({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-6">
+      {stale && <ReloadNotice />}
       <section className={card}>
         <p className="text-sm text-neutral-500">
           One row per player, with a header row: first name, last name, email, phone and any of your league&apos;s extra fields. Rows with a
