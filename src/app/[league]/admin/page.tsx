@@ -58,18 +58,26 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
   const activeCount = allSeasons.filter((s) => !s.archived_at && !s.is_historical).length;
 
   return (
-    <Page title={league.name} back={{ href: "/admin", label: "Your leagues" }}>
-      <div className="-mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        {league.homepage_url && (
-          <a href={league.homepage_url} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline dark:text-emerald-400">
-            {displayUrl(league.homepage_url)} ↗
-          </a>
-        )}
-        {league.is_private && <span className="text-amber-700 dark:text-amber-400">🔒 Private: only admins can see this league</span>}
-        <span className="ml-auto">
-          <LeaguePrivacyButton slug={league.slug} isPrivate={league.is_private} />
-        </span>
-      </div>
+    <Page
+      title={league.name}
+      back={{ href: "/admin", label: "Your leagues" }}
+      actions={<LeaguePrivacyButton slug={league.slug} isPrivate={league.is_private} />}
+    >
+      {(league.homepage_url || league.is_private) && (
+        <div className="-mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          {league.homepage_url && (
+            <a
+              href={league.homepage_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              {displayUrl(league.homepage_url)} ↗
+            </a>
+          )}
+          {league.is_private && <span className="text-amber-700 dark:text-amber-400">🔒 Private: only admins can see this league</span>}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Tile href={`/${league.slug}/admin/admins`} title="Admins" icon="🔑">
           {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}
