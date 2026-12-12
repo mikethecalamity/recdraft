@@ -16,7 +16,7 @@ export function CaptainGuideLink({ className = "" }: { className?: string }) {
       onClick={() => window.dispatchEvent(new Event(OPEN))}
       className={`font-medium text-emerald-700 hover:underline dark:text-emerald-400 ${className}`}
     >
-      ▶ Watch the captain guide
+      ▶ Captain guide
     </button>
   );
 }

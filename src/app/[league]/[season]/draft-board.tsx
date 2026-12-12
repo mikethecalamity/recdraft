@@ -225,6 +225,13 @@ export function DraftBoard({
       </header>
 
       <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
+      {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
+      {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-1.5 text-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+          <span className="text-neutral-600 dark:text-neutral-400">How does this work?</span>
+          <CaptainGuideLink />
+        </div>
+      )}
       {linksOpen && (
         <CaptainLinks
           leagueSlug={league.slug}
@@ -1377,7 +1384,7 @@ function ViewerBanner({
     return viewer.captainOf.length ? (
       <p className="rounded-lg bg-neutral-100 px-4 py-2 text-sm dark:bg-neutral-900">
         You&apos;re captaining <span className="font-semibold">{teams.find((t) => t.id === viewer.captainOf[0])?.name}</span>. You&apos;ll
-        draft from this page once the draft starts. <CaptainGuideLink />
+        draft from this page once the draft starts.
       </p>
     ) : null;
   }
