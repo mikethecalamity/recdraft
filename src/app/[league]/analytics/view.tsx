@@ -37,8 +37,8 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
         )}
         {board("Longest streak", stats.players.longestStreak)}
         {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}
-        {board("Biggest risers", stats.players.risers, "Draft spot, one season to their next")}
-        {board("Biggest drops", stats.players.fallers, "Draft spot, one season to their next")}
+        {board("Biggest risers", stats.players.risers, "Draft spot, consecutive seasons")}
+        {board("Biggest drops", stats.players.fallers, "Draft spot, consecutive seasons")}
       </Section>
 
       <Section title="Captains">

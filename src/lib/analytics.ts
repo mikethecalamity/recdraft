@@ -164,8 +164,12 @@ export function computeAnalytics(input: AnalyticsInput) {
   const mostCaptains = best(players, captainsOf).map(({ r: p, s }) => leader(p, plural(s, "captain"), s));
 
   // Draft spot from one season they played to the next
+  // Draft spot change between back-to-back seasons (a season off in between doesn't count)
   const moves = players.flatMap((p) =>
-    p.picks.slice(1).map((h, i) => ({ p, change: p.picks[i].overall! - h.overall!, from: p.picks[i], to: h })),
+    p.picks
+      .slice(1)
+      .map((h, i) => ({ p, change: p.picks[i].overall! - h.overall!, from: p.picks[i], to: h }))
+      .filter((m) => draftedIndex.get(m.to.seasonId)! === draftedIndex.get(m.from.seasonId)! + 1),
   );
   const describe = (m: (typeof moves)[number]) =>
     `#${m.from.overall} (${seasonName.get(m.from.seasonId)}) → #${m.to.overall} (${seasonName.get(m.to.seasonId)})`;
