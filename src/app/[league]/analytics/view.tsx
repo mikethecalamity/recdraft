@@ -1,5 +1,6 @@
 "use client";
 
+import { WithTrophies } from "@/components/trophy";
 import { useState, type ReactNode } from "react";
 import { rankTies, topDistinct, type Analytics, type Leader } from "@/lib/analytics";
 
@@ -133,7 +134,9 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
           {leaders.length ? (
             <>
               <span className="font-medium">{leaders.map((l) => l.name).join(", ")}</span>{" "}
-              <span className="text-neutral-500">({leaders[0].value})</span>
+              <span className="text-neutral-500">
+                (<WithTrophies text={leaders[0].value} />)
+              </span>
             </>
           ) : (
             <span className="text-neutral-400">No one twice yet</span>
@@ -153,7 +156,9 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
             <li key={`${l.name}-${i}`} className="flex items-baseline gap-2">
               <span className="w-5 shrink-0 text-right text-xs text-neutral-400">{ranks[leaders.length + i]}</span>
               <span className="min-w-0 flex-1">{l.name}</span>
-              <span className="shrink-0 text-neutral-500 tabular-nums">{l.value}</span>
+              <span className="shrink-0 text-neutral-500 tabular-nums">
+                <WithTrophies text={l.value} />
+              </span>
             </li>
           ))}
         </ol>
@@ -215,9 +220,15 @@ function Board({
                     </span>
                   )}
                 </span>
-                {l.detail && <span className="block text-xs text-neutral-500">{l.detail}</span>}
+                {l.detail && (
+                  <span className="block text-xs text-neutral-500">
+                    <WithTrophies text={l.detail} />
+                  </span>
+                )}
               </span>
-              <span className="shrink-0 font-semibold tabular-nums">{l.value}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums">
+                <WithTrophies text={l.value} />
+              </span>
             </li>
           ))}
         </ol>

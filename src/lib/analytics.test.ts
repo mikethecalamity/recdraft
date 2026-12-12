@@ -47,15 +47,15 @@ describe("computeAnalytics", () => {
   it("counts seasons, titles and captain titles", () => {
     expect(data.totals).toEqual({ seasons: 2, players: 4, picks: 4, champions: 2 });
     expect(data.players.mostTitles.map((l) => l.name)).toEqual(["Ann", "Cy"]);
-    expect(data.captains.captainTitles[0]).toMatchObject({ name: "Ann", value: "2 👑" });
-    expect(data.captains.mostCaptained[0].detail).toBe("2 👑 (100%)");
+    expect(data.captains.captainTitles[0]).toMatchObject({ name: "Ann", value: "2 🏆" });
+    expect(data.captains.mostCaptained[0].detail).toBe("2 🏆 (100%)");
   });
   it("finds risers, favorites, duos and the winning draft slot", () => {
     expect(data.players.risers[0]).toMatchObject({ name: "Di", value: "▲ 1" });
     expect(data.players.fallers[0]).toMatchObject({ name: "Cy", value: "▼ 1" });
     expect(data.captains.favorites.map((f) => f.name)).toEqual(["Ann → Cy", "Bo → Di"]);
-    expect(data.league.winningDuos[0]).toMatchObject({ name: "Ann & Cy", value: "2 👑" });
-    expect(data.captains.winningSlots.map((s) => s.value)).toEqual(["1 👑", "1 👑"]);
+    expect(data.league.winningDuos[0]).toMatchObject({ name: "Ann & Cy", value: "2 🏆" });
+    expect(data.captains.winningSlots.map((s) => s.value)).toEqual(["1 🏆", "1 🏆"]);
     expect(data.players.longestStreak[0].value).toBe("2 seasons in a row");
     // The first season (all new) is left out
     expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, new: 0 }]);

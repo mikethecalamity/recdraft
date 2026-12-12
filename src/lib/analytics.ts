@@ -116,7 +116,7 @@ export function computeAnalytics(input: AnalyticsInput) {
 
   const titlesOf = (p: P) => p.rows.filter((h) => team(h)?.champion);
   const mostTitles = best(players, (p) => titlesOf(p).length).map(({ r: p, s }) =>
-    leader(p, `${s} 👑`, s, `Latest: ${seasonName.get(titlesOf(p).at(-1)!.seasonId)}`),
+    leader(p, `${s} 🏆`, s, `Latest: ${seasonName.get(titlesOf(p).at(-1)!.seasonId)}`),
   );
 
   // Taken in about the same spot every time: smallest spread between their earliest and latest pick (3+ drafts)
@@ -185,10 +185,10 @@ export function computeAnalytics(input: AnalyticsInput) {
     detail,
   });
   const mostCaptained = best(captainList, (c) => c.teams.length).map(({ r: c, s }) =>
-    captainLeader(c.id, plural(s, "time"), s, c.wins ? `${c.wins} 👑 (${pct(c)}%)` : "no titles"),
+    captainLeader(c.id, plural(s, "time"), s, c.wins ? `${c.wins} 🏆 (${pct(c)}%)` : "no titles"),
   );
   const captainTitles = best(captainList, (c) => c.wins).map(({ r: c, s }) =>
-    captainLeader(c.id, `${s} 👑`, s, `out of ${plural(c.teams.length, "season")} as captain (${pct(c)}%)`),
+    captainLeader(c.id, `${s} 🏆`, s, `out of ${plural(c.teams.length, "season")} as captain (${pct(c)}%)`),
   );
 
   // The player each captain had most (drafted or packaged), twice or more
@@ -217,7 +217,7 @@ export function computeAnalytics(input: AnalyticsInput) {
     if (t.champion && t.draftSlot && draftedIndex.has(t.seasonId)) slotWins.set(t.draftSlot, (slotWins.get(t.draftSlot) ?? 0) + 1);
   const winningSlots: Leader[] = [...slotWins.entries()].map(([slot, n]) => ({
     name: `Pick #${slot}`,
-    value: `${n} 👑`,
+    value: `${n} 🏆`,
     score: n,
     key: String(slot).padStart(3, "0"),
   }));
@@ -291,14 +291,14 @@ export function computeAnalytics(input: AnalyticsInput) {
       k,
       plural(s, "season"),
       s,
-      [v.titles ? `${v.titles} 👑 together` : "", v.deals ? `${v.deals} as a package deal` : ""].filter(Boolean).join(" · ") || undefined,
+      [v.titles ? `${v.titles} 🏆 together` : "", v.deals ? `${v.deals} as a package deal` : ""].filter(Boolean).join(" · ") || undefined,
       v.deals * 2 > v.seasons,
     ),
   );
   const winningDuos = best([...teammates.entries()], ([, v]) => (v.titles >= 2 ? v.titles : 0)).map(({ r: [k, v], s }) =>
     groupLeader(
       k,
-      `${s} 👑`,
+      `${s} 🏆`,
       s,
       `teammates ${plural(v.seasons, "season")}${v.deals ? ` · ${v.deals} as a package deal` : ""}`,
       v.deals * 2 > v.seasons,
@@ -316,7 +316,7 @@ export function computeAnalytics(input: AnalyticsInput) {
       if (ids.length > 16) continue;
       for (const c of combos(ids, size)) counts.set(c.join("|"), (counts.get(c.join("|")) ?? 0) + 1);
     }
-    return order([...counts.entries()].filter(([, n]) => n >= 2).map(([k, n]) => groupLeader(k, `${n} 👑`, n)));
+    return order([...counts.entries()].filter(([, n]) => n >= 2).map(([k, n]) => groupLeader(k, `${n} 🏆`, n)));
   };
 
   // ---- Positions

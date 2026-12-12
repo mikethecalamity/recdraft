@@ -1,10 +1,11 @@
 "use client";
 
+import { Trophy } from "@/components/trophy";
 import { useState, useTransition } from "react";
 import { setSeasonChampion } from "../actions";
 
 /**
- * 👑 Season champion: one team, picked once the draft is locked (imported and archived
+ * 🏆 Season champion: one team, picked once the draft is locked (imported and archived
  * seasons too). Once picked it's shown as text; changing it takes a click on Change and
  * an "Are you sure?".
  */
@@ -46,7 +47,9 @@ export function ChampionPicker({
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="font-medium">👑 Champion</span>
+      <span className="inline-flex items-center gap-1.5 font-medium">
+        <Trophy /> Champion
+      </span>
       {!changing && current ? (
         <>
           <span className="font-semibold">{nameOf(current)}</span>

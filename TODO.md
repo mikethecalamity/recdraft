@@ -31,7 +31,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       drafted); "Also copy its players" takes every active player, contact info or not
 - [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history
       rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
-- [x] 👑 Season champion: picked on the season page once the draft is locked (archived and imported seasons
+- [x] 🏆 Season champion: picked on the season page once the draft is locked (archived and imported seasons
       too), one team per season; crown on the board's team name and in player histories
 - [ ] Imported seasons: Archive/Unarchive to move one between Past and Active (stays locked as imported).
       Turning an imported season into a regular one you can unlock/redraft is a bigger job (history and
@@ -42,8 +42,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       settings are switches, choices are segmented controls with an explanation of the picked option
 
 - [x] 📊 Analytics (/<league>/analytics, public; tile on the admin dashboard, link on the league page):
-      totals; player records (seasons, 👑, average pick, 1st-rounders, #1 overall, streaks, captains played
-      for, risers/drops); captains (👑 as captain, times captain + win rate, favorite picks, winning draft
+      totals; player records (seasons, 🏆, average pick, 1st-rounders, #1 overall, streaks, captains played
+      for, risers/drops); captains (🏆 as captain, times captain + win rate, favorite picks, winning draft
       spot); league (new vs returning chart, positions by average pick, best and winning duos)
 
 - [x] Download rosters ⤓ (season page and public board, once every pick is in): the teams as an image, each

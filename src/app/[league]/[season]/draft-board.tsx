@@ -1,5 +1,6 @@
 "use client";
 
+import { Trophy, WithTrophies } from "@/components/trophy";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -582,15 +583,15 @@ function Cell({
 
 type BoardTeam = BoardData["teams"][number];
 
-/** 2025 Fall · R3 (#9) · Ballers 👑 · Casey Brooks (👑: that team won the season) */
+/** 2025 Fall · R3 (#9) · Ballers 🏆 · Casey Brooks (🏆, drawn as the trophy icon: that team won the season) */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
-  const team = h.team && h.champion ? `${h.team} 👑` : h.team;
+  const team = h.team && h.champion ? `${h.team} 🏆` : h.team;
   const parts = [h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—", team, h.captain].filter(Boolean);
   return (
     <>
       <span className="font-medium">{h.season}</span>
       <span className="text-neutral-500"> · </span>
-      {parts.join(" · ")}
+      <WithTrophies text={parts.join(" · ")} />
       {h.wasCaptain && (
         <span className="ml-1 text-amber-500" title="Captain">
           ★
@@ -623,11 +624,7 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
     return (
       <span className={`flex min-w-0 items-center gap-1 ${className}`} title={champion ? `${team.name}: season champion` : team.name}>
         <span className="truncate">{team.name}</span>
-        {champion && (
-          <span aria-label="Season champion" className="shrink-0">
-            👑
-          </span>
-        )}
+        {champion && <Trophy />}
       </span>
     );
   }
@@ -645,11 +642,7 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
         className={`group flex max-w-full items-center gap-1 text-left ${className}`}
       >
         <span className="truncate">{team.name}</span>
-        {data.season.championTeamId === team.id && (
-          <span aria-label="Season champion" className="shrink-0">
-            👑
-          </span>
-        )}
+        {data.season.championTeamId === team.id && <Trophy />}
         <span aria-hidden className="text-xs font-normal text-neutral-400 group-hover:text-emerald-600">
           ✎
         </span>

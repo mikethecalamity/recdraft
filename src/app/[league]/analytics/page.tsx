@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Trophy } from "@/components/trophy";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -138,7 +139,14 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
           Analytics {since && <span className="text-base font-normal italic text-neutral-500">(since {since})</span>}
         </h1>
         <p className="text-sm text-neutral-500">
-          Records and trends from every locked draft{noTitles ? "." : ", with 👑 for season champions."}
+          Records and trends from every locked draft
+          {noTitles ? (
+            "."
+          ) : (
+            <>
+              , with <Trophy /> for season champions.
+            </>
+          )}
         </p>
       </header>
 

@@ -33,7 +33,7 @@ export interface BoardPlayer {
     team: string | null;
     /** That team's captain */
     captain: string | null;
-    /** That team won the season (👑) */
+    /** That team won the season (🏆) */
     champion: boolean;
     wasCaptain: boolean;
     partner: string | null;
@@ -52,7 +52,7 @@ export interface BoardData {
     historical: boolean;
     linkUrl: string | null;
     dates: string;
-    /** The team that won this season (👑), once it's locked */
+    /** The team that won this season (🏆), once it's locked */
     championTeamId: string | null;
   };
   /** customName is "" when the team uses the default ("Team <captain>") */

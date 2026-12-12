@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WithTrophies } from "@/components/trophy";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { notFound, redirect } from "next/navigation";
@@ -176,8 +177,8 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
               const pos = h.position_id ? positionsById.get(h.position_id) : undefined;
               const parts = [
                 h.round ? `R${h.round}${h.overall ? ` (#${h.overall})` : ""}` : "—",
-                // 👑: that team won the season
-                h.team_name && teamInfo.get(`${season.id}:${h.team_name}`)?.champion ? `${h.team_name} 👑` : h.team_name,
+                // 🏆 (drawn as the trophy icon): that team won the season
+                h.team_name && teamInfo.get(`${season.id}:${h.team_name}`)?.champion ? `${h.team_name} 🏆` : h.team_name,
                 h.team_name ? teamInfo.get(`${season.id}:${h.team_name}`)?.captain : null,
               ].filter(Boolean);
               const partner = partnerBySeason.get(season.id);
@@ -190,7 +191,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
                 >
                   <span className="font-medium">{season.name}</span>
                   <span className="text-neutral-500"> · </span>
-                  {parts.join(" · ")}
+                  <WithTrophies text={parts.join(" · ")} />
                   {h.is_captain && (
                     <span className="ml-1 text-amber-500" title="Captain">
                       ★

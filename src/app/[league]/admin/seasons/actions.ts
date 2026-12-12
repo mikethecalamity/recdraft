@@ -859,7 +859,7 @@ export async function setSeasonLink(
   return error ? { error: "Couldn't save the package deal." } : {};
 }
 
-/** 👑 The team that won the season (null clears it). Locked seasons only, archived and imported ones included. */
+/** 🏆 The team that won the season (null clears it). Locked seasons only, archived and imported ones included. */
 export async function setSeasonChampion(leagueSlug: string, seasonSlug: string, teamId: string | null): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
