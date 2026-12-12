@@ -46,7 +46,10 @@ export function MergeAndFix({ slug, pairs }: { slug: string; pairs: MergePair[] 
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="relative inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        // Nothing to fix: grey and not clickable (still closable if it's open after fixing the last one)
+        disabled={count === 0 && !open}
+        title={count === 0 ? "No possible duplicates right now" : undefined}
+        className="relative inline-flex items-center gap-2 rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 disabled:cursor-not-allowed disabled:border-neutral-200 disabled:text-neutral-400 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-neutral-800 dark:disabled:border-neutral-800 dark:disabled:text-neutral-600"
       >
         Merge &amp; fix
         {count > 0 && (
@@ -75,10 +78,18 @@ export function MergeAndFix({ slug, pairs }: { slug: string; pairs: MergePair[] 
                 <p className="text-neutral-500">Saving…</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => merge(p, p.a, p.b)} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">
+                  <button
+                    type="button"
+                    onClick={() => merge(p, p.a, p.b)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
+                  >
                     Keep {p.a.name}
                   </button>
-                  <button type="button" onClick={() => merge(p, p.b, p.a)} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">
+                  <button
+                    type="button"
+                    onClick={() => merge(p, p.b, p.a)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
+                  >
                     Keep {p.b.name}
                   </button>
                   <button
