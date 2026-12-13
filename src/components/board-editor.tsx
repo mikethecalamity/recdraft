@@ -38,6 +38,7 @@ export function BoardEditor({
   trayNote,
   trayDisabled,
   trayHeader,
+  aboveTray,
   showUndoToast = true,
 }: {
   shape: BoardShape;
@@ -57,6 +58,8 @@ export function BoardEditor({
   trayDisabled?: (id: string) => boolean;
   /** Shown next to the Undrafted title (e.g. a sort menu) */
   trayHeader?: React.ReactNode;
+  /** Right above the Undrafted box, at its right edge (e.g. Undo) */
+  aboveTray?: React.ReactNode;
   showUndoToast?: boolean;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
@@ -240,6 +243,7 @@ export function BoardEditor({
             </tbody>
           </table>
         </div>
+        {aboveTray && <div className="-mb-2 flex justify-end">{aboveTray}</div>}
         <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
           {undrafted.map((id) => (
             <div key={id} className="w-40">

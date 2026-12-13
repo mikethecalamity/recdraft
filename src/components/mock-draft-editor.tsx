@@ -277,14 +277,6 @@ export function MockDraftEditor({
             );
           })}
         </div>
-        <button
-          type="button"
-          disabled={!history.length}
-          onClick={undo}
-          className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          ↶ Undo
-        </button>
       </div>
       <p className="-mt-2 text-sm text-neutral-500">
         {drafting
@@ -305,6 +297,17 @@ export function MockDraftEditor({
         trayNote={(id) => sortNote(id, sort, sortData)}
         trayDisabled={drafting ? cantTake : undefined}
         showUndoToast={false}
+        // Undo sits by the Undrafted list, where the tapping happens
+        aboveTray={
+          <button
+            type="button"
+            disabled={!history.length}
+            onClick={undo}
+            className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            ↶ Undo
+          </button>
+        }
         trayHeader={
           <select
             value={sort}
