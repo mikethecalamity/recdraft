@@ -684,16 +684,25 @@ async function loadXRanks(
     ),
   ];
 
-  const placed = new Set(lockedPlayers(data.setup).map((l) => l.playerId));
-  const pool = data.roster.map((r) => r.player_id).filter((id) => !placed.has(id) && players[id]);
+  // Captains and package deals sit in a set round: use the middle of that round as their spot
+  const teamCount = data.teams.length;
+  const draftSize = teamCount * data.setup.settings.rounds;
+  const fixed = new Map(
+    lockedPlayers(data.setup).map((l) => [
+      l.playerId,
+      draftSize ? Math.min(1, ((l.round - 1) * teamCount + (teamCount + 1) / 2) / draftSize) : 0,
+    ]),
+  );
+  const pool = [...new Set([...data.roster.map((r) => r.player_id), ...fixed.keys()])].filter((id) => players[id]);
   const ranks = xRanks({
     players: pool.map((id) => ({ id, sortKey: players[id].sortKey })),
+    fixed,
     history: new Map(
       pool.map((id) => [
         id,
         players[id].history
           .filter((h) => h.overall && drafted.get(h.seasonId))
-          .map((h) => ({ overall: h.overall!, drafted: drafted.get(h.seasonId)! })),
+          .map((h) => ({ overall: h.overall!, drafted: drafted.get(h.seasonId)!, wasCaptain: h.wasCaptain })),
       ]),
     ),
     official: official ? spotsOf(official.board) : null,

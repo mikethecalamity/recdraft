@@ -59,6 +59,28 @@ describe("xRank", () => {
     expect(xScores(base({ captains: [mock(1), mock(1)] })).has("c")).toBe(false);
     expect(xScores(base({ captains: [mock(1), mock(3), mock(9)] })).get("c")).toBeCloseTo(0.3); // the middle one
   });
+  it("ranks captains and package deals by their locked round", () => {
+    const r = xRanks(base({ history: new Map([["a", [{ overall: 5, drafted: 10 }]]]), fixed: new Map([["b", 0.05]]) }));
+    expect([r.get("b"), r.get("a")]).toEqual([1, 2]);
+  });
+  it("blends a locked round with past picks as a regular player", () => {
+    // Locked early (0.05), but went 90% of the way down as a regular player; seasons as captain don't count
+    const s = xScores(
+      base({
+        fixed: new Map([["a", 0.05]]),
+        history: new Map([
+          [
+            "a",
+            [
+              { overall: 9, drafted: 10 },
+              { overall: 1, drafted: 10, wasCaptain: true },
+            ],
+          ],
+        ]),
+      }),
+    );
+    expect(s.get("a")).toBeCloseTo((0.5 * 0.05 + 0.5 * 0.9) / 1);
+  });
   it("blends sources by weight", () => {
     // history 0.1 (weight 0.5) + official 0.5 (weight 0.25) → 0.233…
     const s = xScores(
