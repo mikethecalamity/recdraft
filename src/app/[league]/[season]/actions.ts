@@ -1,5 +1,6 @@
 "use server";
 
+import { newToken } from "@/lib/token";
 import { tradeApprovalOf } from "@/lib/trade-approval";
 import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
@@ -787,4 +788,61 @@ export async function logMockView(leagueSlug: string, seasonSlug: string, which:
     actorType: "public",
     dedupeMinutes: 30,
   });
+}
+
+/** A captain's read-only link to their own mock draft (/v/<token>, never editable) */
+export async function shareCaptainMock(leagueSlug: string, seasonSlug: string, teamId: string): Promise<{ link?: string; error?: string }> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  if (!viewer.captainOf.includes(teamId)) return { error: "Only this team's captain can share its mock draft." };
+  const { data: row } = await ctx.db
+    .from("mock_drafts")
+    .select("id, view_token")
+    .eq("season_id", ctx.season.id)
+    .eq("team_id", teamId)
+    .maybeSingle<{ id: string; view_token: string | null }>();
+  if (!row) return { error: "Make a few picks first." };
+  let view = row.view_token;
+  if (!view) {
+    view = newToken();
+    const { error } = await ctx.db.from("mock_drafts").update({ view_token: view }).eq("id", row.id);
+    if (error) return { error: "Couldn't make a link." };
+  }
+  return { link: `${await linkOrigin()}/v/${view}` };
+}
+
+/**
+ * A guest starts their own mock draft from the public board: just a name, then their own link
+ * (/p/<token>). They show up under "Others" on the admin Mock drafts page.
+ */
+export async function startGuestMock(leagueSlug: string, seasonSlug: string, rawName: string): Promise<{ token?: string; error?: string }> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data } = ctx;
+  if (league.is_private || season.is_private) return { error: "This season is private." };
+  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts are closed for this season." };
+  if (!data.teams.length) return { error: "The captains aren't set yet." };
+  const name = rawName.trim().replace(/\s+/g, " ").slice(0, 60);
+  if (name.length < 2) return { error: "Enter your name." };
+  // A light brake on someone making lots of them
+  const { count } = await db
+    .from("personal_mocks")
+    .select("id", { count: "exact", head: true })
+    .eq("season_id", season.id)
+    .eq("kind", "guest")
+    .is("created_by", null)
+    .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
+  if ((count ?? 0) >= 30) return { error: "Lots of people are starting mock drafts right now. Try again in a few minutes." };
+  const token = newToken();
+  const { error } = await db.from("personal_mocks").insert({ season_id: season.id, token, kind: "guest", name });
+  if (error) return { error: "Couldn't start your mock draft." };
+  await logActivity({
+    leagueId: league.id,
+    seasonId: season.id,
+    kind: "own_mock_opened",
+    actorType: "guest",
+    actorLabel: `${name} (own mock draft)`,
+  });
+  return { token };
 }

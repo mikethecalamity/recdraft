@@ -21,13 +21,32 @@ export default function SharedMockPage({ params }: PageProps<"/v/[token]">) {
 async function Shared({ params }: { params: PageProps<"/v/[token]">["params"] }) {
   const { token } = await params;
   const db = createAdminClient();
-  const { data: mock } = /^[A-Za-z0-9_-]{16,64}$/.test(token)
+  const valid = /^[A-Za-z0-9_-]{16,64}$/.test(token);
+  const { data: personal } = valid
     ? await db
         .from("personal_mocks")
         .select("season_id, kind, name, team_order, picks")
         .eq("view_token", token)
         .maybeSingle<{ season_id: string; kind: string; name: string; team_order: string[]; picks: MockPick[] }>()
     : { data: null };
+  // Or a captain's own mock (named for the captain, ★)
+  const { data: captains } =
+    valid && !personal
+      ? await db
+          .from("mock_drafts")
+          .select("season_id, team_order, picks, teams(players!teams_captain_player_id_fkey(first_name, last_name))")
+          .eq("view_token", token)
+          .maybeSingle<{
+            season_id: string;
+            team_order: string[];
+            picks: MockPick[];
+            teams: { players: { first_name: string; last_name: string } | null } | null;
+          }>()
+      : { data: null };
+  const captain = captains?.teams?.players;
+  const mock =
+    personal ??
+    (captains ? { ...captains, kind: "captain", name: captain ? `${captain.first_name} ${captain.last_name}`.trim() : "A captain" } : null);
   const { data: season } = mock ? await db.from("seasons").select("*").eq("id", mock.season_id).maybeSingle<Season>() : { data: null };
   const { data: league } = season ? await db.from("leagues").select("*").eq("id", season.league_id).maybeSingle<League>() : { data: null };
   if (!mock || !season || !league) {
@@ -39,7 +58,7 @@ async function Shared({ params }: { params: PageProps<"/v/[token]">["params"] })
   }
   const data = await loadSeasonData(db, season);
   return (
-    <Page title={`${mock.name}${mock.kind === "admin" ? " Ⓐ" : ""}: mock draft`}>
+    <Page title={`${mock.kind === "captain" ? "★ " : ""}${mock.name}${mock.kind === "admin" ? " Ⓐ" : ""}: mock draft`}>
       <p className="-mt-2 text-sm text-neutral-500">
         {league.name} · {season.name}
       </p>

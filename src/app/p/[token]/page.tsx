@@ -61,6 +61,12 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
         {league.name} · {mock.name}
         {mock.kind === "admin" ? " Ⓐ" : ""}
       </p>
+      {open && mock.kind === "guest" && !mock.email && !mock.phone && (
+        // Started from the board: no email to send the link back to
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          Bookmark this page: it&apos;s your link back to your mock draft. It saves as you go.
+        </p>
+      )}
       {open ? (
         data.teams.length ? (
           <PersonalMock token={token} mock={await mockEditorData(league, data, mock.id, saved)} />

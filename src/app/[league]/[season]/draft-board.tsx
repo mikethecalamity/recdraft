@@ -6,13 +6,14 @@ import { PickStatsList } from "@/components/pick-stats";
 import { pickStats } from "@/lib/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { BoardCell } from "@/lib/board";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { logMockView, makePick, renameTeam, undoLastPick } from "./actions";
+import { logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { openMyOwnMock } from "../admin/seasons/actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { CaptainGuide, CaptainGuideLink } from "./captain-guide";
@@ -268,6 +269,9 @@ export function DraftBoard({
         />
       )}
 
+      {season.status === "setup" && !season.archived && data.teams.length > 0 && (
+        <MakeMockButton data={data} openMine={() => setTab("mymock")} />
+      )}
       {data.isPrivate && data.viewer.isAdmin && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           This season is private: only admins, its captains and people you send the board link to can see it.
@@ -1663,6 +1667,95 @@ export function MockDraftView({ data }: { data: BoardData }) {
           onClose={() => setOpenPlayer(null)}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * "Make mock draft" on the board before the draft: captains go to their My mock tab, admins to their
+ * own mock (started if needed), guests give a name and get their own (public seasons only).
+ */
+function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => void }) {
+  const router = useRouter();
+  const [asking, setAsking] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  // A guest's mock on this device (they have no email to get the link back)
+  const key = `recdraft:mock:${data.season.id}`;
+  const mine = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const captain = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !!data.captainMock;
+  const admin = data.viewer.isAdmin;
+  if (!admin && !captain && data.isPrivate) return null;
+  const button =
+    "rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40";
+
+  if (asking) {
+    return (
+      <form
+        className="flex flex-wrap items-center justify-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            setError(null);
+            const r = await startGuestMock(data.league.slug, data.season.slug, name);
+            if (!r.token) return setError(r.error ?? "Couldn't start it.");
+            try {
+              window.localStorage.setItem(key, r.token);
+            } catch {}
+            router.push(`/p/${r.token}`);
+          });
+        }}
+      >
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Your name"
+          aria-label="Your name"
+          autoFocus
+          maxLength={60}
+          className="w-48 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-base dark:border-neutral-700 dark:bg-neutral-900"
+        />
+        <button type="submit" disabled={pending || name.trim().length < 2} className={button}>
+          {pending ? "Starting…" : "Start"}
+        </button>
+        <button type="button" onClick={() => setAsking(false)} className="px-2 py-1.5 text-sm text-neutral-500 hover:underline">
+          Cancel
+        </button>
+        {error && <span className="basis-full text-right text-sm text-red-600 dark:text-red-400">{error}</span>}
+      </form>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (captain) return openMine();
+          if (admin)
+            return start(async () => {
+              const r = await openMyOwnMock(data.league.slug, data.season.slug);
+              if (r?.error) setError(r.error);
+            });
+          if (mine) return router.push(`/p/${mine}`);
+          setAsking(true);
+        }}
+        className={button}
+      >
+        {captain || admin || mine ? "My mock draft" : "Make mock draft"}
+      </button>
+      {error && <span className="text-sm text-red-600 dark:text-red-400">{error}</span>}
     </div>
   );
 }

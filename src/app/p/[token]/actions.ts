@@ -5,9 +5,19 @@ import { logActivity } from "@/lib/activity";
 import { fitMock, type MockPick } from "@/lib/mock";
 import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
+import { linkOrigin } from "@/lib/site-url";
+import { newToken } from "@/lib/token";
 import type { Season } from "@/lib/types";
 
-type Owner = { id: string; season_id: string; kind: "guest" | "admin"; name: string; user_id: string | null };
+type Owner = {
+  id: string;
+  season_id: string;
+  kind: "guest" | "admin";
+  name: string;
+  user_id: string | null;
+  email?: string | null;
+  phone?: string | null;
+};
 
 /** The personal mock behind a link, with its season (open for edits only before the draft starts). */
 export async function personalMockByToken(token: string) {
@@ -15,7 +25,7 @@ export async function personalMockByToken(token: string) {
   const db = createAdminClient();
   const { data: mock } = await db
     .from("personal_mocks")
-    .select("id, season_id, kind, name, user_id, team_order, picks")
+    .select("id, season_id, kind, name, user_id, team_order, picks, email, phone")
     .eq("token", token)
     .maybeSingle<Owner & { team_order: string[]; picks: MockPick[] }>();
   if (!mock) return null;
@@ -61,4 +71,22 @@ export async function clearPersonalMock(token: string): Promise<{ error?: string
   if (error) return { error: "Couldn't delete it." };
   refresh();
   return {};
+}
+
+/** A read-only link to share their mock (its own code, never this editable link) */
+export async function sharePersonalMock(token: string): Promise<{ link?: string; error?: string }> {
+  const found = await personalMockByToken(token);
+  if (!found) return { error: "This link no longer works." };
+  const { data } = await found.db
+    .from("personal_mocks")
+    .select("view_token")
+    .eq("id", found.mock.id)
+    .maybeSingle<{ view_token: string | null }>();
+  let view = data?.view_token;
+  if (!view) {
+    view = newToken();
+    const { error } = await found.db.from("personal_mocks").update({ view_token: view }).eq("id", found.mock.id);
+    if (error) return { error: "Couldn't make a link." };
+  }
+  return { link: `${await linkOrigin()}/v/${view}` };
 }

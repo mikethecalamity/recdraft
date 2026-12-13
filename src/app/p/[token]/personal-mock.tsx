@@ -2,7 +2,7 @@
 
 import { MockDraftEditor } from "@/components/mock-draft-editor";
 import type { CaptainMockData } from "@/lib/board-data";
-import { clearPersonalMock, savePersonalMock } from "./actions";
+import { clearPersonalMock, savePersonalMock, sharePersonalMock } from "./actions";
 
 /** An invited person's (or admin's) own private mock draft. */
 export function PersonalMock({ token, mock }: { token: string; mock: CaptainMockData }) {
@@ -24,6 +24,7 @@ export function PersonalMock({ token, mock }: { token: string; mock: CaptainMock
         savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => savePersonalMock(token, m.order, m.picks)}
         onDelete={() => clearPersonalMock(token)}
+        onShare={() => sharePersonalMock(token)}
       />
     </div>
   );

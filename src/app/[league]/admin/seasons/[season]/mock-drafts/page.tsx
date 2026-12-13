@@ -54,18 +54,24 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
     : [{ data: [] }, { data: [] }];
   // Others' own mocks (invited people, admins)
   const { data: personal } = ids.length
-    ? await db.from("personal_mocks").select("id, season_id, kind, name, user_id, picks, updated_at, token").in("season_id", ids).returns<
-        {
-          id: string;
-          season_id: string;
-          kind: "guest" | "admin";
-          name: string;
-          user_id: string | null;
-          token: string;
-          picks: MockPick[];
-          updated_at: string | null;
-        }[]
-      >()
+    ? await db
+        .from("personal_mocks")
+        .select("id, season_id, kind, name, user_id, picks, updated_at, token, email, phone")
+        .in("season_id", ids)
+        .returns<
+          {
+            id: string;
+            season_id: string;
+            kind: "guest" | "admin";
+            name: string;
+            user_id: string | null;
+            token: string;
+            email: string | null;
+            phone: string | null;
+            picks: MockPick[];
+            updated_at: string | null;
+          }[]
+        >()
     : { data: [] };
   // Each season's setup, to tell finished mocks from started ones
   const seasonData = new Map(await Promise.all((seasons ?? []).map(async (x) => [x.id, await loadSeasonData(db, x)] as const)));
@@ -205,6 +211,8 @@ function PersonalSection({
     picks: MockPick[];
     updated_at: string | null;
     token: string;
+    email: string | null;
+    phone: string | null;
   }[];
   status: (picks: MockPick[], at: string | null) => string;
   people: { id: string; name: string; email: boolean; phone: boolean }[];
@@ -256,7 +264,13 @@ function PersonalSection({
                   </Link>
                 )}
                 {open && (
-                  <PersonalMockActions leagueSlug={league} seasonSlug={season.slug} id={m.id} name={m.name} invited={m.kind === "guest"} />
+                  <PersonalMockActions
+                    leagueSlug={league}
+                    seasonSlug={season.slug}
+                    id={m.id}
+                    name={m.name}
+                    invited={m.kind === "guest" && !!(m.email || m.phone)}
+                  />
                 )}
               </span>
             </li>

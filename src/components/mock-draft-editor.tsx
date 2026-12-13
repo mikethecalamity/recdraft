@@ -117,6 +117,7 @@ export function MockDraftEditor({
   startFrom,
   sortData,
   setup,
+  onShare,
 }: {
   /** min/max: the captain's pick limit ("Picks 1–4") */
   teams: { id: string; name: string; min?: number | null; max?: number | null }[];
@@ -137,6 +138,8 @@ export function MockDraftEditor({
   sortData?: SortData;
   /** The season setup: Draft mode fills in picks with only one possible outcome, like the real draft */
   setup?: SeasonSetup;
+  /** Share a read-only link to this mock (own mocks only) */
+  onShare?: () => Promise<{ link?: string; error?: string }>;
 }) {
   const shapeProp = shape;
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
@@ -478,6 +481,7 @@ export function MockDraftEditor({
         >
           Clear
         </button>
+        {onShare && saved && <ShareMock onShare={onShare} />}
         {/* Saves itself: no Save button */}
         <span role="status" className="text-sm text-neutral-500">
           {saveState === "error"
@@ -765,5 +769,45 @@ function DealRoundPrompt({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Share: a read-only link (the phone's share sheet; copied on a computer) */
+function ShareMock({ onShare }: { onShare: () => Promise<{ link?: string; error?: string }> }) {
+  const [note, setNote] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <span className="flex items-center gap-2">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await onShare();
+            if (!r.link) return setNote(r.error ?? "Couldn't make a link.");
+            if (navigator.share) {
+              try {
+                await navigator.share({ title: "My mock draft", url: r.link });
+                return;
+              } catch (e) {
+                if ((e as Error).name === "AbortError") return;
+              }
+            }
+            try {
+              await navigator.clipboard.writeText(r.link);
+              setNote("Link copied ✓");
+              setTimeout(() => setNote(null), 2500);
+            } catch {
+              window.prompt("Copy this link:", r.link);
+            }
+          })
+        }
+        title="A read-only link anyone can open"
+        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+      >
+        Share ⤴
+      </button>
+      {note && <span className="text-xs text-neutral-500">{note}</span>}
+    </span>
   );
 }

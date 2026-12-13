@@ -2,7 +2,7 @@
 
 import { MockDraftEditor } from "@/components/mock-draft-editor";
 import type { CaptainMockData } from "@/lib/board-data";
-import { deleteCaptainMock, saveCaptainMock } from "./actions";
+import { deleteCaptainMock, saveCaptainMock, shareCaptainMock } from "./actions";
 
 /** A captain's own private mock draft, before the real draft. */
 export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: string; seasonSlug: string; mock: CaptainMockData }) {
@@ -24,6 +24,7 @@ export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: stri
         savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => saveCaptainMock(leagueSlug, seasonSlug, mock.teamId, m.order, m.picks)}
         onDelete={() => deleteCaptainMock(leagueSlug, seasonSlug, mock.teamId)}
+        onShare={() => shareCaptainMock(leagueSlug, seasonSlug, mock.teamId)}
       />
     </div>
   );
