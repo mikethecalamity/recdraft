@@ -83,11 +83,11 @@ export function CancelDraftButton({ leagueSlug, seasonSlug }: { leagueSlug: stri
         disabled={pending}
         className={`${quiet} text-red-600 dark:text-red-400`}
         onClick={() =>
-          confirm("Cancel this draft? Every pick and the draft order are cleared and the season goes back to setup.") &&
+          confirm("Reset this draft? Every pick and the draft order are cleared and the season goes back to setup.") &&
           run(() => cancelDraft(leagueSlug, seasonSlug))
         }
       >
-        {pending ? "Cancelling…" : "Cancel draft"}
+        {pending ? "Resetting…" : "Reset draft"}
       </button>
       {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
     </span>

@@ -254,7 +254,7 @@ export async function cancelDraft(leagueSlug: string, seasonSlug: string): Promi
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const { error } = await createAdminClient().rpc("cancel_draft", { p_season: season.id });
-  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't cancel the draft." };
+  if (error) return { error: error.code === "P0001" ? error.message : "Couldn't reset the draft." };
   await createAdminClient().from("seasons").update({ clock_deadline: null, clock_paused_ms: null, pending_deal: null }).eq("id", season.id);
   refresh();
   return {};
@@ -271,7 +271,7 @@ export async function setRosterPlayer(
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
+  if (season.status !== "setup") return { error: "The draft has started. Reset it to change the roster." };
 
   const db = createAdminClient();
   const { data: player } = await db
@@ -401,7 +401,7 @@ export async function savePickRange(
 ): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change pick ranges." };
+  if (ctx.status !== "setup") return { error: "The draft has started. Reset it to change pick ranges." };
   const data = await seasonData(ctx.seasonId);
   const n = data.teams.length;
   const ok = (v: number | null) => v === null || (Number.isInteger(v) && v >= 1 && v <= ctx.teamCount);
@@ -490,7 +490,7 @@ export async function saveTeam(
     const { error } = await db.from("teams").update(update).eq("id", input.teamId).eq("season_id", ctx.seasonId);
     if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't save." };
   } else {
-    if (renameOnly) return { error: "The draft has started. Cancel it to add captains." };
+    if (renameOnly) return { error: "The draft has started. Reset it to add captains." };
     const { count } = await db.from("teams").select("id", { count: "exact", head: true }).eq("season_id", ctx.seasonId);
     if ((count ?? 0) >= ctx.teamCount) {
       return { error: `This season has ${ctx.teamCount} teams, and they all have captains. Change Teams in Draft settings to add more.` };
@@ -513,7 +513,7 @@ export async function saveTeam(
 export async function deleteTeam(leagueSlug: string, seasonSlug: string, teamId: string): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to remove captains." };
+  if (ctx.status !== "setup") return { error: "The draft has started. Reset it to remove captains." };
   const { error } = await createAdminClient().from("teams").delete().eq("id", teamId).eq("season_id", ctx.seasonId);
   return error ? { error: "Couldn't remove the captain." } : {};
 }
@@ -526,7 +526,7 @@ export async function savePackageDeal(
 ): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
+  if (ctx.status !== "setup") return { error: "The draft has started. Reset it to change package deals." };
   if (!(await playerInLeague(ctx.leagueId, input.playerId))) return { error: "Pick a player." };
   if (!roundOk(input.round, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
   if (!(await onRoster(ctx.seasonId, input.playerId))) return { error: "Check them into the Roster first." };
@@ -577,7 +577,7 @@ export async function removePackageDeal(
 ): Promise<{ error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
+  if (ctx.status !== "setup") return { error: "The draft has started. Reset it to change package deals." };
   const db = createAdminClient();
   const { data: team } = await db.from("teams").select("id").eq("id", teamId).eq("season_id", ctx.seasonId).maybeSingle();
   if (!team) return { error: "Team not found." };
@@ -598,7 +598,7 @@ export async function fillRoster(
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (season.status !== "setup") return { error: "The draft has started. Cancel it to change the roster." };
+  if (season.status !== "setup") return { error: "The draft has started. Reset it to change the roster." };
 
   const db = createAdminClient();
   const { data: from } = await db.from("seasons").select("id").eq("id", fromSeasonId).eq("league_id", league.id).maybeSingle();
@@ -886,7 +886,7 @@ export async function setSeasonLink(
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
-  if (!season.is_historical && season.status !== "setup") return { error: "The draft has started. Cancel it to change package deals." };
+  if (!season.is_historical && season.status !== "setup") return { error: "The draft has started. Reset it to change package deals." };
   if (playerId === partnerId) return { error: "A player can't be their own package deal." };
 
   const db = createAdminClient();

@@ -78,7 +78,7 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
           <Card title="Draft rules">
             {locked && (
               <p className="text-sm text-amber-700 dark:text-amber-400">
-                The draft has started, so these are locked. Cancel the draft to change them.
+                The draft has started, so these are locked. Reset the draft to change them.
               </p>
             )}
             <fieldset disabled={locked} className="space-y-5 disabled:opacity-60">

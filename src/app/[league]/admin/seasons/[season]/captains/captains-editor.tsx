@@ -174,7 +174,7 @@ export function CaptainsEditor({
       ) : (
         !setupOpen && (
           <p className="text-sm text-amber-700 dark:text-amber-400">
-            The draft has started: only team names can change. Cancel the draft to change captains.
+            The draft has started: only team names can change. Reset the draft to change captains.
           </p>
         )
       )}
