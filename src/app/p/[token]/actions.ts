@@ -1,0 +1,63 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { logActivity } from "@/lib/activity";
+import { fitMock, type MockPick } from "@/lib/mock";
+import { loadSeasonData } from "@/lib/seasons";
+import { createAdminClient } from "@/lib/supabase/server";
+import type { Season } from "@/lib/types";
+
+type Owner = { id: string; season_id: string; kind: "guest" | "admin"; name: string; user_id: string | null };
+
+/** The personal mock behind a link, with its season (open for edits only before the draft starts). */
+export async function personalMockByToken(token: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  const db = createAdminClient();
+  const { data: mock } = await db
+    .from("personal_mocks")
+    .select("id, season_id, kind, name, user_id, team_order, picks")
+    .eq("token", token)
+    .maybeSingle<Owner & { team_order: string[]; picks: MockPick[] }>();
+  if (!mock) return null;
+  const { data: season } = await db.from("seasons").select("*").eq("id", mock.season_id).maybeSingle<Season>();
+  return season ? { db, mock, season } : null;
+}
+
+export async function savePersonalMock(token: string, order: string[], picks: MockPick[]): Promise<{ error?: string }> {
+  const found = await personalMockByToken(token);
+  if (!found) return { error: "This link no longer works." };
+  const { db, mock, season } = found;
+  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts close when the real draft starts." };
+  const data = await loadSeasonData(db, season);
+  const teamIds = data.teams.map((t) => t.id);
+  if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
+    return { error: "The order must include every team exactly once." };
+  }
+  const fitted = fitMock(data.setup, { order, picks });
+  const { error } = await db
+    .from("personal_mocks")
+    .update({ team_order: fitted.order, picks: fitted.picks, updated_at: new Date().toISOString() })
+    .eq("id", mock.id);
+  if (error) return { error: "Couldn't save the mock draft." };
+  await logActivity({
+    leagueId: season.league_id,
+    seasonId: season.id,
+    kind: "own_mock_saved",
+    actorType: mock.kind === "admin" ? "admin" : "guest",
+    actorLabel: mock.kind === "admin" ? mock.name : `${mock.name} (own mock draft)`,
+    userId: mock.user_id,
+    dedupeMinutes: 10,
+  });
+  refresh();
+  return {};
+}
+
+/** Clears their mock (the link keeps working, to start over). */
+export async function clearPersonalMock(token: string): Promise<{ error?: string }> {
+  const found = await personalMockByToken(token);
+  if (!found) return { error: "This link no longer works." };
+  const { error } = await found.db.from("personal_mocks").update({ team_order: [], picks: [], updated_at: null }).eq("id", found.mock.id);
+  if (error) return { error: "Couldn't delete it." };
+  refresh();
+  return {};
+}

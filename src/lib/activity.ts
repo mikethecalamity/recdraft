@@ -118,6 +118,9 @@ export const ACTIVITY_KINDS: Record<string, string> = {
   captain_mock_viewed: "Viewed their own mock draft",
   league_mock_viewed: "Viewed the official mock draft",
   league_mock_saved: "Edited the official mock draft",
+  own_mock_opened: "Opened their own mock draft",
+  own_mock_saved: "Edited their own mock draft",
+  own_mock_invited: "Invited someone to make their own mock draft",
   guest_mock_opened: "Opened the official mock draft",
   guest_mock_saved: "Edited the official mock draft",
   draft_started: "Started the draft",
@@ -135,6 +138,9 @@ export const ACTIVITY_KINDS: Record<string, string> = {
 
 /** Every mock draft event (the Activity page's Mock drafts filter) */
 export const MOCK_KINDS = [
+  "own_mock_opened",
+  "own_mock_saved",
+  "own_mock_invited",
   "captain_mock_saved",
   "captain_mock_viewed",
   "league_mock_viewed",

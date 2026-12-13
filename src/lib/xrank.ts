@@ -4,7 +4,7 @@
  * drafts of different sizes compare:
  *  - past drafts (pick ÷ players drafted that season), recent seasons counting more
  *  - the official mock draft
- *  - captains' own mock drafts (the middle value), once at least MIN_CAPTAIN_MOCKS made one
+ *  - people's own mock drafts (the middle value, captains counting more than others), once at least MIN_CAPTAIN_MOCKS exist
  * Players with none of these have no xRank ("??", listed last).
  */
 import { RECENCY } from "./pick-stats";
@@ -12,6 +12,8 @@ import { RECENCY } from "./pick-stats";
 export const MIN_CAPTAIN_MOCKS = 3;
 /** How much each source counts (only the ones a player has are used) */
 export const WEIGHTS = { history: 0.5, official: 0.25, captains: 0.25 };
+/** An invited person's (or admin's) own mock counts this much next to a captain's */
+export const OTHER_MOCK_WEIGHT = 0.5;
 
 export interface XRankInput {
   /** Players to rank (this season's pool, without captains and package deals already placed) */
@@ -20,15 +22,22 @@ export interface XRankInput {
   history: Map<string, { overall: number; drafted: number }[]>;
   /** Official mock: player → overall spot; size = picks in the mock board */
   official: { spots: Map<string, number>; size: number } | null;
-  /** Captains' own mocks (copies nobody changed already left out) */
-  captains: { spots: Map<string, number>; size: number }[];
+  /** Own mocks (copies nobody changed already left out); weight 1 for captains, OTHER_MOCK_WEIGHT for others */
+  captains: { spots: Map<string, number>; size: number; weight?: number }[];
 }
 
-const median = (xs: number[]) => {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
+/** The middle value, where each value counts by its weight */
+export function weightedMedian(xs: { v: number; w: number }[]): number {
+  const s = [...xs].sort((a, b) => a.v - b.v);
+  const half = s.reduce((a, x) => a + x.w, 0) / 2;
+  let run = 0;
+  for (let i = 0; i < s.length; i++) {
+    run += s[i].w;
+    if (run > half) return s[i].v;
+    if (run === half) return (s[i].v + s[i + 1].v) / 2;
+  }
+  return s[s.length - 1].v;
+}
 
 /** Each player's blended 0–1 score (lower = drafted earlier), or undefined with no data */
 export function xScores(input: XRankInput): Map<string, number> {
@@ -45,8 +54,10 @@ export function xScores(input: XRankInput): Map<string, number> {
     const o = input.official?.spots.get(id);
     if (o && input.official!.size) parts.push({ w: WEIGHTS.official, v: Math.min(1, o / input.official!.size) });
     if (useCaptains) {
-      const vs = input.captains.filter((c) => c.spots.has(id) && c.size).map((c) => Math.min(1, c.spots.get(id)! / c.size));
-      if (vs.length) parts.push({ w: WEIGHTS.captains, v: median(vs) });
+      const vs = input.captains
+        .filter((c) => c.spots.has(id) && c.size)
+        .map((c) => ({ v: Math.min(1, c.spots.get(id)! / c.size), w: c.weight ?? 1 }));
+      if (vs.length) parts.push({ w: WEIGHTS.captains, v: weightedMedian(vs) });
     }
     if (parts.length) out.set(id, parts.reduce((a, p) => a + p.w * p.v, 0) / parts.reduce((a, p) => a + p.w, 0));
   }

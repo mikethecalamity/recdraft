@@ -310,6 +310,7 @@ function describe(r: Row) {
   if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
   if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
   if (r.kind === "season_visibility" && "private" in d) return d.private ? "private" : "public";
+  if (r.kind === "own_mock_invited" && typeof d.name === "string") return d.name;
   if (r.kind === "board_link_sent" && typeof d.count === "number") return `to ${d.count} ${d.count === 1 ? "person" : "people"}`;
   if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
   return "";

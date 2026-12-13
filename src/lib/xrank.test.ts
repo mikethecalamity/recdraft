@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { xRanks, xScores, type XRankInput } from "./xrank";
+import { weightedMedian, xRanks, xScores, type XRankInput } from "./xrank";
 
 const base = (over: Partial<XRankInput> = {}): XRankInput => ({
   players: ["a", "b", "c", "d"].map((id) => ({ id, sortKey: id })),
@@ -65,5 +65,23 @@ describe("xRank", () => {
       base({ history: new Map([["a", [{ overall: 1, drafted: 10 }]]]), official: { spots: new Map([["a", 5]]), size: 10 } }),
     );
     expect(s.get("a")).toBeCloseTo((0.5 * 0.1 + 0.25 * 0.5) / 0.75);
+  });
+});
+
+describe("weightedMedian", () => {
+  it("is the plain middle with equal weights", () => {
+    expect(weightedMedian([1, 3, 9].map((v) => ({ v, w: 1 })))).toBe(3);
+    expect(weightedMedian([1, 3].map((v) => ({ v, w: 1 })))).toBe(2);
+  });
+  it("leans toward heavier values", () => {
+    // Two captains at 0.1 outweigh three others at 0.9 (2 vs 1.5)
+    const xs = [
+      { v: 0.1, w: 1 },
+      { v: 0.1, w: 1 },
+      { v: 0.9, w: 0.5 },
+      { v: 0.9, w: 0.5 },
+      { v: 0.9, w: 0.5 },
+    ];
+    expect(weightedMedian(xs)).toBe(0.1);
   });
 });

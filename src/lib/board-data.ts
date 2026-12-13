@@ -3,9 +3,10 @@ import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
-import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers, openRounds } from "./draft";
+import { availablePlayers, buildPickOrder, currentSlot, lockedPlayers, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
-import { xRanks } from "./xrank";
+import { OTHER_MOCK_WEIGHT, xRanks } from "./xrank";
+import { mockEditorData } from "./mock-editor-data";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { logActivity } from "./activity";
@@ -326,12 +327,22 @@ export async function loadBoard(
   // Admins looking at one captain's mock draft
   if (opts.captainMockOf) {
     if (!viewer.isAdmin) notFound();
-    const { data: theirs } = await createAdminClient()
+    const { data: captains } = await createAdminClient()
       .from("mock_drafts")
       .select("team_order, picks, updated_at")
       .eq("season_id", season.id)
       .eq("team_id", opts.captainMockOf)
       .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>();
+    // Or someone else's own mock (invited, or an admin's)
+    const { data: personal } = captains
+      ? { data: null }
+      : await createAdminClient()
+          .from("personal_mocks")
+          .select("team_order, picks, updated_at")
+          .eq("season_id", season.id)
+          .eq("id", opts.captainMockOf)
+          .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string | null }>();
+    const theirs = captains ?? (personal?.picks.length ? { ...personal, updated_at: personal.updated_at ?? "" } : null);
     if (!theirs) notFound();
     const fitted = fitMock(data.setup, { order: theirs.team_order, picks: theirs.picks });
     mock = { board: mockBoard(data.setup, fitted), updatedAt: theirs.updated_at };
@@ -347,31 +358,7 @@ export async function loadBoard(
       .eq("season_id", season.id)
       .eq("team_id", teamId)
       .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
-    const locked = lockedPlayers(data.setup);
-    const lockedIds = new Set(locked.map((l) => l.playerId));
-    const captainIds = new Set(data.teams.map((t) => t.captain_player_id));
-    const positionById = new Map(data.positions.map((p) => [p.id, p]));
-    const editorPlayers: CaptainMockData["players"] = {};
-    for (const id of new Set([...draftPool(data.setup), ...lockedIds])) {
-      const pos = season.positions_enabled ? positionById.get(positionOf.get(id) ?? "") : undefined;
-      editorPlayers[id] = {
-        name: nameOf(id),
-        sortKey: nameKey(data.players.get(id)?.first_name ?? "", data.players.get(id)?.last_name ?? "", nameSortOf(league)),
-        color: pos?.color,
-        note: pos?.name,
-        locked: lockedIds.has(id),
-        marker: captainIds.has(id) ? "captain" : "deal",
-      };
-    }
-    captainMock = {
-      teamId,
-      initial: mine ? fitMock(data.setup, { order: mine.team_order, picks: mine.picks }) : null,
-      teams: data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name)),
-      shape: { rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round },
-      players: editorPlayers,
-      locked,
-      limits: season.positions_enabled ? Object.fromEntries(data.positions.map((p) => [p.name, data.limits[p.id] ?? 0])) : {},
-    };
+    captainMock = mockEditorData(league, data, teamId, mine);
   }
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   // A package deal waiting on an admin freezes the draft
@@ -675,9 +662,17 @@ async function loadXRanks(
     .not("team_id", "is", null)
     .returns<{ team_order: string[]; picks: MockPick[] }[]>();
   const same = (a: MockPick[], b: MockPick[] | null) => !!b && JSON.stringify(a) === JSON.stringify(b);
-  const captains = (theirs ?? [])
-    .filter((m) => m.picks.length && !same(m.picks, officialPicks))
-    .map((m) => spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))));
+  // Invited people's and admins' own mocks count less than captains'
+  const { data: others } = await createAdminClient()
+    .from("personal_mocks")
+    .select("team_order, picks")
+    .eq("season_id", seasonId)
+    .returns<{ team_order: string[]; picks: MockPick[] }[]>();
+  const own = (rows: { team_order: string[]; picks: MockPick[] }[], weight: number) =>
+    rows
+      .filter((m) => m.picks.length && m.team_order.length && !same(m.picks, officialPicks))
+      .map((m) => ({ ...spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))), weight }));
+  const captains = [...own(theirs ?? [], 1), ...own(others ?? [], OTHER_MOCK_WEIGHT)];
 
   const placed = new Set(lockedPlayers(data.setup).map((l) => l.playerId));
   const pool = data.roster.map((r) => r.player_id).filter((id) => !placed.has(id) && players[id]);

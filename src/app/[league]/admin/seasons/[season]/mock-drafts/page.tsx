@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { compareByName, nameSortOf } from "@/lib/name-sort";
+import { textingStatus } from "@/lib/sms";
+import { InvitePersonalMock, MakeMyOwn, PersonalMockActions } from "./personal-mocks";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Season } from "@/lib/types";
 
@@ -21,7 +23,7 @@ const day = (at: string) => new Date(at).toLocaleDateString("en-US", { month: "s
 
 async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[season]/mock-drafts">, "params">) {
   const { league: slug, season: seasonSlug } = await params;
-  const { league } = await requireLeagueAdmin(slug);
+  const { league, user } = await requireLeagueAdmin(slug);
   const db = createAdminClient();
   const { data: seasons } = await db.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).returns<Season[]>();
   const ids = (seasons ?? []).map((s) => s.id);
@@ -47,6 +49,46 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
           .returns<{ season_id: string; team_id: string | null; updated_at: string }[]>(),
       ])
     : [{ data: [] }, { data: [] }];
+  // Others' own mocks (invited people, admins)
+  const { data: personal } = ids.length
+    ? await db
+        .from("personal_mocks")
+        .select("id, season_id, kind, name, user_id, picks, updated_at")
+        .in("season_id", ids)
+        .returns<
+          {
+            id: string;
+            season_id: string;
+            kind: "guest" | "admin";
+            name: string;
+            user_id: string | null;
+            picks: unknown[];
+            updated_at: string | null;
+          }[]
+        >()
+    : { data: [] };
+  // People to invite: league players with an email (or a phone, once texting works)
+  const texting = await textingStatus();
+  const { data: roster } = await db
+    .from("players")
+    .select("id, first_name, last_name, player_contacts(email, phone)")
+    .eq("league_id", league.id)
+    .eq("is_active", true)
+    .returns<
+      { id: string; first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }[]
+    >();
+  const sort = nameSortOf(league);
+  const people = (roster ?? [])
+    .map((p) => ({
+      id: p.id,
+      name: `${p.first_name} ${p.last_name}`.trim(),
+      person: p,
+      email: !!p.player_contacts?.email?.trim(),
+      phone: !!p.player_contacts?.phone?.trim(),
+    }))
+    .filter((p) => p.email || (texting.ready && p.phone))
+    .sort((a, b) => compareByName(a.person, b.person, sort))
+    .map(({ id, name, email, phone }) => ({ id, name, email, phone }));
 
   return (
     <Page title="Mock drafts" back={{ href: `/${league.slug}/admin/seasons/${seasonSlug}`, label: seasons?.[0]?.name ?? "Season" }}>
@@ -56,7 +98,6 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
         const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
         const seasonTeams = (teams ?? []).filter((t) => t.season_id === season.id);
         // Captains by name (the league's first/last setting)
-        const sort = nameSortOf(league);
         const rows = seasonTeams
           .map((t) => ({
             t,
@@ -93,7 +134,12 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
                 {rows.map(({ t, name, mock }) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
-                      <span className="font-medium">{name}</span>
+                      <span className="font-medium">
+                        <span title="Captain" aria-label="Captain">
+                          ★
+                        </span>{" "}
+                        {name}
+                      </span>
                       <span className="block text-xs text-neutral-500">
                         {mock ? `Mock draft updated ${day(mock.updated_at)}` : "No mock draft yet"}
                       </span>
@@ -112,9 +158,85 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
             ) : (
               <p className="text-sm text-neutral-500">No captains yet.</p>
             )}
+            <PersonalSection
+              league={league.slug}
+              season={season}
+              mine={user.id}
+              mocks={(personal ?? []).filter((m) => m.season_id === season.id)}
+              people={people}
+              texting={texting}
+            />
           </section>
         );
       })}
     </Page>
+  );
+}
+
+/** Others' own mock drafts: people admins invited, and admins' own (🛡️) */
+function PersonalSection({
+  league,
+  season,
+  mine,
+  mocks,
+  people,
+  texting,
+}: {
+  league: string;
+  season: Season;
+  mine: string;
+  mocks: { id: string; kind: "guest" | "admin"; name: string; user_id: string | null; picks: unknown[]; updated_at: string | null }[];
+  people: { id: string; name: string; email: boolean; phone: boolean }[];
+  texting: { ready: boolean; reason: string };
+}) {
+  const open = season.status === "setup" && !season.archived_at;
+  const sorted = [...mocks].sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Others</h3>
+        {open && (
+          <span className="flex flex-wrap gap-2">
+            <MakeMyOwn leagueSlug={league} seasonSlug={season.slug} has={mocks.some((m) => m.kind === "admin" && m.user_id === mine)} />
+          </span>
+        )}
+      </div>
+      {sorted.length > 0 ? (
+        <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+          {sorted.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0">
+                <span className="font-medium">
+                  {m.kind === "admin" && (
+                    <span title="Admin" aria-label="Admin">
+                      🛡️{" "}
+                    </span>
+                  )}
+                  {m.name}
+                </span>
+                <span className="block text-xs text-neutral-500">
+                  {m.picks.length && m.updated_at ? `Mock draft updated ${day(m.updated_at)}` : "Invited, no mock draft yet"}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-3 text-sm">
+                {m.picks.length > 0 && (
+                  <Link
+                    href={`/${league}/admin/seasons/${season.slug}/mock-drafts/${m.id}`}
+                    className="text-emerald-700 hover:underline dark:text-emerald-400"
+                  >
+                    View
+                  </Link>
+                )}
+                {open && <PersonalMockActions leagueSlug={league} seasonSlug={season.slug} id={m.id} name={m.name} />}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-neutral-500">Invite people who aren&apos;t captains to make their own mock draft.</p>
+      )}
+      {open && <InvitePersonalMock leagueSlug={league} seasonSlug={season.slug} people={people} texting={texting} />}
+      <p className="text-xs text-neutral-500">★ captain · 🛡️ admin</p>
+    </div>
   );
 }
