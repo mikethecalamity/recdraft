@@ -210,7 +210,7 @@ export function CaptainsEditor({
               </div>
               {captainOnTeam && (
                 <div className="flex items-start gap-2">
-                  <span className="shrink-0 pt-2 text-xs font-medium text-neutral-500">Round</span>
+                  <span className="shrink-0 pt-2.5 text-xs font-medium text-neutral-500">Round</span>
                   <ChipGroup
                     className="min-w-0 flex-1"
                     label="Captain's round"
@@ -283,7 +283,7 @@ export function CaptainsEditor({
                   </div>
                   {d.playerId && (
                     <div className="flex items-start gap-2">
-                      <span className="shrink-0 pt-2 text-xs font-medium text-neutral-500">Round</span>
+                      <span className="shrink-0 pt-2.5 text-xs font-medium text-neutral-500">Round</span>
                       <ChipGroup
                         className="min-w-0 flex-1"
                         label="Package deal round"
