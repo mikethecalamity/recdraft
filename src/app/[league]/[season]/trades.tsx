@@ -86,7 +86,9 @@ export function CaptainTrades({ data, teamId }: { data: BoardData; teamId: strin
         </button>
         <p className="text-xs text-neutral-500">
           {allFull
-            ? "Propose a trade with another captain. A league admin approves it before the draft is locked."
+            ? data.season.tradeApproval === "captain"
+              ? "Propose a trade with another captain. It goes through when they accept."
+              : "Propose a trade with another captain. A league admin approves it before the draft is locked."
             : "Trades open once every team is full."}
         </p>
       </div>

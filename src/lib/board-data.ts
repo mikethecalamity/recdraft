@@ -1,4 +1,5 @@
 import "server-only";
+import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
@@ -7,7 +8,16 @@ import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { logActivity } from "./activity";
-import { compareSeasons, defaultTeamNamesById, historyTeams, lastInitial, loadSeasonData, playerName, seasonDates, shortName } from "./seasons";
+import {
+  compareSeasons,
+  defaultTeamNamesById,
+  historyTeams,
+  lastInitial,
+  loadSeasonData,
+  playerName,
+  seasonDates,
+  shortName,
+} from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
@@ -55,6 +65,8 @@ export interface BoardData {
     dates: string;
     /** The team that won this season (🏆), once it's locked */
     championTeamId: string | null;
+    /** Who has to OK a trade: the other captain only, or then a league admin too */
+    tradeApproval: TradeApproval;
   };
   /** customName is "" when the team uses the default ("Team <captain>") */
   teams: { id: string; name: string; customName: string; defaultName: string; captainId: string; slot: number | null }[];
@@ -491,6 +503,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
       linkUrl: season.link_url,
       dates: seasonDates(season),
       championTeamId: season.status === "locked" ? (season.champion_team_id ?? null) : null,
+      tradeApproval: tradeApprovalOf(season),
     },
     teams: data.teams.map((t) => ({
       id: t.id,

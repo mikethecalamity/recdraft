@@ -1,5 +1,6 @@
 "use server";
 
+import { parseTradeApproval, tradeApprovalOf } from "@/lib/trade-approval";
 import { logActivity } from "@/lib/activity";
 
 import { tooSimilarTeamName } from "@/lib/team-names";
@@ -80,7 +81,15 @@ export async function createSeason(leagueSlug: string, _: FormState, formData: F
   }
   // New seasons start private: only league admins see them until made public
   // and with the league's current logo
-  await db.from("seasons").update({ is_private: true, logo_path: league.logo_path }).eq("league_id", league.id).eq("slug", slug);
+  // and the league's trade approval
+  const fresh = { is_private: true, logo_path: league.logo_path };
+  const { error: freshError } = await db
+    .from("seasons")
+    .update({ ...fresh, trade_approval: tradeApprovalOf(league) })
+    .eq("league_id", league.id)
+    .eq("slug", slug);
+  // Before the trade_approval column exists (migration not applied yet)
+  if (freshError?.code === "PGRST204") await db.from("seasons").update(fresh).eq("league_id", league.id).eq("slug", slug);
   redirect(`/${league.slug}/admin/seasons/${slug}`);
 }
 
@@ -123,6 +132,8 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
   if ("error" in link) return { error: link.error };
 
   const update: Record<string, unknown> = { name, slug, starts_on: starts.date, ends_on: ends.date, link_url: link.url };
+  // Trades happen after the draft, so this can change until the season is archived
+  const tradeApproval = parseTradeApproval(formData.get("trade_approval"));
 
   // Draft rules only change before the draft starts
   const draftRulesLocked = season.status !== "setup";
@@ -147,7 +158,12 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
   }
 
   const db = createAdminClient();
-  const { error } = await db.from("seasons").update(update).eq("id", season.id);
+  let { error } = await db
+    .from("seasons")
+    .update({ ...update, trade_approval: tradeApproval })
+    .eq("id", season.id);
+  // Before the trade_approval column exists (migration not applied yet): save the rest
+  if (error?.code === "PGRST204") ({ error } = await db.from("seasons").update(update).eq("id", season.id));
   if (error) return { error: error.code === "23505" ? `Another season already uses /${league.slug}/${slug}.` : "Couldn't save." };
 
   if (!draftRulesLocked) {

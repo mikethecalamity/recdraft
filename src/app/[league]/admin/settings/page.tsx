@@ -1,3 +1,4 @@
+import { TRADE_APPROVAL_OPTIONS, tradeApprovalOf } from "@/lib/trade-approval";
 import type { Metadata } from "next";
 import { Segmented } from "@/components/segmented";
 import { Stepper } from "@/components/stepper";
@@ -205,6 +206,8 @@ function LeagueSettings({ league }: { league: League }) {
             { value: "fixed", label: "Fixed", hint: "You choose the order team by team when you start the draft." },
           ]}
         />
+
+        <Segmented name="trade_approval" label="Trade approval" defaultValue={tradeApprovalOf(league)} options={TRADE_APPROVAL_OPTIONS} />
 
         <Switch
           name="positions_enabled"

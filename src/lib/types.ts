@@ -1,5 +1,7 @@
 // Row shapes for the tables the app reads. Mirrors supabase/migrations.
 
+import type { TradeApproval } from "./trade-approval";
+
 export type DraftFormat = "snake" | "linear";
 export type CountMode = "exact" | "at_least";
 export type OrderMode = "shuffle" | "fixed";
@@ -34,6 +36,8 @@ export interface League extends DraftSettingsRow {
   sms_consent_by?: string | null;
   /** Sort people by "first" (default) or "last" name everywhere. Missing before its migration runs. */
   name_sort?: string;
+  /** Default for new seasons: who has to OK a trade. Missing before its migration runs. */
+  trade_approval?: TradeApproval;
   /** League logo in the photos bucket */
   logo_path: string | null;
   /** Only its admins and site admins can see it (not found for anyone else) */
@@ -117,6 +121,8 @@ export interface Season extends DraftSettingsRow {
   own_sponsors: boolean;
   /** none: no sponsors · league: the league's sponsors · add: the league's, then the season's · own: only the season's. Missing before its migration runs. */
   sponsors_mode?: SponsorsMode;
+  /** Who has to OK a trade (captain: the other captain only). Missing before its migration runs. */
+  trade_approval?: TradeApproval;
   /** Unarchived by hand: don't auto-archive when the end month passes */
   keep_active: boolean;
   draft_started_at: string | null;

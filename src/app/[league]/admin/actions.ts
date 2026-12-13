@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { createAdminClient } from "@/lib/supabase/server";
+import { parseTradeApproval } from "@/lib/trade-approval";
 import { cleanUrl } from "@/lib/url";
 import type { CountMode, CustomField, DraftFormat, FieldType, FormState, OrderMode, Position } from "@/lib/types";
 
@@ -39,6 +40,7 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
     .update({
       ...settings,
       name_sort: formData.get("name_sort") === "last" ? "last" : "first",
+      trade_approval: parseTradeApproval(formData.get("trade_approval")),
     })
     .eq("id", league.id);
   // Before the newer columns exist (migration not applied yet): save the rest

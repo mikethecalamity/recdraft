@@ -189,6 +189,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       people, site admins and league owners can create leagues; logged-in admins see Go to your leagues
 - [x] One email and one phone number per player in a league (database rule + clear messages, CSV preview too)
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
+- [x] Trade approval setting: Captain / Captain + Admin (default), on League settings and each season's Draft settings
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
 - [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos (crop to the circle, paste, HEIC), player pages

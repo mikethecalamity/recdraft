@@ -1,3 +1,4 @@
+import { TRADE_APPROVAL_OPTIONS, tradeApprovalOf } from "@/lib/trade-approval";
 import type { Metadata } from "next";
 import { Segmented } from "@/components/segmented";
 import { Stepper } from "@/components/stepper";
@@ -179,6 +180,15 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                 </fieldset>
               )}
             </fieldset>
+          </Card>
+
+          <Card title="Trades">
+            <Segmented
+              name="trade_approval"
+              label="Trade approval"
+              defaultValue={tradeApprovalOf(season)}
+              options={TRADE_APPROVAL_OPTIONS}
+            />
           </Card>
         </fieldset>
       </AutoSaveForm>

@@ -1,5 +1,6 @@
 "use server";
 
+import { tradeApprovalOf } from "@/lib/trade-approval";
 import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
 import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
@@ -560,7 +561,7 @@ async function loadTrade(tradeId: string, seasonId: string) {
   return trade;
 }
 
-/** The other captain accepts (still has to be approved by an admin) or declines. */
+/** The other captain accepts or declines. Accepted trades go through right away when the season needs only the captain to OK them; otherwise a league admin approves them next. */
 export async function respondToTrade(leagueSlug: string, seasonSlug: string, tradeId: string, accept: boolean): Promise<Result> {
   const ctx = await tradeContext(leagueSlug, seasonSlug);
   if ("error" in ctx) return { error: ctx.error };
@@ -577,9 +578,16 @@ export async function respondToTrade(leagueSlug: string, seasonSlug: string, tra
     .from("trades")
     .update({ status: accept ? "accepted" : "rejected" })
     .eq("id", trade.id);
+  // Captain-only approval: the players move now (if this fails, it waits for an admin)
+  let approveError: string | undefined;
+  if (accept && tradeApprovalOf(ctx.season) === "captain") {
+    const { error } = await ctx.db.rpc("approve_trade", { p_trade: trade.id });
+    if (error)
+      approveError = error.code === "P0001" ? error.message : "Accepted, but the trade didn't go through. A league admin can approve it.";
+  }
   refresh();
   await logBoard(ctx, ctx.viewer, "trade_answered", { accepted: accept }, trade.to_team_id);
-  return {};
+  return approveError ? { error: approveError } : {};
 }
 
 /** The proposing captain takes it back (before an admin approves). */

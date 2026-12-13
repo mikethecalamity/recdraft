@@ -138,7 +138,9 @@ New seasons start from these defaults, and each season can override them:
 - **Captain summary:** their team by position. After lock: contact info with copy buttons,
   **Add to contacts** (pick who, downloads a contact file), **Text team** / **Email team**
 - **Trades:** after every team is full and before lock. Captain proposes N-for-N, the other
-  captain accepts, an admin approves; approving swaps board spots (earliest for earliest)
+  captain accepts, an admin approves; approving swaps board spots (earliest for earliest).
+  **Trade approval** (league default, per-season override): Captain (goes through when the other
+  captain accepts) or Captain + Admin (default)
 - **Renaming:** admins and captains before lock; after lock the captain (until archived), and
   admins on the Captains page. History follows the new name
 - **Champion:** once locked (archived and imported seasons too), an admin picks the winning
