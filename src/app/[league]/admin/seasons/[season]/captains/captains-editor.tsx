@@ -5,6 +5,9 @@ import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam } from "../../actions";
 import { uid } from "@/lib/uid";
+import { PickerSheet } from "@/components/picker-sheet";
+import { ChipGroup } from "@/components/chip-group";
+import { RangeSlider } from "@/components/range-slider";
 
 export interface TeamDraft {
   key: string;
@@ -180,55 +183,51 @@ export function CaptainsEditor({
       {teams.map((team) => (
         <section key={team.key} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="flex items-start gap-2">
-            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto]">
-              <label className="block space-y-1">
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="block space-y-1">
                 <span className="block text-xs font-medium text-neutral-500">Captain</span>
-                <select
+                <PickerSheet
                   value={team.captainPlayerId}
                   disabled={!setupOpen}
-                  autoFocus={!team.id}
-                  onChange={(e) => {
-                    const next = { ...team, captainPlayerId: e.target.value };
+                  defaultOpen={!team.id && !team.captainPlayerId}
+                  title="Choose a captain"
+                  placeholder="Choose a captain…"
+                  ariaLabel="Captain"
+                  onChange={(id) => {
+                    const next = { ...team, captainPlayerId: id };
                     patch(team.key, next);
                     persistTeam(next);
                   }}
-                  className={`${inputClass} w-full`}
-                >
-                  <option value="">Choose a captain…</option>
-                  {options(captainChoices, team.captainPlayerId)
+                  options={options(captainChoices, team.captainPlayerId)
                     .concat(
                       team.captainPlayerId && !captainChoices.some((p) => p.id === team.captainPlayerId)
                         ? players.filter((p) => p.id === team.captainPlayerId)
                         : [],
                     )
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+                    .map((p) => ({ id: p.id, name: p.name, hint: linked.has(p.id) ? "🔗" : undefined }))}
+                  className="w-full"
+                />
+              </div>
               {captainOnTeam && (
-                <label className="block space-y-1">
+                <div className="block space-y-1">
                   <span className="block text-xs font-medium text-neutral-500">Captain&apos;s round</span>
-                  <select
-                    value={team.captainRound ?? ""}
+                  <ChipGroup
+                    label="Captain's round"
+                    value={team.captainRound}
                     disabled={!setupOpen || !team.captainPlayerId}
-                    onChange={(e) => {
-                      const next = { ...team, captainRound: e.target.value ? Number(e.target.value) : null };
+                    onChange={(round) => {
+                      const next = { ...team, captainRound: round };
                       patch(team.key, next);
                       persistTeam(next);
                     }}
-                    className={inputClass}
-                  >
-                    <option value="">Round…</option>
-                    {roundOptions.map((r) => (
-                      <option key={r} value={r} disabled={r !== team.captainRound && roundsUsed(team).has(r)}>
-                        Round {r}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={roundOptions.map((r) => ({
+                      value: r,
+                      label: String(r),
+                      disabled: roundsUsed(team).has(r),
+                      title: roundsUsed(team).has(r) ? "A package deal already uses this round" : `Round ${r}`,
+                    }))}
+                  />
+                </div>
               )}
             </div>
             {setupOpen && (
@@ -264,25 +263,21 @@ export function CaptainsEditor({
               {team.deals.map((d) => (
                 <div key={d.key} className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <select
+                    <PickerSheet
                       value={d.playerId}
                       disabled={!setupOpen}
-                      onChange={(e) => persistDeal(team, d.key, { playerId: e.target.value, round: d.round })}
-                      aria-label="Package deal player"
-                      className={`${inputClass} min-w-0 flex-1`}
-                    >
-                      <option value="">Choose a player…</option>
-                      {options(dealChoices, d.playerId)
+                      defaultOpen={!d.playerId}
+                      title="Package deal with…"
+                      placeholder="Choose a player…"
+                      ariaLabel="Package deal player"
+                      onChange={(id) => persistDeal(team, d.key, { playerId: id, round: d.round })}
+                      options={options(dealChoices, d.playerId)
                         .concat(
                           d.playerId && !dealChoices.some((p) => p.id === d.playerId) ? players.filter((p) => p.id === d.playerId) : [],
                         )
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                            {linked.has(p.id) ? " 🔗" : ""}
-                          </option>
-                        ))}
-                    </select>
+                        .map((p) => ({ id: p.id, name: p.name, hint: linked.has(p.id) ? "🔗" : undefined }))}
+                      className="min-w-0 flex-1"
+                    />
                     <select
                       value={d.round ?? ""}
                       disabled={!setupOpen}
@@ -351,60 +346,49 @@ function PickRange({
   onSave: (min: number | null, max: number | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // While dragging, before the range is saved
+  const [draft, setDraft] = useState<[number, number] | null>(null);
   // 1 to the last pick is no limit at all, so store it as cleared
   const save = (lo: number, hi: number) => (lo <= 1 && hi >= teamCount ? onSave(null, null) : onSave(lo, hi));
   const min = team.pickMin ?? null;
   const max = team.pickMax ?? null;
   const isSet = min !== null || max !== null;
-  if (!isSet && !editable) return null;
+  if (!isSet && !editable && !open) return null;
   const lo = min ?? 1;
   const hi = max ?? teamCount;
   const label = lo === hi ? `Pick #${lo} only` : `Picks ${lo}–${hi}`;
-  const picks = Array.from({ length: teamCount }, (_, i) => i + 1);
   const chip = "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm";
 
   if (open && editable) {
+    const [dLo, dHi] = draft ?? [lo, hi];
     return (
-      <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
-        <span>Pick</span>
-        <select
-          aria-label="First allowed pick"
-          value={lo}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            save(v, Math.max(v, hi));
-          }}
-          className={inputClass}
-        >
-          {picks.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <span>to</span>
-        <select
-          aria-label="Last allowed pick"
-          value={hi}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            save(Math.min(lo, v), v);
-          }}
-          className={inputClass}
-        >
-          {picks.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-md px-2 py-1 font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-        >
-          Done
-        </button>
+      <div className="space-y-1 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-neutral-600 dark:text-neutral-400">
+            Allowed picks{" "}
+            <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+              {dLo <= 1 && dHi >= teamCount ? "Any" : dLo === dHi ? `#${dLo} only` : `${dLo}–${dHi}`}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setDraft(null);
+            }}
+            className="rounded-md px-2 py-1 font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+          >
+            Done
+          </button>
+        </div>
+        <RangeSlider
+          label="Allowed picks"
+          min={1}
+          max={teamCount}
+          value={[dLo, dHi]}
+          onChange={setDraft}
+          onCommit={([a, b]) => save(a, b)}
+        />
       </div>
     );
   }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PickerSheet } from "@/components/picker-sheet";
+
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
 import type { Position } from "@/lib/types";
@@ -394,21 +396,21 @@ export function RosterEditor({
                         </button>
                       </div>
                     ) : (
-                      <select
-                        autoFocus
+                      <PickerSheet
                         value=""
-                        onChange={(e) => e.target.value && choosePartner(r, e.target.value)}
-                        aria-label={`Package deal partner for ${r.name}`}
-                        className={`${inputClass} w-full py-1 text-sm sm:w-auto`}
-                      >
-                        <option value="">Package deal with…</option>
-                        {partnerChoices(r).map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                            {captainOf.has(o.id) ? " (captain)" : links[o.id]?.length ? " 🔗" : ""}
-                          </option>
-                        ))}
-                      </select>
+                        defaultOpen
+                        title={`Package deal with ${r.name.split(" ")[0]}`}
+                        placeholder="Package deal with…"
+                        ariaLabel={`Package deal partner for ${r.name}`}
+                        onChange={(id) => choosePartner(r, id)}
+                        onClose={() => setLinking(null)}
+                        options={partnerChoices(r).map((o) => ({
+                          id: o.id,
+                          name: o.name,
+                          hint: captainOf.has(o.id) ? "captain" : links[o.id]?.length ? "🔗" : undefined,
+                        }))}
+                        className="w-full py-1 text-sm sm:w-auto"
+                      />
                     ))}
                 </div>
               ) : null}
