@@ -359,11 +359,11 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                 <legend className="font-medium">Draft order</legend>
                 <label className="flex items-center gap-2">
                   <input type="radio" name="order_mode" value="fixed" defaultChecked className="accent-emerald-600" />
-                  Set manually
+                  Fixed
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="radio" name="order_mode" value="shuffle" className="accent-emerald-600" />
-                  Shuffle
+                  Random
                 </label>
               </fieldset>
               {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}

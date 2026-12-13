@@ -236,7 +236,7 @@ export function MockDraftEditor({
   );
 }
 
-/** Shuffle, or tap teams in order. Only for this mock: the real draft's order is set when it starts. */
+/** Random, or tap teams in a fixed order. Only for this mock: the real draft's order is set when it starts. */
 function OrderStep({
   teams,
   onDone,
@@ -280,7 +280,7 @@ function OrderStep({
             onClick={() => choose("shuffle", () => onDone(shuffled(teams.map((t) => t.id))))}
             className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("shuffle")}`}
           >
-            <span className="block font-semibold">🔀 Shuffle</span>
+            <span className="block font-semibold">🎲 Random</span>
             <span className="text-sm text-neutral-500">Random order</span>
           </button>
           <button
@@ -288,7 +288,7 @@ function OrderStep({
             onClick={() => choose("fixed", () => setMode("fixed"))}
             className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("fixed")}`}
           >
-            <span className="block font-semibold">↕ Fixed order</span>
+            <span className="block font-semibold">📌 Fixed</span>
             <span className="text-sm text-neutral-500">Tap teams in the order they pick</span>
           </button>
         </div>

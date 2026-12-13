@@ -133,10 +133,10 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                 options={[
                   {
                     value: "shuffle",
-                    label: "Shuffle",
+                    label: "Random",
                     hint: "RecDraft picks a random order when the draft starts. You can reshuffle until the first pick.",
                   },
-                  { value: "fixed", label: "Set manually", hint: "You choose the order team by team when you start the draft." },
+                  { value: "fixed", label: "Fixed", hint: "You choose the order team by team when you start the draft." },
                 ]}
               />
               <Segmented
