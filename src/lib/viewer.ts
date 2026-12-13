@@ -53,3 +53,65 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
   const { isSiteAdmin } = await import("./site-admin");
   return { userId: user.id, email, isAdmin: !!admin || (await isSiteAdmin(user)), captainOf };
 }
+
+export interface CaptainDraft {
+  league: string;
+  leagueName: string;
+  season: string;
+  seasonName: string;
+  teamName: string;
+  status: string;
+}
+
+/**
+ * Seasons (not archived) where the signed-in person is a captain, newest first: so a captain
+ * who lands on Your leagues (or anywhere else) can get back to their draft.
+ */
+export async function captainDrafts(email: string | null | undefined): Promise<CaptainDraft[]> {
+  const login = email?.trim().toLowerCase();
+  if (!login) return [];
+  const db = createAdminClient();
+  // Their player records: by contact email, or the stand-in login of a captain with no email
+  const standIn = login.match(/^player-([0-9a-f-]{36})@/)?.[1];
+  const playerIds = standIn
+    ? [standIn]
+    : ((await db.from("player_contacts").select("player_id").ilike("email", login).returns<{ player_id: string }[]>()).data ?? []).map(
+        (r) => r.player_id,
+      );
+  if (!playerIds.length) return [];
+  const { data } = await db
+    .from("teams")
+    .select(
+      "id, name, captain_player_id, seasons!teams_season_id_fkey(slug, name, status, archived_at, is_historical, created_at, leagues(slug, name))",
+    )
+    .in("captain_player_id", playerIds)
+    .returns<
+      {
+        id: string;
+        name: string | null;
+        captain_player_id: string;
+        players: { first_name: string } | null;
+        seasons: {
+          slug: string;
+          name: string;
+          status: string;
+          archived_at: string | null;
+          is_historical: boolean;
+          created_at: string;
+          leagues: { slug: string; name: string } | null;
+        } | null;
+      }[]
+    >();
+  return (data ?? [])
+    .filter((t) => t.seasons && t.seasons.leagues && !t.seasons.archived_at && !t.seasons.is_historical)
+    .sort((a, b) => b.seasons!.created_at.localeCompare(a.seasons!.created_at))
+    .map((t) => ({
+      league: t.seasons!.leagues!.slug,
+      leagueName: t.seasons!.leagues!.name,
+      season: t.seasons!.slug,
+      seasonName: t.seasons!.name,
+      // Unnamed teams show as "Team <first name>", like on the board
+      teamName: t.name ?? (t.players ? `Team ${t.players.first_name}` : "your team"),
+      status: t.seasons!.status,
+    }));
+}

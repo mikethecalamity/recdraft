@@ -11,6 +11,7 @@ import type { League } from "@/lib/types";
 import { signOut } from "./actions";
 import { CreateLeague } from "./create-league";
 import { canCreateLeague } from "@/lib/league-creators";
+import { captainDrafts } from "@/lib/viewer";
 
 export const metadata = { title: "Leagues" };
 
@@ -41,8 +42,42 @@ async function Leagues() {
     .filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
+  // Drafts they captain (e.g. signed in with a captain link): a way back to their board
+  const drafts = await captainDrafts(user.email);
+  const STATUS: Record<string, string> = {
+    setup: "Draft coming up",
+    drafting: "Drafting now",
+    complete: "Draft done",
+    locked: "Results locked",
+  };
+
   return (
     <>
+      {drafts.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Your drafts</h2>
+          <ul className="space-y-2">
+            {drafts.map((d) => (
+              <li key={`${d.league}/${d.season}`}>
+                <Link
+                  href={`/${d.league}/${d.season}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border-2 border-emerald-500 p-4 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold">
+                      {d.leagueName} · {d.seasonName}
+                    </span>
+                    <span className="block text-sm text-neutral-500">
+                      Captain of {d.teamName} · {STATUS[d.status] ?? d.status}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-emerald-700 dark:text-emerald-400">Open →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(leagues.length > 0 || siteAdmin) && <TextingBanner siteAdmin={siteAdmin} className="rounded-lg" />}
       {leagues.length > 0 && (
         <ul className="space-y-2">
@@ -66,7 +101,7 @@ async function Leagues() {
         </ul>
       )}
 
-      {leagues.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
+      {leagues.length === 0 && drafts.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
       {(await canCreateLeague(user)) ? (
         <CreateLeague />
       ) : (
