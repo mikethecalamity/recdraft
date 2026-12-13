@@ -20,7 +20,7 @@ export function PrintRosters({ href, className, title }: { href: string; classNa
     setPrinting(true);
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    frame.srcdoc = `<!doctype html><html><head><title>Rosters</title><style>@page{margin:0.4in}html,body{margin:0}img{width:100%;display:block}</style></head><body><img src="${href}?as=print"></body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><title>Rosters</title><style>@page{size:letter landscape;margin:0.25in}html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100vh;object-fit:contain;display:block}</style></head><body><img src="${href}?as=print"></body></html>`;
     frame.onload = () => {
       const img = frame.contentDocument?.querySelector("img");
       const go = () => {
