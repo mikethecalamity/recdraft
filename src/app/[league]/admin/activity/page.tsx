@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { ACTIVITY_KINDS, MOCK_KINDS } from "@/lib/activity";
+import type { Change } from "@/lib/setting-changes";
 import { actorName, kindLabel, type ActorLookup } from "@/lib/activity-names";
 import { accountFullName } from "@/lib/account-name";
 import { defaultTeamNamesById, playerName } from "@/lib/seasons";
@@ -118,6 +119,15 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
                     {when(r.at)}
                   </time>
                 </div>
+                {changesOf(r).length > 0 && (
+                  <ul className="list-disc space-y-0.5 pl-5 text-sm text-neutral-600 dark:text-neutral-300">
+                    {changesOf(r).map((c, i) => (
+                      <li key={i}>
+                        {c.label}: {c.from} <span aria-label="to">→</span> {c.to}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="text-xs text-neutral-500">
                   {[
                     r.season_id ? seasonName.get(r.season_id) : null,
@@ -284,13 +294,19 @@ function FilterRow({
   );
 }
 
+/** "Draft order: Random → Fixed" lines saved with settings changes */
+function changesOf(r: Row): Change[] {
+  const c = r.detail?.changes;
+  return Array.isArray(c) ? (c as Change[]).filter((x) => x && typeof x.label === "string") : [];
+}
+
 function describe(r: Row) {
   const d = r.detail ?? {};
   if (r.kind === "pick") return `${d.player ?? ""}${d.overall ? ` (#${d.overall})` : ""}${d.team ? ` for ${d.team}` : ""}`;
   if (r.kind === "team_rename") return d.name ? `“${d.name}”` : "back to the default name";
   if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
   if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
-  if (r.kind === "season_visibility") return d.private ? "private" : "public";
+  if (r.kind === "season_visibility" && "private" in d) return d.private ? "private" : "public";
   if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
   return "";
 }

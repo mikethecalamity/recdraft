@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { logAdminAction } from "@/lib/activity";
+import { diffSettings } from "@/lib/setting-changes";
+import { leagueSettingsView, privacyView } from "@/lib/settings-view";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { parseTradeApproval } from "@/lib/trade-approval";
@@ -49,7 +51,16 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   if (error) return { error: "Couldn't save settings." };
 
   refresh();
-  await logAdminAction(league, user, "league_settings_saved", { dedupeMinutes: 10 });
+  const after = {
+    ...league,
+    ...settings,
+    name_sort: formData.get("name_sort") === "last" ? "last" : "first",
+    trade_approval: parseTradeApproval(formData.get("trade_approval")),
+  };
+  await logAdminAction(league, user, "league_settings_saved", {
+    dedupeMinutes: 10,
+    changes: diffSettings(leagueSettingsView(league), leagueSettingsView(after)),
+  });
   return { message: "Saved. New seasons start with these settings." };
 }
 
@@ -69,7 +80,16 @@ export async function savePrivacySettings(slug: string, _: FormState, formData: 
   if (error?.code === "PGRST204") ({ error } = await supabase.from("leagues").update({ show_photos: showPhotos }).eq("id", league.id));
   if (error) return { error: "Couldn't save settings." };
   refresh();
-  await logAdminAction(league, user, "league_settings_saved", { dedupeMinutes: 10 });
+  const after = {
+    ...league,
+    show_photos: showPhotos,
+    captains_see_all_contacts: formData.get("captains_see_all_contacts") === "all",
+    public_last_names: formData.get("public_last_names") === "on",
+  };
+  await logAdminAction(league, user, "league_settings_saved", {
+    dedupeMinutes: 10,
+    changes: diffSettings(privacyView(league), privacyView(after)),
+  });
   return { message: "Saved." };
 }
 

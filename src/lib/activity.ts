@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { createAdminClient } from "./supabase/server";
+import { mergeChanges, type Change } from "./setting-changes";
 
 /**
  * Activity log: who's using a league and when (captain logins, picks, trades, mock drafts,
@@ -23,6 +24,11 @@ export interface ActivityEvent {
   detail?: Record<string, unknown>;
   /** Skip if the same kind came from the same IP for this season within this many minutes (for views) */
   dedupeMinutes?: number;
+  /**
+   * Settings changes ("Draft order: Random → Fixed"). Nothing changed = nothing logged. With dedupeMinutes,
+   * changes by the same person within the window fold into their earlier row instead of skipping.
+   */
+  changes?: Change[];
 }
 
 async function requestInfo() {
@@ -42,10 +48,27 @@ async function requestInfo() {
 
 export async function logActivity(e: ActivityEvent) {
   const info = await requestInfo();
+  if (e.changes && !e.changes.length) return;
   const run = async () => {
     try {
       const db = createAdminClient();
-      if (e.dedupeMinutes && info.ip) {
+      if (e.changes && e.dedupeMinutes && e.userId) {
+        const since = new Date(Date.now() - e.dedupeMinutes * 60_000).toISOString();
+        let q = db.from("activity_log").select("id, detail").eq("kind", e.kind).eq("user_id", e.userId).gte("at", since);
+        q = e.seasonId ? q.eq("season_id", e.seasonId) : q.eq("league_id", e.leagueId).is("season_id", null);
+        const { data: recent } = await q
+          .order("at", { ascending: false })
+          .limit(1)
+          .maybeSingle<{ id: number; detail: { changes?: Change[] } | null }>();
+        if (recent) {
+          const changes = mergeChanges(recent.detail?.changes ?? [], e.changes);
+          await db
+            .from("activity_log")
+            .update({ detail: { ...recent.detail, ...e.detail, changes } })
+            .eq("id", recent.id);
+          return;
+        }
+      } else if (e.dedupeMinutes && info.ip) {
         const since = new Date(Date.now() - e.dedupeMinutes * 60_000).toISOString();
         let q = db.from("activity_log").select("id").eq("kind", e.kind).eq("ip", info.ip).gte("at", since).limit(1);
         q = e.seasonId ? q.eq("season_id", e.seasonId) : q.eq("league_id", e.leagueId).is("season_id", null);
@@ -62,7 +85,14 @@ export async function logActivity(e: ActivityEvent) {
         ip: info.ip,
         user_agent: info.userAgent,
         place: info.place,
-        detail: e.actorPlayerId ? { ...e.detail, actor_player_id: e.actorPlayerId } : (e.detail ?? null),
+        detail:
+          e.actorPlayerId || e.changes
+            ? {
+                ...e.detail,
+                ...(e.actorPlayerId ? { actor_player_id: e.actorPlayerId } : {}),
+                ...(e.changes ? { changes: e.changes } : {}),
+              }
+            : (e.detail ?? null),
       });
     } catch {}
   };
@@ -122,7 +152,7 @@ export async function logAdminAction(
   league: { id: string },
   user: { id: string; email?: string | null },
   kind: string,
-  opts: { seasonId?: string; detail?: Record<string, unknown>; dedupeMinutes?: number } = {},
+  opts: { seasonId?: string; detail?: Record<string, unknown>; dedupeMinutes?: number; changes?: Change[] } = {},
 ) {
   await logActivity({
     leagueId: league.id,
@@ -133,5 +163,6 @@ export async function logAdminAction(
     userId: user.id,
     detail: opts.detail,
     dedupeMinutes: opts.dedupeMinutes,
+    changes: opts.changes,
   });
 }

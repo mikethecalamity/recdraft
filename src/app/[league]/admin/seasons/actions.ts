@@ -2,6 +2,8 @@
 
 import { parseTradeApproval, tradeApprovalOf } from "@/lib/trade-approval";
 import { logActivity, logAdminAction } from "@/lib/activity";
+import { diffSettings, type Change } from "@/lib/setting-changes";
+import { seasonSettingsView } from "@/lib/settings-view";
 
 import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
@@ -158,6 +160,14 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
   }
 
   const db = createAdminClient();
+  // For Activity: position limits before the save, by position name
+  const { data: posRows } = await db
+    .from("season_position_limits")
+    .select("position_id, roster_count, positions(name)")
+    .eq("season_id", season.id)
+    .returns<{ position_id: string; roster_count: number; positions: { name: string } | null }[]>();
+  const posName = new Map((posRows ?? []).map((r) => [r.position_id, r.positions?.name ?? "Position"]));
+  const limitsBefore = Object.fromEntries((posRows ?? []).map((r) => [posName.get(r.position_id)!, r.roster_count]));
   let { error } = await db
     .from("seasons")
     .update({ ...update, trade_approval: tradeApproval })
@@ -176,7 +186,21 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
     }
   }
 
-  await logAdminAction(league, user, "season_settings_saved", { seasonId: season.id, dedupeMinutes: 10 });
+  const limitsAfter = { ...limitsBefore };
+  if (!draftRulesLocked) {
+    for (const [k, v] of formData.entries()) {
+      if (k.startsWith("limit:") && posName.has(k.slice(6)))
+        limitsAfter[posName.get(k.slice(6))!] = Math.max(0, Math.floor(Number(v) || 0));
+    }
+  }
+  await logAdminAction(league, user, "season_settings_saved", {
+    seasonId: season.id,
+    dedupeMinutes: 10,
+    changes: diffSettings(
+      seasonSettingsView(season, limitsBefore),
+      seasonSettingsView({ ...season, ...update, trade_approval: tradeApproval } as Season, limitsAfter),
+    ),
+  });
   if (slug !== season.slug) redirect(`/${league.slug}/admin/seasons/${slug}/settings`);
   refresh();
   return { message: draftRulesLocked ? "Saved. Draft rules are locked while the draft is running." : "Saved." };
@@ -294,11 +318,33 @@ export async function setRosterPlayer(
   const db = createAdminClient();
   const { data: player } = await db
     .from("players")
-    .select("id, is_active")
+    .select("id, is_active, first_name, last_name")
     .eq("id", playerId)
     .eq("league_id", league.id)
-    .maybeSingle<{ id: string; is_active: boolean }>();
+    .maybeSingle<{ id: string; is_active: boolean; first_name: string; last_name: string }>();
   if (!player) return { error: "Player not found." };
+  // For Activity: checked in or not, and at which position, before and after
+  const { data: was } = await db
+    .from("season_players")
+    .select("position_id")
+    .eq("season_id", season.id)
+    .eq("player_id", playerId)
+    .maybeSingle<{ position_id: string | null }>();
+  const state = async (on: boolean, pos: string | null) => {
+    if (!on) return "Not checked in";
+    if (!pos) return "Checked in";
+    const { data: p } = await db.from("positions").select("name").eq("id", pos).maybeSingle<{ name: string }>();
+    return p ? `Checked in (${p.name})` : "Checked in";
+  };
+  const logRoster = async () =>
+    logAdminAction(league, user, "roster_edited", {
+      seasonId: season.id,
+      dedupeMinutes: 10,
+      changes: diffSettings(
+        { [`${player.first_name} ${player.last_name}`.trim()]: await state(!!was, was?.position_id ?? null) },
+        { [`${player.first_name} ${player.last_name}`.trim()]: await state(included, included ? positionId : null) },
+      ),
+    });
 
   if (!included) {
     const data = await loadSeasonData(supabase, season);
@@ -309,7 +355,9 @@ export async function setRosterPlayer(
       return { error: "They're in a package deal. Remove it first." };
     }
     const { error } = await db.from("season_players").delete().eq("season_id", season.id).eq("player_id", playerId);
-    return error ? { error: "Couldn't update the roster." } : {};
+    if (error) return { error: "Couldn't update the roster." };
+    await logRoster();
+    return {};
   }
 
   // Already on the roster (e.g. changing their position) is fine; new check-ins must be active
@@ -326,8 +374,9 @@ export async function setRosterPlayer(
     if (!pos) return { error: "Unknown position." };
   }
   const { error } = await db.from("season_players").upsert({ season_id: season.id, player_id: playerId, position_id: positionId });
-  await logAdminAction(league, user, "roster_edited", { seasonId: season.id, dedupeMinutes: 10 });
-  return error ? { error: "Couldn't update the roster." } : {};
+  if (error) return { error: "Couldn't update the roster." };
+  await logRoster();
+  return {};
 }
 
 type Ctx = {
@@ -437,6 +486,7 @@ export async function savePickRange(
   ) {
     return { error: "That range doesn't leave room for the other captains' ranges." };
   }
+  const before = await teamState(teamId, ctx.seasonId);
   const { error } = await createAdminClient()
     .from("teams")
     .update({ pick_min: min, pick_max: max })
@@ -444,8 +494,71 @@ export async function savePickRange(
     .eq("season_id", ctx.seasonId);
   if (error) return { error: "Couldn't save the pick range." };
   refresh();
-  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", { seasonId: ctx.seasonId, dedupeMinutes: 10 });
+  const range = (a?: number | null, b?: number | null) => (a == null && b == null ? "No limit" : `Picks ${a ?? 1}–${b ?? ctx.teamCount}`);
+  const who = before ? ((await fullNames([before.captain_player_id])).get(before.captain_player_id) ?? "A captain") : "A captain";
+  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", {
+    seasonId: ctx.seasonId,
+    dedupeMinutes: 10,
+    changes: diffSettings(
+      { [`Pick limit (${who})`]: range(before?.pick_min, before?.pick_max) },
+      { [`Pick limit (${who})`]: range(min, max) },
+    ),
+  });
   return {};
+}
+
+type TeamState = {
+  captain_player_id: string;
+  captain_round: number | null;
+  name: string | null;
+  pick_min?: number | null;
+  pick_max?: number | null;
+};
+
+/** "Jamie Rivera" for each player id (for Activity) */
+async function fullNames(ids: string[]): Promise<Map<string, string>> {
+  const { data } = await createAdminClient()
+    .from("players")
+    .select("id, first_name, last_name")
+    .in("id", [...new Set(ids)])
+    .returns<{ id: string; first_name: string; last_name: string }[]>();
+  return new Map((data ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`.trim()]));
+}
+
+async function teamState(teamId: string | undefined, seasonId: string): Promise<TeamState | null> {
+  if (!teamId) return null;
+  const { data } = await createAdminClient()
+    .from("teams")
+    .select("captain_player_id, captain_round, name, pick_min, pick_max")
+    .eq("id", teamId)
+    .eq("season_id", seasonId)
+    .maybeSingle<TeamState>();
+  return data;
+}
+
+const roundLabel = (r: number | null) => (r ? `Round ${r}` : "No round");
+
+/** What changed on one team, for Activity: "Jamie Rivera: Round 1 → Round 5" */
+async function captainChanges(before: TeamState | null, after: TeamState | null): Promise<Change[]> {
+  const names = await fullNames([before?.captain_player_id, after?.captain_player_id].filter((x): x is string => !!x));
+  const nameOf = (id?: string) => (id && names.get(id)) || "Someone";
+  if (!after) return before ? [{ label: nameOf(before.captain_player_id), from: "Captain", to: "Removed" }] : [];
+  const who = nameOf(after.captain_player_id);
+  if (!before)
+    return [
+      {
+        label: who,
+        from: "Not a captain",
+        to: after.captain_round ? `Captain, ${roundLabel(after.captain_round).toLowerCase()}` : "Captain",
+      },
+    ];
+  const out: Change[] = [];
+  if (before.captain_player_id !== after.captain_player_id) out.push({ label: "Captain", from: nameOf(before.captain_player_id), to: who });
+  else if (before.captain_round !== after.captain_round)
+    out.push({ label: who, from: roundLabel(before.captain_round), to: roundLabel(after.captain_round) });
+  if ((before.name ?? "") !== (after.name ?? ""))
+    out.push({ label: `Team name (${who})`, from: before.name || "Default", to: after.name || "Default" });
+  return out;
 }
 
 export async function saveTeam(
@@ -505,6 +618,7 @@ export async function saveTeam(
     if (clash) return { error: `"${name}" is too close to "${clash}". Pick a name that's clearly different.` };
   }
 
+  const before = await teamState(input.teamId, ctx.seasonId);
   if (input.teamId) {
     const update = renameOnly ? { name } : { name, captain_player_id: player.id, captain_round: input.captainRound };
     const { error } = await db.from("teams").update(update).eq("id", input.teamId).eq("season_id", ctx.seasonId);
@@ -527,7 +641,11 @@ export async function saveTeam(
     await moveIntoCaptainDeals(ctx.seasonId, input.teamId, [player.id, ...bringAlong], bringAlong);
     refresh();
   }
-  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", { seasonId: ctx.seasonId, dedupeMinutes: 10 });
+  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", {
+    seasonId: ctx.seasonId,
+    dedupeMinutes: 10,
+    changes: await captainChanges(before, await teamState(input.teamId, ctx.seasonId)),
+  });
   return { teamId: input.teamId, name: name ?? "" };
 }
 
@@ -535,8 +653,15 @@ export async function deleteTeam(leagueSlug: string, seasonSlug: string, teamId:
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (ctx.status !== "setup") return { error: "The draft has started. Reset it to remove captains." };
+  const before = await teamState(teamId, ctx.seasonId);
   const { error } = await createAdminClient().from("teams").delete().eq("id", teamId).eq("season_id", ctx.seasonId);
-  return error ? { error: "Couldn't remove the captain." } : {};
+  if (error) return { error: "Couldn't remove the captain." };
+  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", {
+    seasonId: ctx.seasonId,
+    dedupeMinutes: 10,
+    changes: await captainChanges(before, null),
+  });
+  return {};
 }
 
 /** Adds or updates a package-deal partner on a team (previous partner id lets you swap who it is). */
@@ -777,7 +902,10 @@ export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, i
   const { error } = await createAdminClient().from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
   if (error) return { error: "Couldn't save that." };
   refresh();
-  await logAdminAction(league, user, "season_visibility", { seasonId: season.id, detail: { private: isPrivate } });
+  await logAdminAction(league, user, "season_visibility", {
+    seasonId: season.id,
+    changes: diffSettings({ Visibility: season.is_private ? "Private" : "Public" }, { Visibility: isPrivate ? "Private" : "Public" }),
+  });
   return {};
 }
 
