@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { viewerIsSiteAdmin } from "@/lib/site-admin";
 import { ThemeToggle } from "./theme-toggle";
 import { Beta } from "./beta";
+import { Wordmark } from "./wordmark";
 
 /** Only for site admins (reads the session, so it streams in after the page). */
 async function SiteAdminLink() {
@@ -20,7 +21,7 @@ export function SiteFooter() {
     <footer className="mt-auto border-t border-neutral-200 px-4 py-6 text-sm text-neutral-500 dark:border-neutral-800">
       <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2" aria-label="Site">
         <Link href="/" className="font-semibold text-neutral-700 hover:underline dark:text-neutral-300">
-          RecDraft
+          <Wordmark />
           <Beta className="text-[0.85em] font-normal" />
         </Link>
         <Link href="/about" className="hover:underline">

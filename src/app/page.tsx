@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/wordmark";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Beta } from "@/components/beta";
@@ -10,7 +11,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-10">
       <header className="space-y-2">
         <h1 className="text-4xl font-extrabold tracking-tight">
-          RecDraft
+          <Wordmark />
           <Beta />
         </h1>
         <p className="text-neutral-500">Live draft boards for recreational leagues.</p>

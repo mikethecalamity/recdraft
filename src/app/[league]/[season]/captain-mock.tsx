@@ -9,7 +9,8 @@ export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: stri
   return (
     <div className="space-y-3">
       <p className="rounded-lg bg-violet-50 px-4 py-2 text-sm text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
-        Your own practice draft: only you can see it. Try out who you might get each round. It closes when the real draft starts.
+        Your own practice draft: only you and your league admins can see it. Try out who you might get each round. It closes when the real
+        draft starts.
       </p>
       <MockDraftEditor
         teams={mock.teams}
@@ -18,7 +19,7 @@ export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: stri
         locked={mock.locked}
         limits={mock.limits}
         initial={mock.initial}
-        savedMessage="Saved. Only you can see it."
+        savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => saveCaptainMock(leagueSlug, seasonSlug, mock.teamId, m.order, m.picks)}
         onDelete={() => deleteCaptainMock(leagueSlug, seasonSlug, mock.teamId)}
       />

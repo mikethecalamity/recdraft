@@ -1598,3 +1598,24 @@ function ContactLines({ contact }: { contact?: { phone: string | null; email: st
     </dl>
   );
 }
+
+/** A mock draft on its own, read-only (admins' Mock drafts page): the board grid, and player cards on tap. */
+export function MockDraftView({ data }: { data: BoardData }) {
+  const [openPlayer, setOpenPlayer] = useState<string | null>(null);
+  const positionById = new Map(data.positions.map((p) => [p.id, p]));
+  const colorOf = (playerId: string | null) => (playerId ? positionById.get(data.players[playerId]?.positionId ?? "")?.color : undefined);
+  if (!data.mock) return null;
+  return (
+    <div className="space-y-3">
+      <Grid board={data.mock.board} data={data} colorOf={colorOf} onOpen={setOpenPlayer} preview={false} />
+      {openPlayer && data.players[openPlayer] && (
+        <PlayerCard
+          player={data.players[openPlayer]}
+          data={data}
+          pick={{ canPick: false, teamName: "", pickable: new Set() }}
+          onClose={() => setOpenPlayer(null)}
+        />
+      )}
+    </div>
+  );
+}

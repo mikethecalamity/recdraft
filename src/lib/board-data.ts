@@ -151,7 +151,8 @@ export interface CaptainData {
 }
 
 /** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
-export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise<BoardData> {
+/** opts.captainMockOf: admins only, show that team's captain mock draft in place of the league's (Mock drafts page) */
+export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { captainMockOf?: string } = {}): Promise<BoardData> {
   const supabase = await createClient();
   const { data: league } = await supabase.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
   if (!league) notFound();
@@ -277,9 +278,22 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
         .is("team_id", null)
         .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>()
     : { data: null };
-  const mock = mockRow
+  let mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;
+  // Admins looking at one captain's mock draft
+  if (opts.captainMockOf) {
+    if (!viewer.isAdmin) notFound();
+    const { data: theirs } = await createAdminClient()
+      .from("mock_drafts")
+      .select("team_order, picks, updated_at")
+      .eq("season_id", season.id)
+      .eq("team_id", opts.captainMockOf)
+      .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>();
+    if (!theirs) notFound();
+    const fitted = fitMock(data.setup, { order: theirs.team_order, picks: theirs.picks });
+    mock = { board: mockBoard(data.setup, fitted), updatedAt: theirs.updated_at };
+  }
 
   // Captains before the draft: their own private mock draft
   let captainMock: CaptainMockData | null = null;
@@ -448,7 +462,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
 
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
-  {
+  if (!opts.captainMockOf) {
     const captainTeam = !viewer.isAdmin && viewer.captainOf[0] ? data.teams.find((t) => t.id === viewer.captainOf[0]) : null;
     await logActivity({
       leagueId: league.id,
