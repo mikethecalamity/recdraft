@@ -404,6 +404,11 @@ export function TeamSummary({
   // The whole team, grouped by position (league order); the captain first in their group, then by name
   const teammates = members.includes(team.captainId) ? members : [team.captainId, ...members];
   const isMe = (id: string) => id === team.captainId && data.viewer.captainOf.includes(teamId);
+  // ★ captain / 🔗 package deal, as on the board (from the board once the draft has started, before that from the set-up spots)
+  const markerOf = new Map<string, "captain" | "deal">();
+  for (const l of data.locked) markerOf.set(l.playerId, l.marker);
+  for (const c of data.board?.grid.flat() ?? []) if (c.playerId && c.marker) markerOf.set(c.playerId, c.marker);
+  markerOf.set(team.captainId, "captain");
   const byName = (a: string, b: string) =>
     (b === team.captainId ? 1 : 0) - (a === team.captainId ? 1 : 0) ||
     (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? "");
@@ -491,6 +496,15 @@ export function TeamSummary({
                   <li key={id} className="min-w-0 py-1.5">
                     <p className="font-medium">
                       {data.players[id]?.name}
+                      {markerOf.get(id) === "captain" ? (
+                        <span className="ml-1 text-amber-500" title="Captain">
+                          ★
+                        </span>
+                      ) : markerOf.get(id) === "deal" ? (
+                        <span className="ml-1" title="Package deal">
+                          🔗
+                        </span>
+                      ) : null}
                       {isMe(id) && <span className="font-normal text-neutral-500"> (you)</span>}
                     </p>
                     {/* Contact info only once the results are final (locked); not for the captain themself */}
