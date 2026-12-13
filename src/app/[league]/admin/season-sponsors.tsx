@@ -6,23 +6,11 @@ import type { SponsorsMode } from "@/lib/types";
 import { setSeasonSponsorsMode } from "./sponsor-actions";
 import { SponsorsEditor } from "./sponsors-editor";
 
-const OPTIONS: { value: SponsorsMode; label: string; hint: (leagueCount: number) => string }[] = [
-  { value: "none", label: "No sponsors", hint: () => "This season's pages show none" },
-  {
-    value: "league",
-    label: "Use league sponsors",
-    hint: (n) => `The league's ${n} sponsor${n === 1 ? "" : "s"}, set in League settings`,
-  },
-  {
-    value: "add",
-    label: "Add to league sponsors",
-    hint: (n) => `The league's ${n}, then the ones you add here`,
-  },
-  {
-    value: "own",
-    label: "Replace league sponsors",
-    hint: () => "Only the ones you add here",
-  },
+const OPTIONS: { value: SponsorsMode; label: string; hint: string }[] = [
+  { value: "none", label: "No sponsors", hint: "No sponsors shown on season pages" },
+  { value: "league", label: "Use league sponsors", hint: "Uses the sponsors from League settings" },
+  { value: "add", label: "Add to league sponsors", hint: "Sponsors set here are shown after the league sponsors" },
+  { value: "own", label: "Replace league sponsors", hint: "Only sponsors set here are shown on season pages" },
 ];
 
 /** A season shows no sponsors, the league's, the league's plus its own, or only its own. */
@@ -30,14 +18,12 @@ export function SeasonSponsors({
   slug,
   seasonSlug,
   mode: saved,
-  leagueCount,
   initial,
   readOnly,
 }: {
   slug: string;
   seasonSlug: string;
   mode: SponsorsMode;
-  leagueCount: number;
   initial: Sponsor[];
   readOnly: boolean;
 }) {
@@ -95,7 +81,7 @@ export function SeasonSponsors({
                     </svg>
                   )}
                 </span>
-                <span className="mt-0.5 block text-sm text-neutral-500">{o.hint(leagueCount)}</span>
+                <span className="mt-0.5 block text-sm text-neutral-500">{o.hint}</span>
               </label>
             );
           })}

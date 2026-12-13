@@ -14,7 +14,7 @@ import { siteOrigin } from "@/lib/site-url";
 import { saveSeasonSettings } from "../../actions";
 import { LogoEditor } from "../../../logo-editor";
 import { SeasonSponsors } from "../../../season-sponsors";
-import { loadSeasonOwnSponsors, loadSponsors, sponsorsModeOf, toSponsor } from "@/lib/sponsors";
+import { loadSeasonOwnSponsors, sponsorsModeOf, toSponsor } from "@/lib/sponsors";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/settings">): Promise<Metadata> {
   return leagueTitle(params, "Draft settings");
@@ -33,9 +33,8 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const currentYear = new Date().getFullYear(); // after the request-time data above
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  const [{ positions, limits }, leagueSponsors, ownSponsors] = await Promise.all([
+  const [{ positions, limits }, ownSponsors] = await Promise.all([
     loadSeasonData(supabase, season),
-    loadSponsors(supabase, league.id),
     loadSeasonOwnSponsors(supabase, league.id, season.id),
   ]);
   const locked = season.status !== "setup";
@@ -188,7 +187,6 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
           slug={league.slug}
           seasonSlug={season.slug}
           mode={sponsorsModeOf(season)}
-          leagueCount={leagueSponsors.length}
           initial={ownSponsors.map(toSponsor)}
           readOnly={!!season.archived_at}
         />
