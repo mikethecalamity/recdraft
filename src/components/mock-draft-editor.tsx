@@ -4,8 +4,16 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { SortData } from "@/lib/sort-data";
-import { buildPickOrder, canTeamTake, forcedPicks, initialLockedPicks, shuffleDraftSlotsWithin, type SeasonSetup } from "@/lib/draft";
-import { mockRuleProblem, withPartners } from "@/lib/mock-rules";
+import {
+  buildPickOrder,
+  canTeamTake,
+  dealGroup,
+  forcedPicks,
+  initialLockedPicks,
+  shuffleDraftSlotsWithin,
+  type SeasonSetup,
+} from "@/lib/draft";
+import { mockRuleProblem } from "@/lib/mock-rules";
 import { withOrder } from "@/lib/mock";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
@@ -206,37 +214,20 @@ export function MockDraftEditor({
   }
   // Players Draft mode placed on its own (only one possible pick), shown once
   const [autoFilled, setAutoFilled] = useState<string[]>([]);
-  /** Package-deal partners come along; the real draft's rules apply (positions, deals, no position) */
-  function withRules(next: Placement): Placement | null {
-    if (!setup || !order || !placement) return next;
-    const shape: BoardShape = { ...shapeProp, teamCount: order.length };
+  // A package-deal partner waiting for a round (asked like the real draft asks an admin)
+  const [dealPrompt, setDealPrompt] = useState<{ next: Placement; team: number; partners: string[]; draft: boolean } | null>(null);
+
+  /** The real draft's rules (positions, package deals, no position), then saved; Draft mode adds forced picks */
+  function finish(next: Placement, draft: boolean) {
+    if (!order || !placement) return;
     const nameOf = (id: string) => players[id]?.name ?? "";
     const teamNames = order.map((id) => teams.find((t) => t.id === id)?.name ?? "");
-    const moved = withPartners(setup, shape, placement, next);
-    if (!moved) {
-      setError("That team doesn't have room for everyone in the package deal.");
-      return null;
-    }
     const problem =
-      mockRuleProblem(setup, moved, nameOf) ??
-      positionProblem(placement, moved, (id) => players[id]?.note, limits, shapeProp.rounds, teamNames);
-    if (problem) {
-      setError(`Can't go there: ${problem}`);
-      return null;
-    }
+      (setup ? mockRuleProblem(setup, next, nameOf) : null) ??
+      positionProblem(placement, next, (id) => players[id]?.note, limits, shapeProp.rounds, teamNames);
+    if (problem) return setError(`Can't go there: ${problem}`);
     setError(null);
-    return moved;
-  }
-  /** Arrange: any move, by the rules */
-  function arrange(next: Placement) {
-    const ok = withRules(next);
-    if (ok) change(ok);
-  }
-  /** Draft mode: a pick (with their package-deal partners), then any picks with only one possible outcome (one Undo takes back all) */
-  function draftPick(picked: Placement) {
-    if (!setup || !order) return change(picked);
-    const next = withRules(picked);
-    if (!next) return;
+    if (!draft || !setup) return change(next);
     const ordered = withOrder(setup, order);
     const slots = buildPickOrder(ordered);
     const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
@@ -250,6 +241,48 @@ export function MockDraftEditor({
     change(filled);
     if (forced.length) setAutoFilled(forced.map((f) => f.playerId));
   }
+
+  /**
+   * Package deals: a player sent to Undrafted takes their partners along; a player placed on a team
+   * whose partners aren't on it yet asks which round each partner goes in.
+   */
+  function followDeals(next: Placement, draft: boolean) {
+    if (!setup || !placement) return finish(next, draft);
+    const out = { ...next };
+    const moved = Object.keys(next).filter((id) => (next[id] ? spotKey(next[id]!) : "") !== (placement[id] ? spotKey(placement[id]!) : ""));
+    for (const id of moved) {
+      const partners = dealGroup(setup, id).filter((p) => p in out);
+      if (!partners.length) continue;
+      const spot = out[id];
+      if (!spot) {
+        for (const p of partners) out[p] = null;
+        continue;
+      }
+      const need = partners.filter((p) => out[p]?.team !== spot.team);
+      if (need.length) {
+        // They'll be placed by the prompt: off the board until then
+        for (const p of need) out[p] = null;
+        return setDealPrompt({ next: out, team: spot.team, partners: need, draft });
+      }
+    }
+    finish(out, draft);
+  }
+  const arrange = (next: Placement) => followDeals(next, false);
+  const draftPick = (next: Placement) => followDeals(next, true);
+
+  /** The partner's round, chosen in the prompt (Arrange: whoever's there goes back to Undrafted) */
+  function chooseDealRound(round: number) {
+    if (!dealPrompt) return;
+    const [partner, ...rest] = dealPrompt.partners;
+    const out = { ...dealPrompt.next };
+    const there = Object.keys(out).find((id) => out[id]?.team === dealPrompt.team && out[id]?.round === round);
+    if (there) out[there] = null;
+    out[partner] = { team: dealPrompt.team, round };
+    if (rest.length) return setDealPrompt({ ...dealPrompt, next: out, partners: rest });
+    setDealPrompt(null);
+    finish(out, dealPrompt.draft);
+  }
+
   function undo() {
     if (!history.length) return;
     setPlacement(history[history.length - 1]);
@@ -457,6 +490,23 @@ export function MockDraftEditor({
         </span>
       </div>
 
+      {dealPrompt && (
+        <DealRoundPrompt
+          partner={players[dealPrompt.partners[0]]?.name ?? ""}
+          team={order.map(name)[dealPrompt.team]}
+          rounds={Array.from({ length: shape.rounds }, (_, r) => r + 1).map((round) => {
+            const there = Object.keys(dealPrompt.next).find(
+              (id) => dealPrompt.next[id]?.team === dealPrompt.team && dealPrompt.next[id]?.round === round,
+            );
+            // Draft mode: open rounds only. Arrange: any round not held by a captain, a package deal or the player just moved
+            const blocked =
+              !!there && (dealPrompt.draft || lockedIds.has(there) || dealGroup(setup!, there).includes(dealPrompt.partners[0]));
+            return { round, blocked, bumps: there && !blocked ? players[there]?.name : undefined };
+          })}
+          onChoose={chooseDealRound}
+          onCancel={() => setDealPrompt(null)}
+        />
+      )}
       {clearing && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
@@ -650,6 +700,69 @@ function OrderStep({
         >
           Use this order
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** "Which round for Sam?": a package-deal partner's round, like the real draft asks an admin */
+function DealRoundPrompt({
+  partner,
+  team,
+  rounds,
+  onChoose,
+  onCancel,
+}: {
+  partner: string;
+  team: string;
+  rounds: { round: number; blocked: boolean; bumps?: string }[];
+  onChoose: (round: number) => void;
+  onCancel: () => void;
+}) {
+  const open = rounds.filter((r) => !r.blocked);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-label={`Round for ${partner}`}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900"
+      >
+        <div className="space-y-1">
+          <h2 className="font-semibold">Which round for {partner}?</h2>
+          <p className="text-sm text-neutral-500">
+            {partner} is in a package deal, so they join {team} too.
+          </p>
+        </div>
+        {open.length ? (
+          // Rows split evenly (never one round alone on a line)
+          <div
+            className="grid gap-2"
+            style={{ gridTemplateColumns: `repeat(${Math.ceil(open.length / Math.ceil(open.length / 4))}, minmax(0, 1fr))` }}
+          >
+            {open.map((r) => (
+              <button
+                key={r.round}
+                type="button"
+                onClick={() => onChoose(r.round)}
+                title={r.bumps ? `${r.bumps} goes back to Undrafted` : undefined}
+                className="rounded-lg border border-neutral-300 px-2 py-2 text-sm font-medium hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
+              >
+                Round {r.round}
+                {r.bumps && <span className="block truncate text-[11px] font-normal text-neutral-500">swap out {r.bumps}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-red-600 dark:text-red-400">
+            {team} has no open round for {partner}.
+          </p>
+        )}
+        <div className="flex justify-end">
+          <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
   );
