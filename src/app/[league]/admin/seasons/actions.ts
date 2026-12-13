@@ -1424,8 +1424,32 @@ export async function promotePersonalMock(leagueSlug: string, seasonSlug: string
   return {};
 }
 
+/** Unsets the official mock (the board shows none until another is picked) */
+export async function unsetOfficialMock(leagueSlug: string, seasonSlug: string, id: string): Promise<{ error?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status === "locked" || season.archived_at) return { error: "The draft is locked." };
+  const db = createAdminClient();
+  const { data: mock } = await db
+    .from("personal_mocks")
+    .select("name")
+    .eq("id", id)
+    .eq("season_id", season.id)
+    .maybeSingle<{ name: string }>();
+  const { error } = await db.from("seasons").update({ official_mock_id: null }).eq("id", season.id).eq("official_mock_id", id);
+  if (error) return { error: "Couldn't unset it." };
+  await logAdminAction(league, user, "official_mock_unset", { seasonId: season.id, detail: { name: mock?.name ?? "" } });
+  refresh();
+  return {};
+}
+
 /** Trusted: an invited person's (or guest's) mock counts fully toward xRank, like a captain's */
-export async function setPersonalMockTrusted(leagueSlug: string, seasonSlug: string, id: string, trusted: boolean): Promise<{ error?: string }> {
+export async function setPersonalMockTrusted(
+  leagueSlug: string,
+  seasonSlug: string,
+  id: string,
+  trusted: boolean,
+): Promise<{ error?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   const { data: mock } = await createAdminClient()

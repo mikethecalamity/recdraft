@@ -7,6 +7,7 @@ import {
   openMyOwnMock,
   personalMockLink,
   promotePersonalMock,
+  unsetOfficialMock,
   removePersonalMock,
   resendPersonalMock,
   setPersonalMockTrusted,
@@ -154,25 +155,33 @@ export function PersonalMockActions({
               Resend link<span className="block text-xs text-neutral-500">Their editable link, by email or text</span>
             </button>
           )}
-          {official ? (
-            <button type="button" role="menuitem" disabled className={item}>
-              ✓ Official mock draft
-            </button>
-          ) : (
-            open && (
-              <button
-                type="button"
-                role="menuitem"
-                className={item}
-                onClick={() =>
-                  confirm(`Make the mock by ${name} the official one? The board shows it from now on, as they keep editing it.`) &&
-                  run(async () => (await promotePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
-                }
-              >
-                Promote to official mock draft
-              </button>
-            )
-          )}
+          {official
+            ? open && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={item}
+                  onClick={() =>
+                    confirm("Unset this as the official mock draft? The board shows no official mock until you pick another.") &&
+                    run(async () => (await unsetOfficialMock(leagueSlug, seasonSlug, id)).error ?? null)
+                  }
+                >
+                  Unset as official mock draft
+                </button>
+              )
+            : open && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={item}
+                  onClick={() =>
+                    confirm(`Make the mock by ${name} the official one? The board shows it from now on, as they keep editing it.`) &&
+                    run(async () => (await promotePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
+                  }
+                >
+                  Promote to official mock draft
+                </button>
+              )}
           {trustable && (
             <button
               type="button"
