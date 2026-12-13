@@ -100,7 +100,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
               <li key={r.id} className="space-y-0.5 py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span>
-                    <span className="font-medium">{named ?? r.actor_label ?? (r.actor_type === "public" ? "Visitor" : r.actor_type)}</span>{" "}
+                    <span className="font-medium">{named ?? r.actor_label ?? (r.actor_type === "public" ? "Public" : r.actor_type)}</span>{" "}
                     <span className="text-neutral-600 dark:text-neutral-300">{kindLabel(ACTIVITY_KINDS[r.kind] ?? r.kind, !!named)}</span>
                     {describe(r) && <span className="text-neutral-600 dark:text-neutral-300">: {describe(r)}</span>}
                   </span>
@@ -115,7 +115,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
                 <div className="text-xs text-neutral-500">
                   {[
                     r.season_id ? seasonName.get(r.season_id) : null,
-                    named ? null : badge(r.actor_type),
+                    named || r.actor_type === "public" ? null : badge(r.actor_type),
                     r.place,
                     device(r.user_agent),
                     r.ip,
