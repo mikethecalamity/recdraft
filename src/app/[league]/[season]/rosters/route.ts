@@ -49,13 +49,14 @@ export async function GET(request: Request, { params }: RouteContext<"/[league]/
 
   if (as === "gif") return send(await sharp(png).gif().toBuffer(), "image/gif", "gif");
   if (as === "pdf") {
-    // One page the size of the image, scaled to 8.5 inches wide
+    // One landscape letter page, the rosters as big as they fit (centered, small margins)
     const pdf = await PDFDocument.create();
     pdf.setTitle(`${data.league.name} ${data.season.name} rosters`);
     const img = await pdf.embedPng(png);
-    const w = 612;
-    const h = (img.height / img.width) * w;
-    pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    const [pw, ph, margin] = [792, 612, 18];
+    const scale = Math.min((pw - margin * 2) / img.width, (ph - margin * 2) / img.height);
+    const [w, h] = [img.width * scale, img.height * scale];
+    pdf.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
     return send(await pdf.save(), "application/pdf", "pdf");
   }
   return send(png, "image/png", "png", as === "print");
