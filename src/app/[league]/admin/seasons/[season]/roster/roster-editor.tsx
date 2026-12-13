@@ -6,7 +6,7 @@ import { ChipGroup } from "@/components/chip-group";
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
 import type { Position } from "@/lib/types";
-import { removePackageDeal, savePackageDeal, setRosterPlayer, setSeasonLink } from "../../actions";
+import { clearRoster, removePackageDeal, savePackageDeal, setRosterPlayer, setSeasonLink } from "../../actions";
 
 export interface CaptainDeal {
   teamId: string;
@@ -56,6 +56,7 @@ export function RosterEditor({
   coachIds,
   locked,
   deals: initialDeals,
+  fill,
 }: {
   leagueSlug: string;
   seasonSlug: string;
@@ -70,6 +71,8 @@ export function RosterEditor({
   coachIds: string[];
   locked: boolean;
   deals: RosterDeals;
+  /** Fill from a previous season: only offered while nobody (besides captains and package deals) is checked in */
+  fill?: React.ReactNode;
 }) {
   const [rows, setRows] = useState(initial);
   const [query, setQuery] = useState("");
@@ -216,11 +219,24 @@ export function RosterEditor({
   ];
   const countOk = totalOk && fixes.length === 0;
 
+  // Checked in and free to uncheck (captains who play and package deals stay)
+  const removable = rows.filter((r) => r.included && !r.lockedReason && !hasDeal(r.id));
+  const [clearing, setClearing] = useState(false);
+  async function removeAll() {
+    if (!confirm(`Uncheck all ${removable.length} players? Captains and package-deal partners stay checked in.`)) return;
+    setClearing(true);
+    const r = await clearRoster(leagueSlug, seasonSlug);
+    setClearing(false);
+    if (r.error) alert(r.error);
+    else setRows((rs) => rs.map((x) => (removable.some((y) => y.id === x.id) ? { ...x, included: false } : x)));
+  }
+
   const q = query.trim().toLowerCase();
   const visible = q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : rows;
 
   return (
     <div className="space-y-4">
+      {!locked && removable.length === 0 && fill}
       <div className="sticky top-0 z-10 -mx-4 space-y-2 border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/95 sm:mx-0 sm:rounded-xl sm:border">
         <p className={`text-sm font-medium ${countOk ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
           {countOk ? "✓ " : ""}
@@ -266,6 +282,19 @@ export function RosterEditor({
         <p className="text-sm text-neutral-500">
           This season was imported, so the roster is locked. Tap 🔗 next to a player to add a package deal.
         </p>
+      )}
+
+      {!locked && removable.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={clearing}
+            onClick={removeAll}
+            className="text-sm font-medium text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+          >
+            {clearing ? "Removing…" : `Remove all ${removable.length}`}
+          </button>
+        </div>
       )}
 
       <ul className="space-y-1">
@@ -359,8 +388,8 @@ export function RosterEditor({
                         key={`${d.captainId}:${d.playerId}`}
                         text={
                           d.captainId === r.id
-                            ? `Package deal with ${nameOf(d.playerId)} (${d.round ? `round ${d.round}` : "pick a round on the Captains page"})`
-                            : `Package deal with captain ${nameOf(d.captainId)} (${d.round ? `round ${d.round}` : "pick a round on the Captains page"})`
+                            ? `Package deal with ${nameOf(d.playerId)}`
+                            : `Package deal with captain ${nameOf(d.captainId)}`
                         }
                         onRemove={editable ? () => removeCaptainDeal(r.id, d) : undefined}
                       />

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
-import { defaultTeamNamesById } from "@/lib/seasons";
+import { compareByName, nameSortOf } from "@/lib/name-sort";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Season } from "@/lib/types";
 
@@ -55,13 +55,16 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
       {(seasons ?? []).map((season) => {
         const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
         const seasonTeams = (teams ?? []).filter((t) => t.season_id === season.id);
-        const names = defaultTeamNamesById(seasonTeams, (id) => {
-          const t = seasonTeams.find((x) => x.captain_player_id === id);
-          return t?.players ?? undefined;
-        });
+        // Captains by name (the league's first/last setting)
+        const sort = nameSortOf(league);
         const rows = seasonTeams
-          .map((t) => ({ t, name: t.name ?? names.get(t.id) ?? "Team", mock: mocks?.find((m) => m.team_id === t.id) }))
-          .sort((a, b) => Number(!!b.mock) - Number(!!a.mock) || a.name.localeCompare(b.name));
+          .map((t) => ({
+            t,
+            person: t.players ?? { first_name: "", last_name: "" },
+            name: t.players ? `${t.players.first_name} ${t.players.last_name}`.trim() : "Captain",
+            mock: mocks?.find((m) => m.team_id === t.id),
+          }))
+          .sort((a, b) => compareByName(a.person, b.person, sort));
         return (
           <section key={season.id} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2 dark:bg-violet-950/40">
@@ -91,14 +94,8 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
                   <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
                       <span className="font-medium">{name}</span>
-                      {t.players && (
-                        <span className="text-neutral-500">
-                          {" "}
-                          ({t.players.first_name} {t.players.last_name})
-                        </span>
-                      )}
                       <span className="block text-xs text-neutral-500">
-                        {mock ? `Captain's mock · updated ${day(mock.updated_at)}` : "No mock draft yet"}
+                        {mock ? `Mock draft updated ${day(mock.updated_at)}` : "No mock draft yet"}
                       </span>
                     </span>
                     {mock && (

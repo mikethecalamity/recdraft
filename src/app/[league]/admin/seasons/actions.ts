@@ -736,6 +736,30 @@ export async function removePackageDeal(
  * positions they had then). Captains on their own team and package-deal
  * partners stay checked in.
  */
+/** Unchecks everyone on the roster except captains who play and package-deal partners. */
+export async function clearRoster(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  if (season.status !== "setup") return { error: "The draft has started. Reset it to change the roster." };
+  const data = await loadSeasonData(supabase, season);
+  const keep = new Set([
+    ...data.deals.map((d) => d.player_id),
+    ...data.links.map((l) => l.player_id),
+    ...data.teams.flatMap((t) => (season.captain_on_team ? [t.captain_player_id] : [])),
+  ]);
+  const remove = data.roster.map((r) => r.player_id).filter((id) => !keep.has(id));
+  if (!remove.length) return {};
+  const { error } = await createAdminClient().from("season_players").delete().eq("season_id", season.id).in("player_id", remove);
+  if (error) return { error: "Couldn't clear the roster." };
+  await logAdminAction(league, user, "roster_edited", {
+    seasonId: season.id,
+    changes: [{ label: "Roster", from: `${data.roster.length} checked in`, to: `${data.roster.length - remove.length} checked in` }],
+  });
+  refresh();
+  return {};
+}
+
 export async function fillRoster(
   leagueSlug: string,
   seasonSlug: string,

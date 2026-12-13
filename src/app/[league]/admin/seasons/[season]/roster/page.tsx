@@ -107,14 +107,16 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
           This season is archived, so it&apos;s read-only. Unarchive it to make changes.
         </p>
       )}
-      <FillRoster
-        leagueSlug={league.slug}
-        seasonSlug={season.slug}
-        last={last ? { id: last.id, name: last.name } : null}
-        others={newestFirst}
-        disabled={season.status !== "setup" || !!season.archived_at}
-      />
       <RosterEditor
+        fill={
+          <FillRoster
+            leagueSlug={league.slug}
+            seasonSlug={season.slug}
+            last={last ? { id: last.id, name: last.name } : null}
+            others={newestFirst}
+            disabled={season.status !== "setup" || !!season.archived_at}
+          />
+        }
         // Remount when the saved roster or package deals change (e.g. paired players joining a captain's deals)
         key={JSON.stringify([data.roster.map((r) => `${r.player_id}:${r.position_id}`).sort(), data.deals, data.links])}
         leagueSlug={league.slug}
