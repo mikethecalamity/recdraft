@@ -140,7 +140,6 @@ export function CaptainsEditor({
       ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!),
     ]);
   const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
-  const pickOptions = Array.from({ length: teamCount }, (_, i) => i + 1);
   const onRoster = new Set(rosterIds);
   // Playing captains and package-deal partners come from the roster; coaching captains can be anyone
   // Players paired with other players (🔗) bring them along as this captain's package deals
@@ -181,7 +180,7 @@ export function CaptainsEditor({
       {teams.map((team) => (
         <section key={team.key} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="flex items-start gap-2">
-            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto_auto]">
+            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto]">
               <label className="block space-y-1">
                 <span className="block text-xs font-medium text-neutral-500">Captain</span>
                 <select
@@ -231,44 +230,6 @@ export function CaptainsEditor({
                   </select>
                 </label>
               )}
-              {team.id && (
-                <div className="block space-y-1">
-                  <span className="block text-xs font-medium text-neutral-500" title="Where this team can land in the draft order">
-                    Picks
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <select
-                      aria-label="First allowed pick"
-                      value={team.pickMin ?? ""}
-                      disabled={!setupOpen}
-                      onChange={(e) => persistPickRange(team, e.target.value ? Number(e.target.value) : null, team.pickMax ?? null)}
-                      className={inputClass}
-                    >
-                      <option value="">Any</option>
-                      {pickOptions.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-neutral-500">–</span>
-                    <select
-                      aria-label="Last allowed pick"
-                      value={team.pickMax ?? ""}
-                      disabled={!setupOpen}
-                      onChange={(e) => persistPickRange(team, team.pickMin ?? null, e.target.value ? Number(e.target.value) : null)}
-                      className={inputClass}
-                    >
-                      <option value="">Any</option>
-                      {pickOptions.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              )}
             </div>
             {setupOpen && (
               <div className="pt-5">
@@ -276,6 +237,10 @@ export function CaptainsEditor({
               </div>
             )}
           </div>
+
+          {team.id && (
+            <PickRange team={team} teamCount={teamCount} editable={setupOpen} onSave={(min, max) => persistPickRange(team, min, max)} />
+          )}
 
           {team.id && (
             <label className="block space-y-1">
@@ -370,5 +335,115 @@ export function CaptainsEditor({
           <p className="text-sm text-neutral-500">All {teamCount} teams have captains. To add more, raise Teams in Draft settings.</p>
         ))}
     </div>
+  );
+}
+
+/** "+ Limit pick" until a range is set, then a "Picks 1–4" chip (tap to edit, × to clear). */
+function PickRange({
+  team,
+  teamCount,
+  editable,
+  onSave,
+}: {
+  team: TeamDraft;
+  teamCount: number;
+  editable: boolean;
+  onSave: (min: number | null, max: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // 1 to the last pick is no limit at all, so store it as cleared
+  const save = (lo: number, hi: number) => (lo <= 1 && hi >= teamCount ? onSave(null, null) : onSave(lo, hi));
+  const min = team.pickMin ?? null;
+  const max = team.pickMax ?? null;
+  const isSet = min !== null || max !== null;
+  if (!isSet && !editable) return null;
+  const lo = min ?? 1;
+  const hi = max ?? teamCount;
+  const label = lo === hi ? `Pick #${lo} only` : `Picks ${lo}–${hi}`;
+  const picks = Array.from({ length: teamCount }, (_, i) => i + 1);
+  const chip = "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm";
+
+  if (open && editable) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+        <span>Pick</span>
+        <select
+          aria-label="First allowed pick"
+          value={lo}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            save(v, Math.max(v, hi));
+          }}
+          className={inputClass}
+        >
+          {picks.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <span>to</span>
+        <select
+          aria-label="Last allowed pick"
+          value={hi}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            save(Math.min(lo, v), v);
+          }}
+          className={inputClass}
+        >
+          {picks.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-md px-2 py-1 font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+        >
+          Done
+        </button>
+      </div>
+    );
+  }
+
+  if (!isSet) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="Limit where this team can land in the draft order"
+        className={`${chip} border-neutral-300 text-neutral-500 hover:border-emerald-500 hover:text-emerald-700 dark:border-neutral-700 dark:hover:text-emerald-400`}
+      >
+        <span aria-hidden="true">+</span> Limit pick
+      </button>
+    );
+  }
+
+  return (
+    <span
+      className={`${chip} border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300`}
+    >
+      {editable ? (
+        <button type="button" onClick={() => setOpen(true)} title="Change the pick range" className="font-medium">
+          {label}
+        </button>
+      ) : (
+        <span className="font-medium">{label}</span>
+      )}
+      {editable && (
+        <button
+          type="button"
+          onClick={() => onSave(null, null)}
+          aria-label="Clear the pick range"
+          title="Clear"
+          className="-mr-1 rounded-full px-1 leading-none hover:bg-emerald-100 dark:hover:bg-emerald-900"
+        >
+          ×
+        </button>
+      )}
+    </span>
   );
 }
