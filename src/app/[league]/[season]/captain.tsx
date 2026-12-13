@@ -496,6 +496,7 @@ export function TeamSummary({
                   <li key={id} className="min-w-0 py-1.5">
                     <p className="font-medium">
                       {data.players[id]?.name}
+                      {isMe(id) && <span className="font-normal text-neutral-500"> (you)</span>}
                       {markerOf.get(id) === "captain" ? (
                         <span className="ml-1 text-amber-500" title="Captain">
                           ★
@@ -505,7 +506,6 @@ export function TeamSummary({
                           🔗
                         </span>
                       ) : null}
-                      {isMe(id) && <span className="font-normal text-neutral-500"> (you)</span>}
                     </p>
                     {/* Contact info only once the results are final (locked); not for the captain themself */}
                     {done && id !== team.captainId && (
