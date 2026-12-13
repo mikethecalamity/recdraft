@@ -101,7 +101,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       in Draft settings
 - [x] Help pages: /help lists video guides (src/lib/guides.ts), /help/captain plays one, with chapter buttons; Help in the footer
 - [x] Captain guide video (public/guide, 720p with captions): offered to captains on their board once per visit until they
-      tick "Don't show this again" (saved on their account); a "▶ Guide" pill at the end of the board tab row for captains at every stage
+      tick "Don't show this again" (saved on their account); a "▶ Guide" pill at the top right of the board (next to the clock) for captains at every stage; the tab row shows a fade and ‹ › arrows when it scrolls
 - [x] League settings: Privacy card: Youth mode (coming soon; will set and lock the choices below), Show player photos,
       and Contact info for captains after lock (All players, or Their team only)
 - [x] Player card and profile: Average / Most recent / Highest / Lowest pick (R3 (#32.6) · Season 2), counting every pick

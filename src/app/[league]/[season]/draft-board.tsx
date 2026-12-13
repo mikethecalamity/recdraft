@@ -15,6 +15,7 @@ import { makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { CaptainGuide, CaptainGuideLink } from "./captain-guide";
+import { ScrollRow } from "@/components/scroll-row";
 import { LockPrompt } from "./lock-prompt";
 import { AdminTrades } from "./trades";
 import { DraftClock } from "./clock";
@@ -177,7 +178,9 @@ export function DraftBoard({
           </div>
         </div>
         {/* Phones: timer in the top-right corner next to the season name; wider screens: top middle */}
-        <div className="col-start-2 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-center">
+        <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-center">
+          {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
+          {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
           <DraftClock data={data} />
         </div>
         {preview && (
@@ -253,45 +256,41 @@ export function DraftBoard({
           This season is private: only league admins can see it.
         </p>
       )}
-      <div className="flex items-center gap-2">
-        <nav
-          className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit sm:flex-none"
-          role="tablist"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 transition sm:flex-none sm:px-4 ${
-                tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-              }`}
-            >
+      <ScrollRow
+        className="flex gap-1 overflow-x-auto rounded-lg bg-neutral-100 p-1 text-sm font-medium dark:bg-neutral-900 sm:w-fit"
+        role="tablist"
+      >
+        {tabs.map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 transition sm:flex-none sm:px-4 ${
+              tab === t ? "bg-white shadow-sm dark:bg-neutral-800" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            }`}
+          >
+            {
               {
-                {
-                  summary: "Summary",
-                  board: data.mock || data.captainMock ? "Draft board" : "Board",
-                  mock: "Mock draft",
-                  mymock: "My mock draft",
-                  teams: "Teams",
-                  available:
-                    season.status === "locked"
-                      ? "Players"
-                      : `Players (${
-                          // Captains don't count other captains or package deals as available
-                          data.viewer.captainOf.length && !data.viewer.isAdmin
-                            ? data.available.filter((id) => !data.locked.some((l) => l.playerId === id)).length
-                            : data.available.length
-                        } left)`,
-                }[t]
-              }
-            </button>
-          ))}
-        </nav>
-        {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
-        {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
-      </div>
+                summary: "Summary",
+                board: data.mock || data.captainMock ? "Draft board" : "Board",
+                mock: "Mock draft",
+                mymock: "My mock draft",
+                teams: "Teams",
+                available:
+                  season.status === "locked"
+                    ? "Players"
+                    : `Players (${
+                        // Captains don't count other captains or package deals as available
+                        data.viewer.captainOf.length && !data.viewer.isAdmin
+                          ? data.available.filter((id) => !data.locked.some((l) => l.playerId === id)).length
+                          : data.available.length
+                      } left)`,
+              }[t]
+            }
+          </button>
+        ))}
+      </ScrollRow>
 
       {tab === "mymock" && data.captainMock && <CaptainMock leagueSlug={league.slug} seasonSlug={season.slug} mock={data.captainMock} />}
       {tab === "mock" && data.mock && (
