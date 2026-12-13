@@ -1753,7 +1753,8 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
         }}
         className={button}
       >
-        {captain || admin || mine ? "My mock draft" : "Make mock draft"}
+        {/* Already started (or done): Edit; the browser remembers a guest's */}
+        {(captain ? !!data.captainMock?.initial : admin ? data.adminHasMock : !!mine) ? "Edit mock draft" : "Make mock draft"}
       </button>
       {error && <span className="text-sm text-red-600 dark:text-red-400">{error}</span>}
     </div>

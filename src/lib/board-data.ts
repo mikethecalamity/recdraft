@@ -106,6 +106,8 @@ export interface BoardData {
   pickHistory: boolean;
   /** Player → xRank (1 = expected first pick); players without any data are left out ("??") */
   xrank: Record<string, number>;
+  /** An admin already has their own mock for this season (the board's button then says Edit) */
+  adminHasMock: boolean;
   /** Check for changes every few seconds instead of live updates (private season, not an admin) */
   poll: boolean;
   /** Opened through the private board link (recdraft.app/b/…) */
@@ -520,6 +522,17 @@ export async function loadBoard(
         )
       : {};
 
+  const { count: ownMocks } =
+    viewer.isAdmin && viewer.userId && season.status === "setup"
+      ? await createAdminClient()
+          .from("personal_mocks")
+          .select("id", { count: "exact", head: true })
+          .eq("season_id", season.id)
+          .eq("kind", "admin")
+          .eq("user_id", viewer.userId)
+      : { count: 0 };
+  const adminHasMock = (ownMocks ?? 0) > 0;
+
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
   if (!opts.captainMockOf) {
@@ -585,6 +598,7 @@ export async function loadBoard(
     isPrivate: hidden,
     pickHistory,
     xrank,
+    adminHasMock,
     // Live updates arrive through the database's read rules, which hide private seasons from everyone but admins
     poll: hidden && !viewer.isAdmin,
     viaShareLink,
