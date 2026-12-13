@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
     // Covers everything (pages, images, files), not just HTML pages
     return allowIndexing ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
   },
+  // /sms stays the main address (it's the one registered with the carriers); this one also works
+  async redirects() {
+    return [{ source: "/help/sms", destination: "/sms", permanent: true }];
+  },
   // Lets phones and tablets on your home network use the dev server
   // (`npm run dev:lan`, then open http://<your computer's IP>:3000).
   // Private network ranges only; this has no effect in production.
