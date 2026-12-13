@@ -11,7 +11,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { makePick, renameTeam, undoLastPick } from "./actions";
+import { logMockView, makePick, renameTeam, undoLastPick } from "./actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { CaptainGuide, CaptainGuideLink } from "./captain-guide";
@@ -65,6 +65,10 @@ export function DraftBoard({
   const myTeam = data.viewer.captainOf[0] ?? null;
   const mineFull = !!myTeam && teamFull(data, myTeam);
   const [tab, setTab] = useState<Tab>(initialTab === "mock" && data.mock ? "mock" : mineFull ? "summary" : board ? "board" : "available");
+  // Activity log: opening a mock draft tab (the official one, or a captain's own)
+  useEffect(() => {
+    if (tab === "mock" || tab === "mymock") void logMockView(league.slug, season.slug, tab === "mock" ? "league" : "own").catch(() => {});
+  }, [tab, league.slug, season.slug]);
   const [wasFull, setWasFull] = useState(mineFull);
   if (mineFull !== wasFull) {
     setWasFull(mineFull);

@@ -7,7 +7,7 @@ import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
 import { GuestMock } from "./guest-mock";
-import { logActivity } from "@/lib/activity";
+import { logActivity, mockLinkLabel } from "@/lib/activity";
 
 export const metadata = { title: "Mock draft" };
 
@@ -29,9 +29,9 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
   const { data: link } = /^[A-Za-z0-9_-]{16,64}$/.test(token)
     ? await db
         .from("mock_draft_links")
-        .select("season_id, name")
+        .select("season_id, name, email, phone")
         .eq("token", token)
-        .maybeSingle<{ season_id: string; name: string | null }>()
+        .maybeSingle<{ season_id: string; name: string | null; email: string | null; phone: string | null }>()
     : { data: null };
   const { data: season } = link ? await db.from("seasons").select("*").eq("id", link.season_id).maybeSingle<Season>() : { data: null };
   const { data: league } = season ? await db.from("leagues").select("*").eq("id", season.league_id).maybeSingle<League>() : { data: null };
@@ -52,7 +52,7 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
     seasonId: season.id,
     kind: "guest_mock_opened",
     actorType: "guest",
-    actorLabel: link.name ? `Mock draft link (${link.name})` : "Mock draft link",
+    actorLabel: mockLinkLabel(link),
     dedupeMinutes: 30,
   });
   const editor = await leagueMockEditor(db, await loadSeasonData(db, season), nameSortOf(league));

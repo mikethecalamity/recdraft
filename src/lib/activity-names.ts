@@ -20,6 +20,8 @@ export interface ActorLookup {
   adminPlayer: Map<string, string>;
   /** Admin's user id → the first and last name on their login */
   adminNames?: Map<string, string>;
+  /** Season id → who its mock draft link was sent to (for older rows that didn't say) */
+  mockLinks?: Map<string, { name: string | null; email: string | null; phone: string | null }>;
 }
 
 /** The person's name with their role, or null when we don't know who it was. */
@@ -34,6 +36,13 @@ export function actorName(row: ActorRow, lookup: ActorLookup): string | null {
     const id = lookup.adminPlayer.get(row.user_id);
     const name = (id && lookup.playerNames.get(id)) || lookup.adminNames?.get(row.user_id);
     return name ? `${name} (admin)` : null;
+  }
+  if (row.actor_type === "guest") {
+    // Older rows: "Mock draft link (Jo Park)", or just "Mock draft link"
+    const old = row.actor_label?.match(/^Mock draft link \((.+)\)$/)?.[1];
+    if (old) return `${old} (mock draft link)`;
+    const link = row.actor_label === "Mock draft link" && row.season_id ? lookup.mockLinks?.get(row.season_id) : undefined;
+    if (link) return link.name ? `${link.name} (mock draft link)` : link.email || link.phone || null;
   }
   return null;
 }

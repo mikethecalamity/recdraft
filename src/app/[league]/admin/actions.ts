@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
+import { logAdminAction } from "@/lib/activity";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { parseTradeApproval } from "@/lib/trade-approval";
@@ -12,7 +13,7 @@ import type { CountMode, CustomField, DraftFormat, FieldType, FormState, OrderMo
 // enforces the same thing again in the database.
 
 export async function saveLeagueSettings(slug: string, _: FormState, formData: FormData): Promise<FormState> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
 
   const name = String(formData.get("name") ?? "").trim();
   const rounds = Number(formData.get("rounds"));
@@ -48,12 +49,13 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
   if (error) return { error: "Couldn't save settings." };
 
   refresh();
+  await logAdminAction(league, user, "league_settings_saved", { dedupeMinutes: 10 });
   return { message: "Saved. New seasons start with these settings." };
 }
 
 /** The Privacy card: photos on boards, last names in public, and whose contact info captains see after lock. */
 export async function savePrivacySettings(slug: string, _: FormState, formData: FormData): Promise<FormState> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
   const showPhotos = formData.get("show_photos") === "on";
   let { error } = await supabase
     .from("leagues")
@@ -67,6 +69,7 @@ export async function savePrivacySettings(slug: string, _: FormState, formData: 
   if (error?.code === "PGRST204") ({ error } = await supabase.from("leagues").update({ show_photos: showPhotos }).eq("id", league.id));
   if (error) return { error: "Couldn't save settings." };
   refresh();
+  await logAdminAction(league, user, "league_settings_saved", { dedupeMinutes: 10 });
   return { message: "Saved." };
 }
 

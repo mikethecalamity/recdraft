@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
-import { ACTIVITY_KINDS } from "@/lib/activity";
+import { ACTIVITY_KINDS, MOCK_KINDS } from "@/lib/activity";
 import { actorName, kindLabel, type ActorLookup } from "@/lib/activity-names";
 import { accountFullName } from "@/lib/account-name";
 import { defaultTeamNamesById, playerName } from "@/lib/seasons";
@@ -11,12 +11,30 @@ import { createAdminClient } from "@/lib/supabase/server";
 export const metadata = { title: "Activity" };
 
 const KEEP_DAYS = 90;
-const FILTERS: Record<string, { label: string; kinds?: string[]; actor?: string }> = {
-  all: { label: "All" },
+/** Who did it */
+const WHO: Record<string, { label: string; actor?: string }> = {
+  all: { label: "Everyone" },
+  admin: { label: "Admins", actor: "admin" },
+  captain: { label: "Captains", actor: "captain" },
+  public: { label: "Public", actor: "public" },
+  guest: { label: "Mock links", actor: "guest" },
+};
+
+/** What they did */
+const WHAT: Record<string, { label: string; kinds?: string[] }> = {
+  all: { label: "Everything" },
   views: { label: "Board views", kinds: ["board_view"] },
-  captains: { label: "Captains", actor: "captain" },
-  admins: { label: "Admins", actor: "admin" },
-  mock: { label: "Mock links", actor: "guest" },
+  signins: { label: "Sign-ins", kinds: ["captain_login", "admin_login"] },
+  picks: { label: "Picks", kinds: ["pick"] },
+  trades: { label: "Trades", kinds: ["trade_proposed", "trade_answered", "trade_reviewed"] },
+  mock: { label: "Mock drafts", kinds: MOCK_KINDS },
+  queue: { label: "Priority lists", kinds: ["queue_update"] },
+  names: { label: "Team names", kinds: ["team_rename"] },
+  draft: { label: "Draft", kinds: ["draft_started", "draft_reset", "draft_locked", "captain_links_sent"] },
+  setup: {
+    label: "Settings",
+    kinds: ["league_settings_saved", "season_settings_saved", "captains_edited", "roster_edited", "season_visibility"],
+  },
 };
 
 interface Row {
@@ -44,10 +62,11 @@ export default function ActivityPage({ params, searchParams }: PageProps<"/[leag
 
 async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admin/activity">, "params" | "searchParams">) {
   const { league: slug } = await params;
-  const { show: rawShow } = await searchParams;
-  const show = typeof rawShow === "string" && rawShow in FILTERS ? rawShow : "all";
+  const { who: rawWho, what: rawWhat } = await searchParams;
+  const who = typeof rawWho === "string" && rawWho in WHO ? rawWho : "all";
+  const what = typeof rawWhat === "string" && rawWhat in WHAT ? rawWhat : "all";
   const { league } = await requireLeagueAdmin(slug);
-  const { week, seasons, rows, error, lookup } = await loadActivity(league.id, show);
+  const { week, seasons, rows, error, lookup } = await loadActivity(league.id, who, what);
   const seasonName = new Map((seasons ?? []).map((s) => [s.id, s.name]));
 
   const w = week ?? [];
@@ -76,21 +95,8 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
           ))}
         </div>
       </section>
-      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Show">
-        {Object.entries(FILTERS).map(([key, v]) => (
-          <Link
-            key={key}
-            href={key === "all" ? "?" : `?show=${key}`}
-            className={`rounded-full border px-3 py-1 ${
-              key === show
-                ? "border-emerald-500 bg-emerald-50 font-medium dark:bg-emerald-950/40"
-                : "border-neutral-300 dark:border-neutral-700"
-            }`}
-          >
-            {v.label}
-          </Link>
-        ))}
-      </nav>
+      <FilterRow label="Who" options={WHO} current={who} href={(k) => filterHref(k, what)} />
+      <FilterRow label="What" options={WHAT} current={what} href={(k) => filterHref(who, k)} />
       {rows?.length ? (
         <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
           {rows.map((r) => {
@@ -135,7 +141,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
 }
 
 /** The league's activity (and a clean-out of anything past 90 days) */
-async function loadActivity(leagueId: string, show: string) {
+async function loadActivity(leagueId: string, who: string, what: string) {
   const now = Date.now();
   const db = createAdminClient();
 
@@ -157,10 +163,11 @@ async function loadActivity(leagueId: string, show: string) {
       .returns<Pick<Row, "kind" | "ip" | "actor_type">[]>(),
     db.from("seasons").select("id, name").eq("league_id", leagueId).returns<{ id: string; name: string }[]>(),
   ]);
-  const f = FILTERS[show];
   let q = db.from("activity_log").select("*").eq("league_id", leagueId).order("at", { ascending: false }).limit(300);
-  if (f.kinds) q = q.in("kind", f.kinds);
-  if (f.actor) q = q.eq("actor_type", f.actor);
+  const kinds = WHAT[what].kinds;
+  const actor = WHO[who].actor;
+  if (kinds) q = q.in("kind", kinds);
+  if (actor) q = q.eq("actor_type", actor);
   const { data: rows, error } = await q.returns<Row[]>();
   return { week, seasons, rows, error, lookup: await loadActorLookup(db, leagueId, rows ?? []) };
 }
@@ -168,6 +175,14 @@ async function loadActivity(leagueId: string, show: string) {
 /** What the rows need to name captains and admins: their teams, linked players and names. */
 async function loadActorLookup(db: ReturnType<typeof createAdminClient>, leagueId: string, rows: Row[]): Promise<ActorLookup> {
   const seasonIds = [...new Set(rows.filter((r) => r.actor_type === "captain" && r.season_id).map((r) => r.season_id!))];
+  const guestSeasons = [...new Set(rows.filter((r) => r.actor_type === "guest" && r.season_id).map((r) => r.season_id!))];
+  const { data: links } = guestSeasons.length
+    ? await db
+        .from("mock_draft_links")
+        .select("season_id, name, email, phone")
+        .in("season_id", guestSeasons)
+        .returns<{ season_id: string; name: string | null; email: string | null; phone: string | null }[]>()
+    : { data: [] };
   const [{ data: teams }, { data: admins }] = await Promise.all([
     seasonIds.length
       ? db
@@ -222,10 +237,52 @@ async function loadActorLookup(db: ReturnType<typeof createAdminClient>, leagueI
     playerNames: new Map((players ?? []).map((p) => [p.id, playerName(p)])),
     adminPlayer: new Map((admins ?? []).map((a) => [a.user_id, a.player_id])),
     adminNames,
+    mockLinks: new Map((links ?? []).map((l) => [l.season_id, l])),
   };
 }
 
 const badge = (t: string) => ({ public: "Public", captain: "Captain", admin: "Admin", guest: "Mock link" })[t] ?? t;
+
+const filterHref = (who: string, what: string) => {
+  const q = new URLSearchParams();
+  if (who !== "all") q.set("who", who);
+  if (what !== "all") q.set("what", what);
+  return q.size ? `?${q}` : "?";
+};
+
+/** One row of filter pills, split evenly over lines (5 + 5, never one left alone) */
+function FilterRow({
+  label,
+  options,
+  current,
+  href,
+}: {
+  label: string;
+  options: Record<string, { label: string }>;
+  current: string;
+  href: (key: string) => string;
+}) {
+  return (
+    <nav aria-label={label} className="space-y-1">
+      <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</div>
+      <div className="grid grid-cols-5 gap-1.5 text-center text-xs sm:text-sm">
+        {Object.entries(options).map(([key, v]) => (
+          <Link
+            key={key}
+            href={href(key)}
+            className={`flex items-center justify-center rounded-full border px-1.5 py-1 leading-tight ${
+              key === current
+                ? "border-emerald-500 bg-emerald-50 font-medium dark:bg-emerald-950/40"
+                : "border-neutral-300 dark:border-neutral-700"
+            }`}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 function describe(r: Row) {
   const d = r.detail ?? {};
@@ -233,6 +290,7 @@ function describe(r: Row) {
   if (r.kind === "team_rename") return d.name ? `“${d.name}”` : "back to the default name";
   if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
   if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
+  if (r.kind === "season_visibility") return d.private ? "private" : "public";
   if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
   return "";
 }

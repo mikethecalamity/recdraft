@@ -1,12 +1,12 @@
 "use server";
 
 import { parseTradeApproval, tradeApprovalOf } from "@/lib/trade-approval";
-import { logActivity } from "@/lib/activity";
+import { logActivity, logAdminAction } from "@/lib/activity";
 
 import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireLeagueAdmin } from "@/lib/auth";
+import { requireLeagueAdmin, requireUser } from "@/lib/auth";
 import type { Placement } from "@/lib/board-edit";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
 import {
@@ -115,7 +115,7 @@ export async function setSeasonArchived(leagueSlug: string, seasonSlug: string, 
 }
 
 export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string, _: FormState, formData: FormData): Promise<FormState> {
-  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
 
@@ -176,6 +176,7 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
     }
   }
 
+  await logAdminAction(league, user, "season_settings_saved", { seasonId: season.id, dedupeMinutes: 10 });
   if (slug !== season.slug) redirect(`/${league.slug}/admin/seasons/${slug}/settings`);
   refresh();
   return { message: draftRulesLocked ? "Saved. Draft rules are locked while the draft is running." : "Saved." };
@@ -266,13 +267,14 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
 }
 
 export async function cancelDraft(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const { error } = await createAdminClient().rpc("cancel_draft", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't reset the draft." };
   await createAdminClient().from("seasons").update({ clock_deadline: null, clock_paused_ms: null, pending_deal: null }).eq("id", season.id);
   refresh();
+  await logAdminAction(league, user, "draft_reset", { seasonId: season.id });
   return {};
 }
 
@@ -284,7 +286,7 @@ export async function setRosterPlayer(
   included: boolean,
   positionId: string | null,
 ): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (season.status !== "setup") return { error: "The draft has started. Reset it to change the roster." };
@@ -324,6 +326,7 @@ export async function setRosterPlayer(
     if (!pos) return { error: "Unknown position." };
   }
   const { error } = await db.from("season_players").upsert({ season_id: season.id, player_id: playerId, position_id: positionId });
+  await logAdminAction(league, user, "roster_edited", { seasonId: season.id, dedupeMinutes: 10 });
   return error ? { error: "Couldn't update the roster." } : {};
 }
 
@@ -441,6 +444,7 @@ export async function savePickRange(
     .eq("season_id", ctx.seasonId);
   if (error) return { error: "Couldn't save the pick range." };
   refresh();
+  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", { seasonId: ctx.seasonId, dedupeMinutes: 10 });
   return {};
 }
 
@@ -523,6 +527,7 @@ export async function saveTeam(
     await moveIntoCaptainDeals(ctx.seasonId, input.teamId, [player.id, ...bringAlong], bringAlong);
     refresh();
   }
+  await logAdminAction({ id: ctx.leagueId }, await requireUser(), "captains_edited", { seasonId: ctx.seasonId, dedupeMinutes: 10 });
   return { teamId: input.teamId, name: name ?? "" };
 }
 
@@ -763,7 +768,7 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
 
 /** Private seasons are only visible to league admins. Before the draft starts, or any time for past seasons. */
 export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, isPrivate: boolean): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(leagueSlug);
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
   // Past seasons (archived or imported) can be hidden or shown any time
   const past = !!season.archived_at || season.is_historical;
@@ -772,6 +777,7 @@ export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, i
   const { error } = await createAdminClient().from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
   if (error) return { error: "Couldn't save that." };
   refresh();
+  await logAdminAction(league, user, "season_visibility", { seasonId: season.id, detail: { private: isPrivate } });
   return {};
 }
 
@@ -795,7 +801,18 @@ export async function saveMockDraft(
     if (problems.length) return { error: `Fix the season setup first: ${problems[0]}` };
   }
   const r = await saveLeagueMock(createAdminClient(), data, order, picks, user.id);
-  if (!r.error) refresh();
+  if (!r.error) {
+    refresh();
+    await logActivity({
+      leagueId: league.id,
+      seasonId: season.id,
+      kind: "league_mock_saved",
+      actorType: "admin",
+      actorLabel: user.email ?? null,
+      userId: user.id,
+      dedupeMinutes: 10,
+    });
+  }
   return r;
 }
 

@@ -197,6 +197,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Log in goes home; /admin/login sends signed-in people home
 - [x] Site admin two-step login by emailed 6-digit code (invited site admins, after each login; /system/verify)
 - [x] Account: change email (confirmation link to the new address) and change password both ask for the current password, unless just in from an email link
+- [x] Activity: Who and What filter rows; mock draft views and edits (official and captains' own); mock links named by recipient; admin settings, captains, roster, visibility and draft resets logged
 - [ ] Site admin codes by text: Twilio Verify ($0.05 per successful code + about 1¢ per text); needs a Verify service in Twilio and its ID in Vercel
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links

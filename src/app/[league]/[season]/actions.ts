@@ -52,7 +52,7 @@ async function logBoard(
     actorPlayerId: captain ? ctx.data.teams.find((t) => t.id === team)?.captain_player_id : null,
     userId: viewer.userId,
     // Queue edits come in bursts (dragging): one entry per 10 minutes is plenty
-    dedupeMinutes: kind === "queue_update" ? 10 : undefined,
+    dedupeMinutes: kind === "queue_update" ? 10 : kind.endsWith("_mock_viewed") ? 30 : undefined,
     detail: teamName && !captain ? { ...detail, team: teamName } : detail,
   });
 }
@@ -767,4 +767,25 @@ export async function deleteCaptainMock(leagueSlug: string, seasonSlug: string, 
   if (error) return { error: "Couldn't delete it." };
   refresh();
   return {};
+}
+
+/** The board's mock draft tabs: who looked at the official mock or their own (once per half hour). */
+export async function logMockView(leagueSlug: string, seasonSlug: string, which: "league" | "own"): Promise<void> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return;
+  const viewer = await getViewer(ctx.league.id, ctx.data.teams);
+  if (which === "own" && (viewer.isAdmin || !viewer.captainOf.length)) return;
+  const captain = !viewer.isAdmin && viewer.captainOf.length > 0;
+  if (which === "own" || captain || viewer.isAdmin) {
+    await logBoard(ctx, viewer, which === "own" ? "captain_mock_viewed" : "league_mock_viewed");
+    return;
+  }
+  // Public
+  await logActivity({
+    leagueId: ctx.league.id,
+    seasonId: ctx.season.id,
+    kind: "league_mock_viewed",
+    actorType: "public",
+    dedupeMinutes: 30,
+  });
 }

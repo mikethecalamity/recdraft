@@ -45,16 +45,11 @@ export async function logActivity(e: ActivityEvent) {
   const run = async () => {
     try {
       const db = createAdminClient();
-      if (e.dedupeMinutes && info.ip && e.seasonId) {
+      if (e.dedupeMinutes && info.ip) {
         const since = new Date(Date.now() - e.dedupeMinutes * 60_000).toISOString();
-        const { data } = await db
-          .from("activity_log")
-          .select("id")
-          .eq("season_id", e.seasonId)
-          .eq("kind", e.kind)
-          .eq("ip", info.ip)
-          .gte("at", since)
-          .limit(1);
+        let q = db.from("activity_log").select("id").eq("kind", e.kind).eq("ip", info.ip).gte("at", since).limit(1);
+        q = e.seasonId ? q.eq("season_id", e.seasonId) : q.eq("league_id", e.leagueId).is("season_id", null);
+        const { data } = await q;
         if (data?.length) return;
       }
       await db.from("activity_log").insert({
@@ -84,15 +79,59 @@ export const ACTIVITY_KINDS: Record<string, string> = {
   captain_login: "Captain signed in",
   admin_login: "Admin signed in",
   pick: "Made a pick",
-  queue_update: "Changed their queue",
+  queue_update: "Edited their priority list",
   team_rename: "Renamed a team",
   trade_proposed: "Proposed a trade",
   trade_answered: "Answered a trade",
   trade_reviewed: "Reviewed a trade",
-  captain_mock_saved: "Saved their mock draft",
-  guest_mock_opened: "Opened a mock draft link",
-  guest_mock_saved: "Saved the league mock draft (link)",
+  captain_mock_saved: "Edited their own mock draft",
+  captain_mock_viewed: "Viewed their own mock draft",
+  league_mock_viewed: "Viewed the official mock draft",
+  league_mock_saved: "Edited the official mock draft",
+  guest_mock_opened: "Opened the official mock draft",
+  guest_mock_saved: "Edited the official mock draft",
   draft_started: "Started the draft",
   draft_locked: "Locked the results",
   captain_links_sent: "Sent captain links",
+  draft_reset: "Reset the draft",
+  season_settings_saved: "Changed season settings",
+  league_settings_saved: "Changed league settings",
+  captains_edited: "Changed captains",
+  roster_edited: "Changed the roster",
+  season_visibility: "Changed season visibility",
 };
+
+/** Every mock draft event (the Activity page's Mock drafts filter) */
+export const MOCK_KINDS = [
+  "captain_mock_saved",
+  "captain_mock_viewed",
+  "league_mock_viewed",
+  "league_mock_saved",
+  "guest_mock_opened",
+  "guest_mock_saved",
+];
+
+/** Who a mock draft link went to: the player's name, else the email or phone it was sent to */
+export function mockLinkLabel(link: { name: string | null; email?: string | null; phone?: string | null }): string {
+  if (link.name) return `${link.name} (mock draft link)`;
+  return link.email || link.phone || "Mock draft link";
+}
+
+/** An admin did something on the admin pages. Autosaving editors pass dedupeMinutes so one sitting is one row. */
+export async function logAdminAction(
+  league: { id: string },
+  user: { id: string; email?: string | null },
+  kind: string,
+  opts: { seasonId?: string; detail?: Record<string, unknown>; dedupeMinutes?: number } = {},
+) {
+  await logActivity({
+    leagueId: league.id,
+    seasonId: opts.seasonId ?? null,
+    kind,
+    actorType: "admin",
+    actorLabel: user.email ?? null,
+    userId: user.id,
+    detail: opts.detail,
+    dedupeMinutes: opts.dedupeMinutes,
+  });
+}

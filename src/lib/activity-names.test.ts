@@ -58,6 +58,14 @@ describe("actorName", () => {
     const withNames = { ...lookup, adminNames: new Map([["u2", "Lee Harrowgate"]]) };
     expect(actorName(row({ actor_type: "admin", user_id: "u2" }), withNames)).toBe("Lee Harrowgate (admin)");
   });
+  it("names older mock draft link rows", () => {
+    expect(actorName(row({ actor_type: "guest", actor_label: "Mock draft link (Jo Quillfeather)" }), lookup)).toBe(
+      "Jo Quillfeather (mock draft link)",
+    );
+    const withLink = { ...lookup, mockLinks: new Map([["s1", { name: null, email: "jo@example.com", phone: null }]]) };
+    expect(actorName(row({ actor_type: "guest", actor_label: "Mock draft link" }), withLink)).toBe("jo@example.com");
+    expect(actorName(row({ actor_type: "guest", actor_label: "Mock draft link" }), lookup)).toBeNull();
+  });
   it("leaves everyone else alone", () => {
     expect(actorName(row({ actor_type: "public" }), lookup)).toBeNull();
   });
