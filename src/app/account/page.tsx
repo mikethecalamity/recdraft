@@ -106,9 +106,7 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
           Sign out
         </button>
       </form>
-      <Card title="Delete account">
-        <DeleteAccount name={accountFullName(user) ?? user.email ?? ""} {...await deleteAccountStatus(user)} />
-      </Card>
+      <DeleteAccount name={accountFullName(user) ?? user.email ?? ""} {...await deleteAccountStatus(user)} />
     </>
   );
 }

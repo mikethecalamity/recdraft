@@ -30,7 +30,7 @@ export function DeleteAccount({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
+        className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 sm:w-auto"
       >
         Delete account
       </button>
@@ -49,7 +49,7 @@ export function DeleteAccount({
 
   if (siteAdmin) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-xl border border-red-200 p-4 dark:border-red-900">
         <p className="text-sm">Site admin accounts can&apos;t be deleted here. Remove this account as a site admin first.</p>
         {cancel}
       </div>
@@ -58,7 +58,7 @@ export function DeleteAccount({
 
   if (soleOwner.length) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-xl border border-red-200 p-4 dark:border-red-900">
         <p className="text-sm">
           You can&apos;t delete your account until you transfer ownership. You&apos;re the only owner of{" "}
           {soleOwner.length === 1 ? "this league" : "these leagues"}:
@@ -81,7 +81,7 @@ export function DeleteAccount({
   const matches = typedNameMatches(typed, name);
   return (
     <form
-      className="space-y-3"
+      className="space-y-3 rounded-xl border border-red-200 p-4 dark:border-red-900"
       onSubmit={(e) => {
         e.preventDefault();
         if (!matches) return setError("Type it exactly as shown.");
