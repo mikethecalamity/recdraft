@@ -13,6 +13,9 @@ import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, Priva
 import { StatusBadge } from "../seasons-list";
 import { ChampionPicker } from "./champion-picker";
 import { ShareBoard } from "./share-board";
+import { OfficialMockPicker } from "./official-mock-picker";
+import { mockFinished } from "@/lib/sort-data";
+import type { MockPick } from "@/lib/mock";
 import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
 import { textingStatus } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -70,6 +73,18 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
     .eq("season_id", season.id)
     .is("team_id", null)
     .maybeSingle<{ updated_at: string }>();
+  // Mocks people made: the complete ones can be picked as the official one
+  const { data: personal } = await createAdminClient()
+    .from("personal_mocks")
+    .select("id, name, kind, picks, verified_at")
+    .eq("season_id", season.id)
+    .returns<{ id: string; name: string; kind: string; picks: MockPick[]; verified_at: string | null }[]>();
+  const officialId = (personal ?? []).some((m) => m.id === season.official_mock_id) ? season.official_mock_id! : null;
+  const hasOfficial = !!officialId || !!mock;
+  const complete = (personal ?? [])
+    .filter((m) => m.verified_at !== null && mockFinished(data, m.picks ?? []))
+    .map((m) => ({ id: m.id, name: m.name, badge: m.kind === "admin" ? "Ⓐ" : "" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   // For the Send captain links pop-up (admins only)
   const { data: contactRows } = await createAdminClient()
     .from("player_contacts")
@@ -260,15 +275,17 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
                 Add mock draft
               </span>
             ) : (
-              <Link href={`${base}/mock`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
-                {mock ? "Edit mock draft" : "Add mock draft"}
-              </Link>
+              <OfficialMockPicker
+                leagueSlug={league.slug}
+                seasonSlug={season.slug}
+                mocks={complete}
+                currentId={officialId}
+                hasOfficial={hasOfficial}
+              />
             ))}
-          {/* After the draft starts, admins can still change the mock until the season is locked */}
-          {(season.status === "drafting" || season.status === "complete") && mock && !season.archived_at && (
-            <Link href={`${base}/mock`} className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800">
-              Edit mock draft
-            </Link>
+          {/* After the draft starts, admins can still change the official mock until the season is locked */}
+          {(season.status === "drafting" || season.status === "complete") && hasOfficial && !season.archived_at && (
+            <OfficialMockPicker leagueSlug={league.slug} seasonSlug={season.slug} mocks={complete} currentId={officialId} hasOfficial />
           )}
           {season.status === "setup" && !season.archived_at && (
             <StartDraftButton
@@ -312,7 +329,12 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             ).join(", ")}`}
         </Tile>
         <Tile href={`${base}/mock-drafts`} title="Mock drafts">
-          {mock ? "Official mock made" : "No official mock yet"} · {captainMocks ?? 0} of {data.teams.length} captains made their own
+          {officialId
+            ? `Official: ${personal!.find((m) => m.id === officialId)!.name}`
+            : mock
+              ? "Official mock made"
+              : "No official mock yet"}{" "}
+          · {captainMocks ?? 0} of {data.teams.length} captains made their own
         </Tile>
       </div>
     </Page>
