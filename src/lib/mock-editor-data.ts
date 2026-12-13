@@ -30,7 +30,8 @@ export async function mockEditorData(
   return { teamId: ownerKey, ...editorData(data, sort, saved), sortData: await loadSortData(createAdminClient(), data, sort) };
 }
 
-function editorData(data: SeasonData, sort: NameSort, row: { team_order: string[]; picks: MockPick[] } | null) {
+/** The editor's data without sorts (also the read-only view's) */
+export function editorData(data: SeasonData, sort: NameSort, row: { team_order: string[]; picks: MockPick[] } | null) {
   const { season } = data;
   const initial: MockDraft | null = row ? fitMock(data.setup, { order: row.team_order, picks: row.picks }) : null;
 

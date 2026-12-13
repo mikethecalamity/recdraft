@@ -393,7 +393,7 @@ function Chip({
   );
 }
 
-function ChipBody({ player, selected = false, pick }: { player: EditorPlayer; selected?: boolean; pick?: number }) {
+export function ChipBody({ player, selected = false, pick }: { player: EditorPlayer; selected?: boolean; pick?: number }) {
   const c = player.color;
   return (
     <div

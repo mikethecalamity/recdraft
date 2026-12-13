@@ -70,7 +70,7 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
       ) : (
         <>
           <p className="text-sm text-neutral-500">The draft is locked, so this mock draft can&apos;t be changed any more.</p>
-          <ReadOnlyMock data={data} saved={saved} />
+          <ReadOnlyMock league={league} data={data} saved={saved} />
         </>
       )}
     </Page>

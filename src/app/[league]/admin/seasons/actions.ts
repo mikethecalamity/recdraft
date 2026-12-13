@@ -1,5 +1,6 @@
 "use server";
 
+import { newToken } from "@/lib/token";
 import { accountFullName } from "@/lib/account-name";
 import { shareTokenOf } from "@/lib/board-data";
 import { parseTradeApproval, tradeApprovalOf } from "@/lib/trade-approval";
@@ -24,7 +25,6 @@ import {
   validateSeasonSetup,
 } from "@/lib/draft";
 import { PICK_SECONDS, TIMER_OFF } from "@/lib/clock";
-import { randomBytes } from "node:crypto";
 import { leagueSender, mockLinkEmail, sendEmail } from "@/lib/email";
 import { type MockPick } from "@/lib/mock";
 import { saveLeagueMock } from "@/lib/mock-editor-data";
@@ -1009,7 +1009,7 @@ export async function shareMockDraft(
   }
 
   const { data: existing } = await db.from("mock_draft_links").select("token").eq("season_id", season.id).maybeSingle<{ token: string }>();
-  const token = existing?.token ?? randomBytes(18).toString("base64url");
+  const token = existing?.token ?? newToken();
   const { error } = await db.from("mock_draft_links").upsert({
     season_id: season.id,
     token,
@@ -1139,7 +1139,7 @@ async function boardLink(leagueSlug: string, seasonSlug: string, fresh = false) 
   const db = createAdminClient();
   let token = fresh ? null : await shareTokenOf(season.id);
   if (!token) {
-    token = randomBytes(18).toString("base64url");
+    token = newToken();
     const { error } = await db.from("season_share_links").upsert({ season_id: season.id, token, created_at: new Date().toISOString() });
     if (error) throw new Error("Couldn't make a board link.");
   }
@@ -1255,7 +1255,7 @@ export async function invitePersonalMock(
         .eq("kind", "guest")
         .maybeSingle<{ token: string }>()
     : { data: null };
-  const token = existing?.token ?? randomBytes(18).toString("base64url");
+  const token = existing?.token ?? newToken();
   if (!existing) {
     const { error } = await db.from("personal_mocks").insert({
       season_id: season.id,
@@ -1320,7 +1320,7 @@ export async function openMyOwnMock(leagueSlug: string, seasonSlug: string): Pro
     .maybeSingle<{ token: string }>();
   let token = mine?.token;
   if (!token) {
-    token = randomBytes(18).toString("base64url");
+    token = newToken();
     const { error } = await db.from("personal_mocks").insert({
       season_id: season.id,
       token,
@@ -1359,7 +1359,7 @@ export async function personalMockLink(leagueSlug: string, seasonSlug: string, i
   if (!data) return { error: "Not found." };
   let token = data.view_token;
   if (!token) {
-    token = randomBytes(18).toString("base64url");
+    token = newToken();
     const { error } = await db.from("personal_mocks").update({ view_token: token }).eq("id", id);
     if (error) return { error: "Couldn't make a link." };
   }

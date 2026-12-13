@@ -43,7 +43,7 @@ async function Shared({ params }: { params: PageProps<"/v/[token]">["params"] })
       <p className="-mt-2 text-sm text-neutral-500">
         {league.name} · {season.name}
       </p>
-      <ReadOnlyMock data={data} saved={mock.picks.length ? { team_order: mock.team_order, picks: mock.picks } : null} />
+      <ReadOnlyMock league={league} data={data} saved={mock.picks.length ? { team_order: mock.team_order, picks: mock.picks } : null} />
     </Page>
   );
 }

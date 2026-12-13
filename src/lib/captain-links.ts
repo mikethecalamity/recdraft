@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { newToken } from "./token";
 import type { createAdminClient } from "./supabase/server";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -25,7 +25,7 @@ export async function captainLinkTokens(db: Db, teams: { id: string; captain_pla
     const row = existing.get(t.id);
     if (row && row.captain_player_id === t.captain_player_id) tokens.set(t.id, row.token);
     else {
-      const token = randomBytes(18).toString("base64url");
+      const token = newToken();
       fresh.push({ team_id: t.id, captain_player_id: t.captain_player_id, token, created_at: new Date().toISOString() });
       tokens.set(t.id, token);
     }
