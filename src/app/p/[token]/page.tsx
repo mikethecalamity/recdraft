@@ -53,7 +53,7 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
       </p>
       {open ? (
         data.teams.length ? (
-          <PersonalMock token={token} mock={mockEditorData(league, data, mock.id, saved)} />
+          <PersonalMock token={token} mock={await mockEditorData(league, data, mock.id, saved)} />
         ) : (
           <p className="text-neutral-500">The captains aren&apos;t set yet. Check back once they are.</p>
         )

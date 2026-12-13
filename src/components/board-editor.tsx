@@ -33,6 +33,12 @@ export function BoardEditor({
   placement,
   onChange,
   canMove,
+  draftSpot,
+  trayOrder,
+  trayNote,
+  trayDisabled,
+  trayHeader,
+  showUndoToast = true,
 }: {
   shape: BoardShape;
   teams: string[];
@@ -41,6 +47,17 @@ export function BoardEditor({
   onChange: (next: Placement) => void;
   /** Says why a move isn't allowed (it then snaps back, and the phone buzzes) */
   canMove?: (before: Placement, after: Placement) => string | null;
+  /** Draft mode: the spot on the clock. Tapping an undrafted player puts them there; the board itself is look-only */
+  draftSpot?: Spot | null;
+  /** Undrafted players in this order (default: by name) */
+  trayOrder?: string[];
+  /** Extra text under an undrafted player's name (e.g. "xRank #4") */
+  trayNote?: (id: string) => string | undefined;
+  /** Undrafted players who can't be picked right now (greyed out) */
+  trayDisabled?: (id: string) => boolean;
+  /** Shown next to the Undrafted title (e.g. a sort menu) */
+  trayHeader?: React.ReactNode;
+  showUndoToast?: boolean;
 }) {
   const [dragging, setDragging] = useState<string | null>(null);
   // Tapped: highlighted, waiting for where they go
@@ -62,9 +79,12 @@ export function BoardEditor({
       .filter(([, p]) => p.locked)
       .map(([id]) => id),
   );
-  const undrafted = Object.keys(placement)
-    .filter((id) => !placement[id])
-    .sort((a, b) => (players[a].sortKey ?? players[a].name).localeCompare(players[b].sortKey ?? players[b].name));
+  const drafting = draftSpot !== undefined;
+  const undrafted = trayOrder
+    ? trayOrder.filter((id) => id in placement && !placement[id])
+    : Object.keys(placement)
+        .filter((id) => !placement[id])
+        .sort((a, b) => (players[a].sortKey ?? players[a].name).localeCompare(players[b].sortKey ?? players[b].name));
 
   const where = (spot: Spot | null) => (spot ? `${teams[spot.team]}, round ${spot.round}` : "Undrafted");
 
@@ -84,10 +104,11 @@ export function BoardEditor({
     const other = to ? at.get(spotKey(to)) : undefined;
     const before = placement;
     onChange(next);
-    undo.show(
-      other && other !== id ? `Swapped ${players[id].name} and ${players[other].name}` : `Moved ${players[id].name} to ${where(to)}`,
-      () => onChange(before),
-    );
+    if (showUndoToast)
+      undo.show(
+        other && other !== id ? `Swapped ${players[id].name} and ${players[other].name}` : `Moved ${players[id].name} to ${where(to)}`,
+        () => onChange(before),
+      );
   }
 
   function onDragEnd(e: DragEndEvent) {
@@ -103,6 +124,11 @@ export function BoardEditor({
   /** Tapping a player: select them, unselect them, or (with someone selected) swap into their spot. */
   function tapPlayer(id: string) {
     if (justDragged.current) return;
+    // Draft mode: an undrafted player goes straight to the spot on the clock; the board is look-only
+    if (drafting) {
+      if (!placement[id] && draftSpot && !trayDisabled?.(id)) move(id, draftSpot);
+      return;
+    }
     if (selected === id) return setSelected(null);
     if (selected) {
       const spot = placement[id];
@@ -114,14 +140,16 @@ export function BoardEditor({
   /** Tapping an empty spot or the Undrafted box with someone selected. */
   const tapTarget = (to: Spot | null) => selected && !justDragged.current && move(selected, to);
 
-  const chip = (id: string, pick?: number) => (
+  const chip = (id: string, pick?: number, note?: string, disabled = false) => (
     <Chip
       id={id}
-      player={players[id]}
+      player={note ? { ...players[id], note: [players[id].note, note].filter(Boolean).join(" · ") } : players[id]}
       hidden={dragging === id}
       selected={selected === id}
       target={!!selected && selected !== id}
       pick={pick}
+      dim={disabled}
+      noDrag={drafting}
       onTap={() => tapPlayer(id)}
     />
   );
@@ -140,7 +168,16 @@ export function BoardEditor({
           </p>
         )}
         <p className="text-xs text-neutral-500">
-          {selected ? (
+          {drafting ? (
+            draftSpot ? (
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                On the clock: R{draftSpot.round} · Pick {overallPick(shape, draftSpot)} · {teams[draftSpot.team]}. Tap a player below to
+                pick them.
+              </span>
+            ) : (
+              "Every spot is filled."
+            )
+          ) : selected ? (
             <span className="font-medium text-emerald-700 dark:text-emerald-400">
               {players[selected].name} is selected: tap an open spot, a player to swap with, or Undrafted. Tap them again to cancel.
             </span>
@@ -178,6 +215,7 @@ export function BoardEditor({
                           overall={overallPick(shape, spot)}
                           blocked={!!id && locked.has(id)}
                           waiting={!!selected}
+                          onClock={!!draftSpot && spotKey(draftSpot) === spotKey(spot)}
                           onTap={() => tapTarget(spot)}
                         >
                           {id && chip(id, overallPick(shape, spot))}
@@ -202,10 +240,10 @@ export function BoardEditor({
             </tbody>
           </table>
         </div>
-        <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)}>
+        <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
           {undrafted.map((id) => (
             <div key={id} className="w-40">
-              {chip(id)}
+              {chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}
             </div>
           ))}
         </Tray>
@@ -217,7 +255,7 @@ export function BoardEditor({
           </div>
         )}
       </DragOverlay>
-      {undo.element}
+      {showUndoToast && undo.element}
     </DndContext>
   );
 }
@@ -227,6 +265,7 @@ function SpotCell({
   overall,
   blocked,
   waiting,
+  onClock = false,
   onTap,
   children,
 }: {
@@ -235,6 +274,8 @@ function SpotCell({
   blocked: boolean;
   /** Someone's selected: open spots light up as places to tap */
   waiting: boolean;
+  /** Draft mode: the next pick */
+  onClock?: boolean;
   onTap: () => void;
   children: React.ReactNode;
 }) {
@@ -248,20 +289,32 @@ function SpotCell({
         open
           ? `border border-dashed ${waiting ? "cursor-pointer border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30" : "border-neutral-300 dark:border-neutral-700"}`
           : ""
-      } ${isOver ? "ring-2 ring-emerald-500" : ""}`}
+      } ${isOver ? "ring-2 ring-emerald-500" : ""} ${onClock ? "animate-pulse border-2 border-solid border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : ""}`}
     >
       {children || (
         <span
-          className={`flex h-full items-center justify-center text-xs ${waiting ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-neutral-400"}`}
+          className={`flex h-full items-center justify-center text-xs ${waiting || onClock ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-neutral-400"}`}
         >
-          #{overall}
+          {onClock ? `On the clock · #${overall}` : `#${overall}`}
         </span>
       )}
     </div>
   );
 }
 
-function Tray({ count, waiting, onTap, children }: { count: number; waiting: boolean; onTap: () => void; children: React.ReactNode }) {
+function Tray({
+  count,
+  waiting,
+  onTap,
+  header,
+  children,
+}: {
+  count: number;
+  waiting: boolean;
+  onTap: () => void;
+  header?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: "undrafted" });
   return (
     <div
@@ -272,10 +325,13 @@ function Tray({ count, waiting, onTap, children }: { count: number; waiting: boo
         isOver || waiting ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30" : "border-neutral-300 dark:border-neutral-700"
       } ${waiting ? "cursor-pointer" : ""}`}
     >
-      <p className="pointer-events-none text-sm font-semibold">
-        Undrafted <span className="font-normal text-neutral-500">({count})</span>
-        {waiting && <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-400">tap here to move them off the board</span>}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="pointer-events-none text-sm font-semibold">
+          Undrafted <span className="font-normal text-neutral-500">({count})</span>
+          {waiting && <span className="ml-2 font-normal text-emerald-700 dark:text-emerald-400">tap here to move them off the board</span>}
+        </p>
+        {header}
+      </div>
       {count ? (
         <div className="flex flex-wrap gap-2" onClick={(e) => e.target === e.currentTarget && onTap()}>
           {children}
@@ -294,6 +350,8 @@ function Chip({
   selected,
   target,
   pick,
+  dim = false,
+  noDrag = false,
   onTap,
 }: {
   id: string;
@@ -304,10 +362,14 @@ function Chip({
   target: boolean;
   /** Overall pick number when on the board */
   pick?: number;
+  /** Can't be picked right now (draft mode: the team on the clock can't take them) */
+  dim?: boolean;
+  /** Draft mode: taps only */
+  noDrag?: boolean;
   onTap: () => void;
 }) {
   // Mouse drag still works; taps (and clicks) select and place
-  const { setNodeRef, listeners, attributes } = useDraggable({ id, disabled: player.locked });
+  const { setNodeRef, listeners, attributes } = useDraggable({ id, disabled: player.locked || noDrag });
   return (
     <div
       ref={setNodeRef}
@@ -320,7 +382,7 @@ function Chip({
       onClick={onTap}
       className={`relative h-14 select-none [-webkit-touch-callout:none] ${
         player.locked ? (target ? "cursor-not-allowed" : "cursor-default") : "cursor-pointer"
-      } ${hidden ? "opacity-30" : ""} ${target && !player.locked ? "rounded-md ring-1 ring-emerald-400/60" : ""}`}
+      } ${hidden || dim ? "opacity-30" : ""} ${target && !player.locked ? "rounded-md ring-1 ring-emerald-400/60" : ""}`}
     >
       <ChipBody player={player} selected={selected} pick={pick} />
     </div>

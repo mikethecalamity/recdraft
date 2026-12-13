@@ -3,7 +3,8 @@ import { draftPool, lockedPlayers } from "./draft";
 import { fitMock, type MockDraft, type MockPick } from "./mock";
 import { nameKey, nameSortOf, type NameSort } from "./name-sort";
 import { playerName, type SeasonData } from "./seasons";
-import type { createAdminClient } from "./supabase/server";
+import { createAdminClient } from "./supabase/server";
+import { loadSortData } from "./sort-data";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -15,17 +16,18 @@ export async function leagueMockEditor(db: Db, data: SeasonData, sort: NameSort 
     .eq("season_id", data.season.id)
     .is("team_id", null)
     .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
-  return editorData(data, sort, row);
+  return { ...editorData(data, sort, row), sortData: await loadSortData(db, data, sort) };
 }
 
 /** The same for one person's own mock (a captain's, an invited person's or an admin's); ownerKey identifies whose. */
-export function mockEditorData(
+export async function mockEditorData(
   league: { name_sort?: string | null },
   data: SeasonData,
   ownerKey: string,
   saved: { team_order: string[]; picks: MockPick[] } | null,
 ) {
-  return { teamId: ownerKey, ...editorData(data, nameSortOf(league), saved) };
+  const sort = nameSortOf(league);
+  return { teamId: ownerKey, ...editorData(data, sort, saved), sortData: await loadSortData(createAdminClient(), data, sort) };
 }
 
 function editorData(data: SeasonData, sort: NameSort, row: { team_order: string[]; picks: MockPick[] } | null) {

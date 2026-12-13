@@ -3,9 +3,9 @@ import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
-import { availablePlayers, buildPickOrder, currentSlot, lockedPlayers, openRounds } from "./draft";
+import { availablePlayers, buildPickOrder, currentSlot, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
-import { OTHER_MOCK_WEIGHT, xRanks } from "./xrank";
+import { computeXRanks, type SortData } from "./sort-data";
 import { mockEditorData } from "./mock-editor-data";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
@@ -161,6 +161,8 @@ export interface CaptainMockData {
   players: Record<string, { name: string; sortKey?: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
   locked: { teamId: string; round: number; playerId: string }[];
   limits: Record<string, number>;
+  /** Sorts for the player list: Average pick, xRank, Sortable fields */
+  sortData?: SortData;
 }
 
 export interface CaptainData {
@@ -358,7 +360,7 @@ export async function loadBoard(
       .eq("season_id", season.id)
       .eq("team_id", teamId)
       .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
-    captainMock = mockEditorData(league, data, teamId, mine);
+    captainMock = await mockEditorData(league, data, teamId, mine);
   }
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   // A package deal waiting on an admin freezes the draft
@@ -492,7 +494,28 @@ export async function loadBoard(
   // xRank and Average pick only mean something once some of this season's players were drafted before
   const pickHistory = Object.values(players).some((p) => p.history.some((h) => h.overall));
   const xrank =
-    pickHistory && data.teams.length ? await loadXRanks(supabase, season.id, data, players, officialMock, mockRow?.picks ?? null) : {};
+    pickHistory && data.teams.length
+      ? await computeXRanks(
+          supabase,
+          season.id,
+          data,
+          new Map(
+            Object.values(players).map((p) => [
+              p.id,
+              p.history.map((h) => ({
+                seasonId: h.seasonId,
+                round: h.round,
+                overall: h.overall,
+                wasCaptain: h.wasCaptain,
+                partner: !!h.partner,
+              })),
+            ]),
+          ),
+          new Map(Object.values(players).map((p) => [p.id, p.sortKey])),
+          officialMock,
+          mockRow?.picks ?? null,
+        )
+      : {};
 
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
@@ -626,98 +649,4 @@ export async function shareTokenOf(seasonId: string): Promise<string | null> {
     .eq("season_id", seasonId)
     .maybeSingle<{ token: string }>();
   return data?.token ?? null;
-}
-
-/** xRank for this season's draftable players: past drafts, the official mock and captains' own mocks. */
-async function loadXRanks(
-  supabase: Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>,
-  seasonId: string,
-  data: Awaited<ReturnType<typeof loadSeasonData>>,
-  players: Record<string, BoardPlayer>,
-  official: { board: Board } | null,
-  officialPicks: MockPick[] | null,
-): Promise<Record<string, number>> {
-  // How many were drafted in each earlier season (a pick's share of its draft)
-  const pastSeasons = [...new Set(Object.values(players).flatMap((p) => p.history.map((h) => h.seasonId)))];
-  const { data: sizes } = pastSeasons.length
-    ? await supabase
-        .from("draft_history")
-        .select("season_id, overall, round")
-        .in("season_id", pastSeasons)
-        .not("overall", "is", null)
-        .returns<{ season_id: string; overall: number; round: number | null }[]>()
-    : { data: [] };
-  const drafted = new Map<string, number>();
-  const roundsIn = new Map<string, number>();
-  for (const r of sizes ?? []) {
-    drafted.set(r.season_id, Math.max(drafted.get(r.season_id) ?? 0, r.overall));
-    roundsIn.set(r.season_id, Math.max(roundsIn.get(r.season_id) ?? 0, r.round ?? 0));
-  }
-
-  const spotsOf = (board: Board) => {
-    const cells = board.grid.flat();
-    return { spots: new Map(cells.filter((c) => c.playerId).map((c) => [c.playerId!, c.overall])), size: cells.length };
-  };
-  // Captains' own mocks, leaving out copies of the official mock nobody changed
-  const { data: theirs } = await createAdminClient()
-    .from("mock_drafts")
-    .select("team_order, picks")
-    .eq("season_id", seasonId)
-    .not("team_id", "is", null)
-    .returns<{ team_order: string[]; picks: MockPick[] }[]>();
-  const same = (a: MockPick[], b: MockPick[] | null) => !!b && JSON.stringify(a) === JSON.stringify(b);
-  // Admins' own mocks count like captains'; invited people's count less
-  const { data: others } = await createAdminClient()
-    .from("personal_mocks")
-    .select("kind, team_order, picks")
-    .eq("season_id", seasonId)
-    .returns<{ kind: "guest" | "admin"; team_order: string[]; picks: MockPick[] }[]>();
-  const own = (rows: { team_order: string[]; picks: MockPick[] }[], weight: number) =>
-    rows
-      .filter((m) => m.picks.length && m.team_order.length && !same(m.picks, officialPicks))
-      .map((m) => ({ ...spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))), weight }));
-  const captains = [
-    ...own(theirs ?? [], 1),
-    ...own(
-      (others ?? []).filter((m) => m.kind === "admin"),
-      1,
-    ),
-    ...own(
-      (others ?? []).filter((m) => m.kind === "guest"),
-      OTHER_MOCK_WEIGHT,
-    ),
-  ];
-
-  // Captains and package deals sit in a set round: use the middle of that round as their spot
-  const teamCount = data.teams.length;
-  const draftSize = teamCount * data.setup.settings.rounds;
-  const fixed = new Map(
-    lockedPlayers(data.setup).map((l) => [
-      l.playerId,
-      draftSize ? Math.min(1, ((l.round - 1) * teamCount + (teamCount + 1) / 2) / draftSize) : 0,
-    ]),
-  );
-  const pool = [...new Set([...data.roster.map((r) => r.player_id), ...fixed.keys()])].filter((id) => players[id]);
-  const ranks = xRanks({
-    players: pool.map((id) => ({ id, sortKey: players[id].sortKey })),
-    fixed,
-    history: new Map(
-      pool.map((id) => [
-        id,
-        players[id].history
-          .filter((h) => h.overall && drafted.get(h.seasonId))
-          .map((h) => ({
-            overall: h.overall!,
-            drafted: drafted.get(h.seasonId)!,
-            round: h.round ?? undefined,
-            rounds: roundsIn.get(h.seasonId) || undefined,
-            // Round set ahead: a captain, or in a package deal
-            locked: h.wasCaptain || !!h.partner,
-          })),
-      ]),
-    ),
-    official: official ? spotsOf(official.board) : null,
-    captains,
-  });
-  return Object.fromEntries(ranks);
 }

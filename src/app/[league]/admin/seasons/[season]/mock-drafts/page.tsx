@@ -4,6 +4,9 @@ import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { compareByName, nameSortOf } from "@/lib/name-sort";
 import { textingStatus } from "@/lib/sms";
+import type { MockPick } from "@/lib/mock";
+import { loadSeasonData } from "@/lib/seasons";
+import { mockFinished } from "@/lib/sort-data";
 import { InvitePersonalMock, MakeMyOwn, PersonalMockActions } from "./personal-mocks";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Season } from "@/lib/types";
@@ -44,29 +47,27 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
           >(),
         db
           .from("mock_drafts")
-          .select("season_id, team_id, updated_at")
+          .select("season_id, team_id, updated_at, picks")
           .in("season_id", ids)
-          .returns<{ season_id: string; team_id: string | null; updated_at: string }[]>(),
+          .returns<{ season_id: string; team_id: string | null; updated_at: string; picks: MockPick[] }[]>(),
       ])
     : [{ data: [] }, { data: [] }];
   // Others' own mocks (invited people, admins)
   const { data: personal } = ids.length
-    ? await db
-        .from("personal_mocks")
-        .select("id, season_id, kind, name, user_id, picks, updated_at")
-        .in("season_id", ids)
-        .returns<
-          {
-            id: string;
-            season_id: string;
-            kind: "guest" | "admin";
-            name: string;
-            user_id: string | null;
-            picks: unknown[];
-            updated_at: string | null;
-          }[]
-        >()
+    ? await db.from("personal_mocks").select("id, season_id, kind, name, user_id, picks, updated_at").in("season_id", ids).returns<
+        {
+          id: string;
+          season_id: string;
+          kind: "guest" | "admin";
+          name: string;
+          user_id: string | null;
+          picks: MockPick[];
+          updated_at: string | null;
+        }[]
+      >()
     : { data: [] };
+  // Each season's setup, to tell finished mocks from started ones
+  const seasonData = new Map(await Promise.all((seasons ?? []).map(async (x) => [x.id, await loadSeasonData(db, x)] as const)));
   // People to invite: league players with an email (or a phone, once texting works)
   const texting = await textingStatus();
   const { data: roster } = await db
@@ -96,6 +97,12 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
       {!seasons?.length && <p className="text-neutral-500">Season not found.</p>}
       {(seasons ?? []).map((season) => {
         const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
+        // "Finished" (every spot filled; only those count toward xRank) or "In progress"
+        const status = (picks: MockPick[], at: string | null) => {
+          const data = seasonData.get(season.id);
+          const done = data ? mockFinished(data, picks) : false;
+          return `${done ? "Finished" : `In progress (${picks.length} picks)`}${at ? ` · updated ${day(at)}` : ""}`;
+        };
         const seasonTeams = (teams ?? []).filter((t) => t.season_id === season.id);
         // Captains by name (the league's first/last setting)
         const rows = seasonTeams
@@ -111,7 +118,9 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2 dark:bg-violet-950/40">
               <span>
                 <span className="font-medium">Official mock draft</span>{" "}
-                <span className="text-sm text-neutral-500">{official ? `· updated ${day(official.updated_at)}` : "· not made yet"}</span>
+                <span className="text-sm text-neutral-500">
+                  {official ? `· ${status(official.picks, official.updated_at)}` : "· not made yet"}
+                </span>
               </span>
               <span className="flex gap-3 text-sm">
                 {official && (
@@ -141,7 +150,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
                         {name}
                       </span>
                       <span className="block text-xs text-neutral-500">
-                        {mock ? `Mock draft updated ${day(mock.updated_at)}` : "No mock draft yet"}
+                        {mock ? status(mock.picks, mock.updated_at) : "No mock draft yet"}
                       </span>
                     </span>
                     {mock && (
@@ -163,6 +172,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
               season={season}
               mine={user.id}
               mocks={(personal ?? []).filter((m) => m.season_id === season.id)}
+              status={status}
               people={people}
               texting={texting}
             />
@@ -179,13 +189,15 @@ function PersonalSection({
   season,
   mine,
   mocks,
+  status,
   people,
   texting,
 }: {
   league: string;
   season: Season;
   mine: string;
-  mocks: { id: string; kind: "guest" | "admin"; name: string; user_id: string | null; picks: unknown[]; updated_at: string | null }[];
+  mocks: { id: string; kind: "guest" | "admin"; name: string; user_id: string | null; picks: MockPick[]; updated_at: string | null }[];
+  status: (picks: MockPick[], at: string | null) => string;
   people: { id: string; name: string; email: boolean; phone: boolean }[];
   texting: { ready: boolean; reason: string };
 }) {
@@ -215,7 +227,7 @@ function PersonalSection({
                   {m.name}
                 </span>
                 <span className="block text-xs text-neutral-500">
-                  {m.picks.length && m.updated_at ? `Mock draft updated ${day(m.updated_at)}` : "Invited, no mock draft yet"}
+                  {m.picks.length ? status(m.picks, m.updated_at) : "Invited, no mock draft yet"}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-3 text-sm">

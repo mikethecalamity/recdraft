@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
-import { positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
+import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
+import type { SortData } from "@/lib/sort-data";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
 export interface LockedSpot {
@@ -25,6 +26,49 @@ function picksFrom(order: string[], placement: Placement, locked: LockedSpot[]):
   return Object.entries(placement)
     .filter(([id, spot]) => spot && !lockedIds.has(id))
     .map(([id, spot]) => ({ teamId: order[spot!.team], round: spot!.round, playerId: id }));
+}
+
+/** Every spot on the board has someone */
+function isFull(placement: Placement, spots: number): boolean {
+  return (
+    new Set(
+      Object.values(placement)
+        .filter(Boolean)
+        .map((s) => spotKey(s!)),
+    ).size >= spots
+  );
+}
+
+/** The Undrafted list in the chosen order (like the board's Players tab); unknowns last */
+function sortPlayers(ids: string[], players: Record<string, EditorPlayer>, sort: string, data?: SortData): string[] {
+  const name = (id: string) => players[id].sortKey ?? players[id].name;
+  const field = sort.startsWith("field:") ? data?.fields.find((f) => f.id === sort.slice(6)) : undefined;
+  const num = (v: number | undefined) => v ?? Infinity;
+  return [...ids].sort((a, b) => {
+    let d = 0;
+    if (sort === "position") d = (players[a].note ?? "~").localeCompare(players[b].note ?? "~");
+    else if (sort === "avg") d = num(data?.avg[a]) - num(data?.avg[b]);
+    else if (sort === "xrank") d = num(data?.xrank[a]) - num(data?.xrank[b]);
+    else if (field) {
+      const x = data?.values[a]?.[field.id] ?? "";
+      const y = data?.values[b]?.[field.id] ?? "";
+      if (!x || !y) d = Number(!x) - Number(!y);
+      else d = field.type === "number" ? (Number(y) || 0) - (Number(x) || 0) : x.localeCompare(y, undefined, { numeric: true });
+    }
+    return (Number.isNaN(d) ? 0 : d) || name(a).localeCompare(name(b));
+  });
+}
+
+/** The value under each undrafted name for the chosen sort */
+function sortNote(id: string, sort: string, data?: SortData): string | undefined {
+  if (!data) return undefined;
+  if (sort === "avg") return data.avg[id] !== undefined ? `avg #${data.avg[id]}` : "??";
+  if (sort === "xrank") return data.xrank[id] ? `xRank #${data.xrank[id]}` : "??";
+  if (sort.startsWith("field:")) {
+    const f = data.fields.find((x) => x.id === sort.slice(6));
+    return f ? `${f.name}: ${data.values[id]?.[f.id] || "??"}` : undefined;
+  }
+  return undefined;
 }
 
 function shuffled<T>(items: T[]): T[] {
@@ -53,6 +97,7 @@ export function MockDraftEditor({
   onDelete,
   savedMessage = "Saved: it's on the draft board for everyone to see.",
   startFrom,
+  sortData,
 }: {
   teams: { id: string; name: string }[];
   shape: Omit<BoardShape, "teamCount">;
@@ -68,6 +113,8 @@ export function MockDraftEditor({
   savedMessage?: string;
   /** e.g. the league's mock, offered as a starting point */
   startFrom?: { label: string; mock: MockDraft };
+  /** Sorts for the Undrafted list, like the board's Players tab */
+  sortData?: SortData;
 }) {
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
   const [placement, setPlacement] = useState<Placement | null>(
@@ -78,11 +125,33 @@ export function MockDraftEditor({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Draft: tap players and they fill spots in pick order. Arrange: tap (or drag) anyone anywhere.
+  const [mode, setMode] = useState<"draft" | "arrange">(() =>
+    initial && isFull(placementFor(initial.order, initial.picks, players, locked), initial.order.length * shape.rounds)
+      ? "arrange"
+      : "draft",
+  );
+  // Earlier boards, for Undo (this visit only)
+  const [history, setHistory] = useState<Placement[]>([]);
+  const [sort, setSort] = useState<string>(() => (Object.values(players).some((p) => p.note) ? "position" : "az"));
 
   function begin(next: string[], picks: MockPick[] = []) {
     setOrder(next);
-    setPlacement(placementFor(next, picks, players, locked));
+    const fresh = placementFor(next, picks, players, locked);
+    setPlacement(fresh);
+    setHistory([]);
+    setMode(isFull(fresh, next.length * shape.rounds) ? "arrange" : "draft");
     setNotice(null);
+  }
+  /** Every change goes through here, so Undo can step back */
+  function change(next: Placement) {
+    if (placement) setHistory((h) => [...h.slice(-199), placement]);
+    setPlacement(next);
+  }
+  function undo() {
+    if (!history.length) return;
+    setPlacement(history[history.length - 1]);
+    setHistory(history.slice(0, -1));
   }
 
   if (!order || !placement)
@@ -117,21 +186,103 @@ export function MockDraftEditor({
       .filter(Boolean)
       .map((s) => spotKey(s!)),
   ).size;
+  const total = order.length * shape.rounds;
+  const full = filled >= total;
+  // Once every spot is filled it's Arrange, to swap people around
+  const drafting = mode === "draft" && !full;
+  const lockedIds = new Set(locked.map((l) => l.playerId));
+  const check = (before: Placement, after: Placement) =>
+    positionProblem(before, after, (id) => players[id]?.note, limits, shape.rounds, order.map(name));
+  // Draft mode: the first open spot in pick order
+  const taken = new Set(
+    Object.values(placement)
+      .filter(Boolean)
+      .map((s) => spotKey(s!)),
+  );
+  const draftSpot = drafting
+    ? (Array.from({ length: shape.rounds }, (_, r) => order.map((_, t) => ({ team: t, round: r + 1 })))
+        .flat()
+        .sort((a, b) => overallPick(fullShape, a) - overallPick(fullShape, b))
+        .find((s) => !taken.has(spotKey(s))) ?? null)
+    : undefined;
+  const cantTake = (id: string) => !!draftSpot && !!check(placement, movePlayer(placement, id, draftSpot, lockedIds));
+  const tray = sortPlayers(Object.keys(players), players, sort, sortData);
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Mode"
+          className="inline-flex rounded-full border border-neutral-300 p-0.5 text-sm dark:border-neutral-700"
+        >
+          {(["draft", "arrange"] as const).map((m) => {
+            const on = (m === "draft") === drafting;
+            const disabled = m === "draft" && full;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                title={disabled ? "Every spot is filled: Arrange to swap people" : undefined}
+                onClick={() => setMode(m)}
+                className={`rounded-full px-4 py-1 font-medium ${
+                  on ? "bg-emerald-600 text-white" : "text-neutral-600 hover:text-neutral-900 disabled:opacity-40 dark:text-neutral-400"
+                }`}
+              >
+                {m === "draft" ? "Draft" : "Arrange"}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          disabled={!history.length}
+          onClick={undo}
+          className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        >
+          ↶ Undo
+        </button>
+      </div>
       <p className="-mt-2 text-sm text-neutral-500">
-        Tap a player, then tap where they go (an open spot, another player to swap, or Undrafted). On a computer you can drag too. Captains
-        and package deals (★ 🔗) stay put. {filled} of {order.length * shape.rounds} spots filled.
+        {drafting
+          ? "Draft: tap players in the list below and they fill the board in pick order."
+          : "Arrange: tap a player, then tap where they go (an open spot, another player to swap, or Undrafted). On a computer you can drag too."}{" "}
+        Captains and package deals (★ 🔗) stay put. {filled} of {total} spots filled.
       </p>
       <BoardEditor
         shape={fullShape}
         teams={order.map(name)}
         players={players}
         placement={placement}
-        onChange={setPlacement}
+        onChange={change}
         // Moves that break a team's position counts snap back
-        canMove={(before, after) => positionProblem(before, after, (id) => players[id]?.note, limits, shape.rounds, order.map(name))}
+        canMove={check}
+        draftSpot={draftSpot}
+        trayOrder={tray}
+        trayNote={(id) => sortNote(id, sort, sortData)}
+        trayDisabled={drafting ? cantTake : undefined}
+        showUndoToast={false}
+        trayHeader={
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            aria-label="Sort players"
+            className="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            {Object.values(players).some((p) => p.note) && <option value="position">By position</option>}
+            <option value="az">A–Z</option>
+            {sortData?.pickHistory && <option value="avg">Average pick</option>}
+            {sortData?.pickHistory && <option value="xrank">xRank</option>}
+            {sortData?.fields.map((f) => (
+              <option key={f.id} value={`field:${f.id}`}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        }
       />
       {uneven.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-amber-700 dark:text-amber-400">
@@ -207,7 +358,9 @@ export function MockDraftEditor({
               <button
                 type="button"
                 onClick={() => {
-                  setPlacement(placementFor(order, [], players, locked));
+                  // Undo brings it all back
+                  change(placementFor(order, [], players, locked));
+                  setMode("draft");
                   setClearing(false);
                 }}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
@@ -219,6 +372,7 @@ export function MockDraftEditor({
                 onClick={() => {
                   setOrder(null);
                   setPlacement(null);
+                  setHistory([]);
                   setClearing(false);
                 }}
                 className="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
