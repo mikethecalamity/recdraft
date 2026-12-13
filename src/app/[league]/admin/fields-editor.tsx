@@ -12,6 +12,8 @@ type Row = {
   name: string;
   type: FieldType;
   options: { key: string; value: string }[];
+  /** Offered as a sort on the board's Players tab */
+  sortable: boolean;
   dirty: boolean;
   status: RowStatus;
 };
@@ -28,6 +30,7 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
       name: f.name,
       type: f.type,
       options: f.options.map((value, i) => ({ key: `${f.id}-${i}`, value })),
+      sortable: !!f.sortable,
       dirty: false,
       status: { state: "idle" },
     })),
@@ -49,7 +52,7 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
 
   function add() {
     const key = `new-${uid()}`;
-    commitRows([...rowsRef.current, { key, name: "", type: "text", options: [], dirty: true, status: { state: "idle" } }]);
+    commitRows([...rowsRef.current, { key, name: "", type: "text", options: [], sortable: false, dirty: true, status: { state: "idle" } }]);
     setFocusKey(key);
   }
 
@@ -82,7 +85,7 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
     }
 
     update(key, { status: { state: "saving" }, dirty: false });
-    const result = await saveCustomField(slug, { id: row.id, name: row.name, type: row.type, options: choices });
+    const result = await saveCustomField(slug, { id: row.id, name: row.name, type: row.type, options: choices, sortable: row.sortable });
     if (result.error) {
       update(key, { dirty: true, status: { state: "error", error: result.error } });
       return;
@@ -171,6 +174,20 @@ export function FieldsEditor({ slug, initial }: { slug: string; initial: CustomF
                 <AddButton onClick={() => addChoice(row)}>Add choice</AddButton>
               </div>
             )}
+
+            <label className="flex w-fit cursor-pointer items-center gap-2 pl-1 text-sm">
+              <input
+                type="checkbox"
+                checked={row.sortable}
+                onChange={(e) => {
+                  update(row.key, { sortable: e.target.checked, dirty: true });
+                  void commit(row.key);
+                }}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Sortable
+              <span className="text-xs text-neutral-500">(a sort on the Players tab, with the value under each name)</span>
+            </label>
 
             <div className="h-4 pl-1">
               <StatusText status={row.status} />

@@ -61,6 +61,8 @@ export interface CustomField {
   type: FieldType;
   options: string[];
   sort_order: number;
+  /** Offered as a sort on the board's Players tab (value shown under each name). Missing before its migration runs. */
+  sortable?: boolean;
 }
 
 /** What the result of a form's server action looks like. */

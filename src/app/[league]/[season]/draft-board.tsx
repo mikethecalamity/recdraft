@@ -987,7 +987,9 @@ function Players({
 }) {
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"position" | "az" | "avg">(data.positions.length ? "position" : "az");
+  // "field:<id>": a custom field marked Sortable
+  const [sort, setSort] = useState<"position" | "az" | "avg" | "xrank" | `field:${string}`>(data.positions.length ? "position" : "az");
+  const sortField = sort.startsWith("field:") ? data.fields.find((f) => f.id === sort.slice(6)) : undefined;
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
   const q = query.trim().toLowerCase();
@@ -1019,6 +1021,15 @@ function Players({
   }
 
   const fieldValue = (p: BoardPlayer, name: string) => p.info.find((i) => i.label === name)?.value ?? "";
+  // Sortable custom field: numbers high to low (ratings like DUPR), text A–Z; blanks last
+  const byField = (a: BoardPlayer, b: BoardPlayer) => {
+    if (!sortField) return 0;
+    const x = fieldValue(a, sortField.name);
+    const y = fieldValue(b, sortField.name);
+    if (!x || !y) return Number(!x) - Number(!y);
+    if (sortField.type === "number") return (Number(y) || 0) - (Number(x) || 0);
+    return x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
+  };
   const everyone = Object.values(data.players)
     .filter(
       (p) =>
@@ -1030,6 +1041,8 @@ function Players({
     .sort(
       (a, b) =>
         (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
+        (sort === "xrank" ? (data.xrank[a.id] ?? Infinity) - (data.xrank[b.id] ?? Infinity) : 0) ||
+        byField(a, b) ||
         a.sortKey.localeCompare(b.sortKey),
     );
   // Captains can't pick other captains or package deals, so their list leaves them out
@@ -1174,8 +1187,16 @@ function Players({
                           <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
                         )}
                         {!showTeam && sort === "avg" && (
+                          <span className="block truncate text-xs text-neutral-500">{expected.get(p.id)?.label ?? "??"}</span>
+                        )}
+                        {!showTeam && sort === "xrank" && (
                           <span className="block truncate text-xs text-neutral-500">
-                            {expected.get(p.id)?.label ?? "No earlier drafts"}
+                            {data.xrank[p.id] ? `xRank #${data.xrank[p.id]}` : "??"}
+                          </span>
+                        )}
+                        {!showTeam && sortField && (
+                          <span className="block truncate text-xs text-neutral-500">
+                            {sortField.name}: {fieldValue(p, sortField.name) || "??"}
                           </span>
                         )}
                         {!showTeam && p.info.length > 0 && (
@@ -1213,7 +1234,16 @@ function Players({
         >
           {data.positions.length > 0 && <option value="position">By position</option>}
           <option value="az">A–Z</option>
-          <option value="avg">Average pick</option>
+          {/* Only when some of these players were drafted in an earlier season */}
+          {data.pickHistory && <option value="avg">Average pick</option>}
+          {data.pickHistory && <option value="xrank">xRank</option>}
+          {data.fields
+            .filter((f) => f.sortable)
+            .map((f) => (
+              <option key={f.id} value={`field:${f.id}`}>
+                {f.name}
+              </option>
+            ))}
         </select>
         {choiceFields.map((f) => (
           <select

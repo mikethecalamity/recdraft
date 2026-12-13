@@ -119,10 +119,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Player card and profile: Average / Most recent / Highest / Lowest pick (R3 (#32.6) · Season 2), counting every pick
       (★ / 🔗 next to seasons as captain or in a package deal; ★ when both); the average counts recent drafts more (each older draft 0.75× the next). Players tab
       can sort by Average pick (new players by their spot in the league's mock draft)
-- [ ] xRank (expected pick), building on the Average pick sort: percentile-normalize each season (pick ÷ players drafted)
-      so seasons of different sizes compare; blend recency-weighted history with captains' completed mock drafts (median;
-      ignore untouched copies of the league mock; at least 3 mocks before they count); freeze it when the draft starts;
-      keep it hidden for now and use it for auto-draft and filling queues
+- [x] xRank on the Players tab: past drafts as a share of each draft (recent counting more), blended with the official mock and
+      captains' own mocks (middle value; untouched copies left out; 3+ mocks); ?? for players with no data; Average pick and
+      xRank only show when some players were drafted before
+- [x] Custom fields: Sortable toggle (a sort on the Players tab, value under each name; numbers high to low)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
       mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)

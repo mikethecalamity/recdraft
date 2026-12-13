@@ -129,7 +129,7 @@ export async function deletePosition(slug: string, id: string): Promise<{ error?
 /** Creates (no id) or updates a custom player field. */
 export async function saveCustomField(
   slug: string,
-  input: { id?: string; name: string; type: FieldType; options: string[] },
+  input: { id?: string; name: string; type: FieldType; options: string[]; sortable?: boolean },
 ): Promise<SaveResult> {
   const { league, supabase } = await requireLeagueAdmin(slug);
 
@@ -139,14 +139,19 @@ export async function saveCustomField(
   if (!name) return { error: "Name the field." };
   if (type === "choice" && options.length < 2) return { error: "Add at least 2 choices." };
 
-  const row = { name, type, options };
-  const result = input.id
-    ? await supabase.from("custom_fields").update(row).eq("id", input.id).eq("league_id", league.id).select("id").single<CustomField>()
-    : await supabase
-        .from("custom_fields")
-        .insert({ ...row, league_id: league.id, sort_order: await nextSortOrder(supabase, "custom_fields", league.id) })
-        .select("id")
-        .single<CustomField>();
+  const base = { name, type, options };
+  const save = (row: Record<string, unknown>) =>
+    input.id
+      ? supabase.from("custom_fields").update(row).eq("id", input.id).eq("league_id", league.id).select("id").single<CustomField>()
+      : supabase
+          .from("custom_fields")
+          .insert({ ...row, league_id: league.id, sort_order: sortOrder })
+          .select("id")
+          .single<CustomField>();
+  const sortOrder = input.id ? 0 : await nextSortOrder(supabase, "custom_fields", league.id);
+  let result = await save({ ...base, sortable: !!input.sortable });
+  // Before the sortable column exists (migration not applied yet)
+  if (result.error?.code === "PGRST204") result = await save(base);
 
   if (result.error) return { error: result.error.code === "23505" ? `There's already a field called ${name}.` : "Couldn't save." };
   return { id: result.data.id };

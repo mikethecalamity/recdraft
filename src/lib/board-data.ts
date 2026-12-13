@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
+import { xRanks } from "./xrank";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { logActivity } from "./activity";
@@ -76,7 +77,7 @@ export interface BoardData {
   preview: boolean;
   players: Record<string, BoardPlayer>;
   positions: { id: string; name: string; color: string }[];
-  fields: { id: string; name: string; type: CustomField["type"]; options: string[] }[];
+  fields: { id: string; name: string; type: CustomField["type"]; options: string[]; sortable: boolean }[];
   /** Roster players not yet drafted (and not captains/package deals) */
   available: string[];
   /** Current team of each drafted player (differs from the drafting team after a trade) */
@@ -99,6 +100,10 @@ export interface BoardData {
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
   /** The season is private (admins, its captains and people with its board link can see it) */
   isPrivate: boolean;
+  /** Some of this season's players were drafted in an earlier season (Average pick and xRank show only then) */
+  pickHistory: boolean;
+  /** Player → xRank (1 = expected first pick); players without any data are left out ("??") */
+  xrank: Record<string, number>;
   /** Check for changes every few seconds instead of live updates (private season, not an admin) */
   poll: boolean;
   /** Opened through the private board link (recdraft.app/b/…) */
@@ -317,6 +322,7 @@ export async function loadBoard(
   let mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;
+  const officialMock = mock;
   // Admins looking at one captain's mock draft
   if (opts.captainMockOf) {
     if (!viewer.isAdmin) notFound();
@@ -496,6 +502,11 @@ export async function loadBoard(
       ])
     : new Set<string>();
 
+  // xRank and Average pick only mean something once some of this season's players were drafted before
+  const pickHistory = Object.values(players).some((p) => p.history.some((h) => h.overall));
+  const xrank =
+    pickHistory && data.teams.length ? await loadXRanks(supabase, season.id, data, players, officialMock, mockRow?.picks ?? null) : {};
+
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
   if (!opts.captainMockOf) {
@@ -543,7 +554,7 @@ export async function loadBoard(
     preview: !started,
     players,
     positions: data.positions.map((p) => ({ id: p.id, name: p.name, color: p.color })),
-    fields: (fields ?? []).map((f) => ({ id: f.id, name: f.name, type: f.type, options: f.options })),
+    fields: (fields ?? []).map((f) => ({ id: f.id, name: f.name, type: f.type, options: f.options, sortable: !!f.sortable })),
     available: data.roster
       .map((r) => r.player_id)
       .filter((id) => !drafted.has(id))
@@ -559,6 +570,8 @@ export async function loadBoard(
     mock,
     captainMock,
     isPrivate: hidden,
+    pickHistory,
+    xrank,
     // Live updates arrive through the database's read rules, which hide private seasons from everyone but admins
     poll: hidden && !viewer.isAdmin,
     viaShareLink,
@@ -626,4 +639,60 @@ export async function shareTokenOf(seasonId: string): Promise<string | null> {
     .eq("season_id", seasonId)
     .maybeSingle<{ token: string }>();
   return data?.token ?? null;
+}
+
+/** xRank for this season's draftable players: past drafts, the official mock and captains' own mocks. */
+async function loadXRanks(
+  supabase: Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>,
+  seasonId: string,
+  data: Awaited<ReturnType<typeof loadSeasonData>>,
+  players: Record<string, BoardPlayer>,
+  official: { board: Board } | null,
+  officialPicks: MockPick[] | null,
+): Promise<Record<string, number>> {
+  // How many were drafted in each earlier season (a pick's share of its draft)
+  const pastSeasons = [...new Set(Object.values(players).flatMap((p) => p.history.map((h) => h.seasonId)))];
+  const { data: sizes } = pastSeasons.length
+    ? await supabase
+        .from("draft_history")
+        .select("season_id, overall")
+        .in("season_id", pastSeasons)
+        .not("overall", "is", null)
+        .returns<{ season_id: string; overall: number }[]>()
+    : { data: [] };
+  const drafted = new Map<string, number>();
+  for (const r of sizes ?? []) drafted.set(r.season_id, Math.max(drafted.get(r.season_id) ?? 0, r.overall));
+
+  const spotsOf = (board: Board) => {
+    const cells = board.grid.flat();
+    return { spots: new Map(cells.filter((c) => c.playerId).map((c) => [c.playerId!, c.overall])), size: cells.length };
+  };
+  // Captains' own mocks, leaving out copies of the official mock nobody changed
+  const { data: theirs } = await createAdminClient()
+    .from("mock_drafts")
+    .select("team_order, picks")
+    .eq("season_id", seasonId)
+    .not("team_id", "is", null)
+    .returns<{ team_order: string[]; picks: MockPick[] }[]>();
+  const same = (a: MockPick[], b: MockPick[] | null) => !!b && JSON.stringify(a) === JSON.stringify(b);
+  const captains = (theirs ?? [])
+    .filter((m) => m.picks.length && !same(m.picks, officialPicks))
+    .map((m) => spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))));
+
+  const placed = new Set(lockedPlayers(data.setup).map((l) => l.playerId));
+  const pool = data.roster.map((r) => r.player_id).filter((id) => !placed.has(id) && players[id]);
+  const ranks = xRanks({
+    players: pool.map((id) => ({ id, sortKey: players[id].sortKey })),
+    history: new Map(
+      pool.map((id) => [
+        id,
+        players[id].history
+          .filter((h) => h.overall && drafted.get(h.seasonId))
+          .map((h) => ({ overall: h.overall!, drafted: drafted.get(h.seasonId)! })),
+      ]),
+    ),
+    official: official ? spotsOf(official.board) : null,
+    captains,
+  });
+  return Object.fromEntries(ranks);
 }
