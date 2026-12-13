@@ -53,16 +53,6 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
           <LogoEditor slug={league.slug} logoPath={season.logo_path} season={{ slug: season.slug, leagueLogoPath: league.logo_path }} />
         </Card>
       )}
-      <Card title="Sponsors">
-        <SeasonSponsors
-          slug={league.slug}
-          seasonSlug={season.slug}
-          own={season.own_sponsors}
-          leagueCount={leagueSponsors.length}
-          initial={ownSponsors.map(toSponsor)}
-          readOnly={!!season.archived_at}
-        />
-      </Card>
       <AutoSaveForm action={saveSeasonSettings.bind(null, league.slug, season.slug)} className="space-y-6">
         <fieldset disabled={!!season.archived_at} className="contents">
           <Card title="Season">
@@ -193,6 +183,16 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
           </Card>
         </fieldset>
       </AutoSaveForm>
+      <Card title="Sponsors">
+        <SeasonSponsors
+          slug={league.slug}
+          seasonSlug={season.slug}
+          own={season.own_sponsors}
+          leagueCount={leagueSponsors.length}
+          initial={ownSponsors.map(toSponsor)}
+          readOnly={!!season.archived_at}
+        />
+      </Card>
     </Page>
   );
 }
