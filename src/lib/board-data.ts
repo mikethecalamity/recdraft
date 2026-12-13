@@ -97,8 +97,12 @@ export interface BoardData {
   captainMock: CaptainMockData | null;
   /** Pick timer: off until an admin starts it */
   clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
-  /** Only league admins ever see a private season */
+  /** The season is private (admins, its captains and people with its board link can see it) */
   isPrivate: boolean;
+  /** Check for changes every few seconds instead of live updates (private season, not an admin) */
+  poll: boolean;
+  /** Opened through the private board link (recdraft.app/b/…) */
+  viaShareLink: boolean;
   /**
    * After the draft is locked, captains of this season and admins see every
    * player's phone and email on their card. Null otherwise.
@@ -164,17 +168,32 @@ export interface CaptainData {
 
 /** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
 /** opts.captainMockOf: admins only, show that team's captain mock draft in place of the league's (Mock drafts page) */
-export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { captainMockOf?: string } = {}): Promise<BoardData> {
-  const supabase = await createClient();
-  const { data: league } = await supabase.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
+export async function loadBoard(
+  leagueSlug: string,
+  seasonSlug: string,
+  opts: { captainMockOf?: string; shareKey?: string } = {},
+): Promise<BoardData> {
+  // Look the season up with the server key, then decide who may see it
+  const admin = createAdminClient();
+  const { data: league } = await admin.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
   if (!league) notFound();
-  const { data: season } = await supabase
-    .from("seasons")
-    .select("*")
-    .eq("league_id", league.id)
-    .eq("slug", seasonSlug)
-    .maybeSingle<Season>();
+  const { data: season } = await admin.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).maybeSingle<Season>();
   if (!season) notFound();
+
+  // Private league or season: admins, this season's captains, and anyone with its board link
+  const hidden = league.is_private || season.is_private;
+  const viaShareLink = !!opts.shareKey && (await shareTokenOf(season.id)) === opts.shareKey;
+  if (hidden) {
+    const { data: captains } = await admin
+      .from("teams")
+      .select("id, captain_player_id")
+      .eq("season_id", season.id)
+      .returns<{ id: string; captain_player_id: string }[]>();
+    const who = await getViewer(league.id, captains ?? []);
+    if (!who.isAdmin && !who.captainOf.length && !viaShareLink) notFound();
+  }
+  // Public seasons read as the visitor (RLS); private ones, once allowed in, with the server key
+  const supabase = hidden ? admin : await createClient();
 
   const data = await loadSeasonData(supabase, season);
   const viewer = await getViewer(league.id, data.teams);
@@ -485,8 +504,14 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
       leagueId: league.id,
       seasonId: season.id,
       kind: "board_view",
-      actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : viewer.userId ? "public" : "public",
-      actorLabel: viewer.isAdmin ? viewer.email : captainTeam ? (captainTeam.name ?? teamDefaults.get(captainTeam.id) ?? null) : null,
+      actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : "public",
+      actorLabel: viewer.isAdmin
+        ? viewer.email
+        : captainTeam
+          ? (captainTeam.name ?? teamDefaults.get(captainTeam.id) ?? null)
+          : viaShareLink
+            ? "Public (board link)"
+            : null,
       actorPlayerId: !viewer.isAdmin ? captainTeam?.captain_player_id : null,
       userId: viewer.userId,
       dedupeMinutes: 30,
@@ -533,7 +558,10 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
     trades,
     mock,
     captainMock,
-    isPrivate: season.is_private,
+    isPrivate: hidden,
+    // Live updates arrive through the database's read rules, which hide private seasons from everyone but admins
+    poll: hidden && !viewer.isAdmin,
+    viaShareLink,
     pendingDeal,
     sponsors: (await loadSponsors(supabase, league.id, season)).map(toSponsor),
     tradeHistory,
@@ -588,4 +616,14 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
 /** "A", "A and B", "A, B and C" */
 function andList(names: string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** A season's private board link token, if one was made */
+export async function shareTokenOf(seasonId: string): Promise<string | null> {
+  const { data } = await createAdminClient()
+    .from("season_share_links")
+    .select("token")
+    .eq("season_id", seasonId)
+    .maybeSingle<{ token: string }>();
+  return data?.token ?? null;
 }

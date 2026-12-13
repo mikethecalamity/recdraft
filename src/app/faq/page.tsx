@@ -116,8 +116,8 @@ const SECTIONS: { title: string; items: Faq[] }[] = [
       },
       {
         q: "Is the draft board public?",
-        a: "In a public league, yes, and a league setting can show last initials instead of last names. Private leagues are visible to admins only.",
-        text: "In a public league, yes, and a league setting can show last initials instead of last names. Private leagues are visible to admins only.",
+        a: "In a public league, yes, and a league setting can show last initials instead of last names. A private league or season stays hidden: only its admins, its captains and people the admins send the private board link to can see the board.",
+        text: "In a public league, yes, and a league setting can show last initials instead of last names. A private league or season stays hidden: only its admins, its captains and people the admins send the private board link to can see the board.",
       },
     ],
   },

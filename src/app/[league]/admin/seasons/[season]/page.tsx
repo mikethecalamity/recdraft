@@ -12,6 +12,7 @@ import { displayUrl } from "@/lib/url";
 import { ArchiveButton, CancelDraftButton, DeleteSeasonButton, LockButton, PrivacyButton, StartDraftButton } from "../season-controls";
 import { StatusBadge } from "../seasons-list";
 import { ChampionPicker } from "./champion-picker";
+import { ShareBoard } from "./share-board";
 import { SendCaptainLinks } from "@/app/[league]/[season]/captain-links";
 import { textingStatus } from "@/lib/sms";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -126,10 +127,9 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             View draft board ↗
           </a>
         )}
-        {/* Private seasons (or leagues) can't send links: captains couldn't see the board, so it isn't shown at all */}
+        {!problems.length && <ShareBoard leagueSlug={league.slug} seasonSlug={season.slug} />}
+        {/* Private seasons and leagues too: captains get in through their own links */}
         {!season.is_historical &&
-          !season.is_private &&
-          !league.is_private &&
           season.status !== "locked" &&
           !season.archived_at &&
           (problems.length ? (
@@ -272,7 +272,6 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           )}
           {season.status === "setup" && !season.archived_at && (
             <StartDraftButton
-              isPrivate={season.is_private}
               leagueSlug={league.slug}
               seasonSlug={season.slug}
               seasonName={season.name}

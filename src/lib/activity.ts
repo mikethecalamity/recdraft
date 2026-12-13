@@ -124,6 +124,8 @@ export const ACTIVITY_KINDS: Record<string, string> = {
   draft_locked: "Locked the results",
   captain_links_sent: "Sent captain links",
   draft_reset: "Reset the draft",
+  board_link_sent: "Emailed the board link",
+  board_link_reset: "Made a new board link",
   season_settings_saved: "Changed season settings",
   league_settings_saved: "Changed league settings",
   captains_edited: "Changed captains",

@@ -30,7 +30,7 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "captain",
-    title: "A guide for captains",
+    title: "Captain guide",
     description: "Everything a captain needs: before the draft, on draft night, and after.",
     video: "/guide/captain-guide.mp4",
     captions: "/guide/captain-guide.vtt",

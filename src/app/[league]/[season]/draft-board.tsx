@@ -1,5 +1,6 @@
 "use client";
 
+import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
 import { Trophy, WithTrophies } from "@/components/trophy";
 import { PickStatsList } from "@/components/pick-stats";
 import { pickStats } from "@/lib/pick-stats";
@@ -54,17 +55,28 @@ export function DraftBoard({
   data,
   askToSendLinks = false,
   initialTab,
+  basePath,
 }: {
   data: BoardData;
   askToSendLinks?: boolean;
-  /** e.g. "mock" from a read-only guest mock link */
-  initialTab?: "mock";
+  /** From the address (/season/teams, ?tab=mock from a guest mock link) */
+  initialTab?: LinkableTab;
+  /** The board's address without a tab (/league/season or /b/<token>): switching tabs updates it, so a copied link opens the same tab */
+  basePath?: string;
 }) {
   const { board, players, positions, teams, season, league, preview } = data;
   // Captains: once their team is full, a Summary tab comes first (and opens)
   const myTeam = data.viewer.captainOf[0] ?? null;
   const mineFull = !!myTeam && teamFull(data, myTeam);
-  const [tab, setTab] = useState<Tab>(initialTab === "mock" && data.mock ? "mock" : mineFull ? "summary" : board ? "board" : "available");
+  const usable = (t?: LinkableTab) => !!t && (t === "mock" ? !!data.mock : t === "board" ? !!board : true);
+  const [tab, setTab] = useState<Tab>(usable(initialTab) ? initialTab! : mineFull ? "summary" : board ? "board" : "available");
+  // Keep the address in step with the tab (/season/teams), so copying it shares that tab
+  useEffect(() => {
+    if (!basePath) return;
+    const path = pathForTab(tab);
+    const want = path && path !== "board" ? `${basePath}/${path}` : basePath;
+    if (window.location.pathname !== want) window.history.replaceState(window.history.state, "", want);
+  }, [tab, basePath]);
   // Activity log: opening a mock draft tab (the official one, or a captain's own)
   useEffect(() => {
     if (tab === "mock" || tab === "mymock") void logMockView(league.slug, season.slug, tab === "mock" ? "league" : "own").catch(() => {});
@@ -85,7 +97,8 @@ export function DraftBoard({
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
 
-  useLiveRefresh(season.id);
+  // Private seasons don't send live updates to non-admins: check every few seconds while drafting
+  useLiveRefresh(season.id, data.poll ? (season.status === "drafting" ? 4_000 : 15_000) : 30_000);
   // Live draft: a dot by each team shows whether its captain has the board open
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
@@ -166,7 +179,7 @@ export function DraftBoard({
                 </>
               )}
               {/* Team list as an image (no picks or rounds), once every pick is in */}
-              {(season.status === "complete" || season.status === "locked") && (
+              {(season.status === "complete" || season.status === "locked") && !data.viaShareLink && (
                 <>
                   {(season.dates || season.linkUrl) && " · "}
                   <a
@@ -255,9 +268,9 @@ export function DraftBoard({
         />
       )}
 
-      {data.isPrivate && (
+      {data.isPrivate && data.viewer.isAdmin && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          This season is private: only league admins can see it.
+          This season is private: only admins, its captains and people you send the board link to can see it.
         </p>
       )}
       <ScrollRow
@@ -395,7 +408,7 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   return live ? online : new Set();
 }
 
-function useLiveRefresh(seasonId: string) {
+function useLiveRefresh(seasonId: string, everyMs: number) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -419,14 +432,14 @@ function useLiveRefresh(seasonId: string) {
     // Catch up after a phone wakes up or a tab comes back, and every 30s as a safety net
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
-    const poll = setInterval(() => document.visibilityState === "visible" && refresh(), 30_000);
+    const poll = setInterval(() => document.visibilityState === "visible" && refresh(), everyMs);
     return () => {
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [seasonId, router]);
+  }, [seasonId, router, everyMs]);
 }
 
 type ColorOf = (playerId: string | null) => string | undefined;

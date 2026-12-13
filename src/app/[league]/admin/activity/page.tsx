@@ -31,7 +31,10 @@ const WHAT: Record<string, { label: string; kinds?: string[] }> = {
   mock: { label: "Mock drafts", kinds: MOCK_KINDS },
   queue: { label: "Priority lists", kinds: ["queue_update"] },
   names: { label: "Team names", kinds: ["team_rename"] },
-  draft: { label: "Draft", kinds: ["draft_started", "draft_reset", "draft_locked", "captain_links_sent"] },
+  draft: {
+    label: "Draft",
+    kinds: ["draft_started", "draft_reset", "draft_locked", "captain_links_sent", "board_link_sent", "board_link_reset"],
+  },
   setup: {
     label: "Settings",
     kinds: ["league_settings_saved", "season_settings_saved", "captains_edited", "roster_edited", "season_visibility"],
@@ -307,6 +310,7 @@ function describe(r: Row) {
   if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
   if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
   if (r.kind === "season_visibility" && "private" in d) return d.private ? "private" : "public";
+  if (r.kind === "board_link_sent" && typeof d.count === "number") return `to ${d.count} ${d.count === 1 ? "person" : "people"}`;
   if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
   return "";
 }

@@ -31,11 +31,8 @@ export function StartDraftButton({
   seasonName,
   orderMode,
   problem,
-  isPrivate = false,
   label = "Start Draft",
 }: {
-  /** Starting makes a private season public (captains need to see the board) */
-  isPrivate?: boolean;
   leagueSlug: string;
   seasonSlug: string;
   seasonName: string;
@@ -62,7 +59,7 @@ export function StartDraftButton({
         onClick={() =>
           confirm(
             label === "Start Draft"
-              ? `Start the ${seasonName} draft? The draft order will be shuffled and captains filled in.${isPrivate ? " This also makes the season public." : ""}`
+              ? `Start the ${seasonName} draft? The draft order will be shuffled and captains filled in.`
               : "Reshuffle the draft order?",
           ) && run(() => startDraft(leagueSlug, seasonSlug))
         }

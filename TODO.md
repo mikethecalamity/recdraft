@@ -204,6 +204,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Activity: settings changes listed as before → after bullets (autosaves merged per 10 minutes)
 - [x] Roster: fill-from-season buttons only on an empty roster; Remove all; package deals without rounds. Mock drafts page: captain names, name order
 - [x] FAQ page (/faq): 18 approved questions in 5 sections; linked in the footer (after About) and from Help
+- [x] Private leagues and seasons work on draft night: captain links, a private board link (/b/<token>, copy, email, reset), polling instead of live updates for non-admins; starting a draft no longer makes a season public
+- [x] Board tabs have addresses: /season/mock-draft, /teams, /players (also on private links); the address follows the tab
 - [ ] Site admin codes by text: Twilio Verify ($0.05 per successful code + about 1¢ per text); needs a Verify service in Twilio and its ID in Vercel
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links

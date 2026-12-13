@@ -33,19 +33,10 @@ export default function HelpPage() {
           </li>
         ))}
       </ul>
-      <section className="space-y-2 pt-4">
-        <h2 className="text-lg font-semibold">Questions</h2>
-        <Link href="/faq" className="block rounded-xl border border-neutral-200 p-3 hover:border-emerald-500 dark:border-neutral-800">
-          <span className="block font-semibold">FAQ</span>
-          <span className="block text-sm text-neutral-500">Captain links, the queue, trades, privacy and more.</span>
-        </Link>
-        <Link href="/sms" className="block rounded-xl border border-neutral-200 p-3 hover:border-emerald-500 dark:border-neutral-800">
-          <span className="block font-semibold">Why did I get a text from RecDraft?</span>
-          <span className="block text-sm text-neutral-500">
-            What the texts are, how you agreed to them, and how to stop them (reply STOP).
-          </span>
-        </Link>
-      </section>
+      <Link href="/faq" className="block rounded-xl border border-neutral-200 p-3 hover:border-emerald-500 dark:border-neutral-800">
+        <span className="block font-semibold">FAQ</span>
+        <span className="block text-sm text-neutral-500">Quick answers: captain links, the queue, trades, privacy, texts and more.</span>
+      </Link>
     </Page>
   );
 }

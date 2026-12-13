@@ -1,5 +1,6 @@
 "use server";
 
+import { shareTokenOf } from "@/lib/board-data";
 import { parseTradeApproval, tradeApprovalOf } from "@/lib/trade-approval";
 import { logActivity, logAdminAction } from "@/lib/activity";
 import { diffSettings, type Change } from "@/lib/setting-changes";
@@ -263,11 +264,10 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     started.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id })),
     null,
   );
-  // Captains need to see the board, so a started draft is always public. Timer waits for the admin.
+  // Private seasons stay private (captains get in through their links). Timer waits for the admin.
   await createAdminClient()
     .from("seasons")
     .update({
-      is_private: false,
       clock_deadline: null,
       clock_paused_ms: null,
       pending_deal: null,
@@ -1126,3 +1126,79 @@ export async function setSeasonChampion(leagueSlug: string, seasonSlug: string, 
   refresh();
   return {};
 }
+
+// ---- Sharing the board (copy link, email it; private seasons get a hard-to-guess link) ----
+
+async function boardLink(leagueSlug: string, seasonSlug: string, fresh = false) {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const origin = await linkOrigin();
+  const hidden = league.is_private || season.is_private;
+  if (!hidden) return { league, season, user, url: `${origin}/${league.slug}/${season.slug}`, isPrivate: false };
+  const db = createAdminClient();
+  let token = fresh ? null : await shareTokenOf(season.id);
+  if (!token) {
+    token = randomBytes(18).toString("base64url");
+    const { error } = await db.from("season_share_links").upsert({ season_id: season.id, token, created_at: new Date().toISOString() });
+    if (error) throw new Error("Couldn't make a board link.");
+  }
+  return { league, season, user, url: `${origin}/b/${token}`, isPrivate: true };
+}
+
+/** The link to share: the public board, or a private season's board link (made the first time). */
+export async function getBoardLink(leagueSlug: string, seasonSlug: string): Promise<{ url?: string; isPrivate?: boolean; error?: string }> {
+  try {
+    const { url, isPrivate } = await boardLink(leagueSlug, seasonSlug);
+    return { url, isPrivate };
+  } catch {
+    return { error: "Couldn't make a board link." };
+  }
+}
+
+/** Private seasons: a new board link; the old one stops working. */
+export async function resetBoardLink(leagueSlug: string, seasonSlug: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { league, season, user, url } = await boardLink(leagueSlug, seasonSlug, true);
+    await logAdminAction(league, user, "board_link_reset", { seasonId: season.id });
+    return { url };
+  } catch {
+    return { error: "Couldn't make a new link." };
+  }
+}
+
+/** Emails the board link to a list of addresses (comma, space or line separated). */
+export async function emailBoardLink(leagueSlug: string, seasonSlug: string, list: string): Promise<{ sent?: number; error?: string }> {
+  const emails = [
+    ...new Set(
+      list
+        .split(/[\s,;]+/)
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
+  const bad = emails.filter((e) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  if (!emails.length) return { error: "Enter at least one email." };
+  if (bad.length) return { error: `Check ${bad.length === 1 ? "this email" : "these emails"}: ${bad.join(", ")}` };
+  if (emails.length > 50) return { error: "Send to 50 people at most at a time." };
+  let ctx;
+  try {
+    ctx = await boardLink(leagueSlug, seasonSlug);
+  } catch {
+    return { error: "Couldn't make a board link." };
+  }
+  const { league, season, user, url, isPrivate } = ctx;
+  const subject = `${league.name}: ${season.name} draft board`;
+  const text = `You're invited to follow the ${season.name} draft for ${league.name} on RecDraft.\n\nOpen the board: ${url}\n\n${isPrivate ? "This link is private to the league, so please don't share it publicly.\n\n" : ""}Sent by a league admin. You won't get other emails from RecDraft because of this one.`;
+  const html = `<p>You're invited to follow the <strong>${escapeHtml(season.name)}</strong> draft for ${escapeHtml(league.name)} on RecDraft.</p><p><a href="${url}" style="display:inline-block;background:#059669;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Open the draft board</a></p>${isPrivate ? '<p style="color:#666">This link is private to the league, so please don\'t share it publicly.</p>' : ""}<p style="color:#999;font-size:12px">Sent by a league admin. You won't get other emails from RecDraft because of this one.</p>`;
+  let sent = 0;
+  const failed: string[] = [];
+  for (const to of emails) {
+    const r = await sendEmail({ from: leagueSender(league), to, subject, text, html });
+    if (r.error) failed.push(to);
+    else sent++;
+  }
+  await logAdminAction(league, user, "board_link_sent", { seasonId: season.id, detail: { count: sent } });
+  return failed.length ? { sent, error: `Couldn't send to ${failed.join(", ")}.` } : { sent };
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
