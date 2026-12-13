@@ -31,7 +31,7 @@ export function ChipGroup({
             title={o.title}
             disabled={disabled || (o.disabled && !on)}
             onClick={() => onChange(on ? null : o.value)}
-            className={`min-w-10 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${
+            className={`min-w-9 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${
               on
                 ? "border-emerald-600 bg-emerald-600 text-white disabled:opacity-70"
                 : o.disabled
