@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Card, Field, Input, Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { saveAccountName, setPassword } from "./actions";
+import { changeEmail, saveAccountName, setPassword } from "./actions";
+import { recentEmailLinkLogin } from "@/lib/recent-login";
 import { deleteAccountStatus } from "@/lib/account-deletion";
 import { DeleteAccount } from "./delete-account";
 import { signOut } from "../admin/actions";
@@ -24,7 +25,9 @@ export default function AccountPage({ searchParams }: PageProps<"/account">) {
 
 async function Account({ searchParams }: { searchParams: PageProps<"/account">["searchParams"] }) {
   const user = await requireUser();
-  const { reset, welcome, name: askName } = await searchParams;
+  const { reset, welcome, name: askName, email } = await searchParams;
+  // Just in from an email link (invite, reset, login link): no current password needed
+  const skipCurrent = await recentEmailLinkLogin();
   const saved = accountName(user);
   // No name yet: suggest the player they're linked to in one of their leagues
   const suggested = saved ?? (await linkedPlayerName(user.id));
@@ -75,16 +78,46 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
           </div>
         </ActionForm>
       </Card>
+      {email === "changed" && (
+        <p className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+          Email confirmed. If a confirmation also went to your old address, click that link too to finish the change.
+        </p>
+      )}
       <Card title="Email">
         <p>{user.email}</p>
+        {user.new_email && (
+          <p className="text-sm text-amber-700 dark:text-amber-400">Waiting for you to confirm {user.new_email}. Check that inbox.</p>
+        )}
+        <ActionForm action={changeEmail} resetOnSuccess>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="New email">
+              <Input name="email" type="email" autoComplete="email" autoCapitalize="none" required />
+            </Field>
+            {!skipCurrent && (
+              <Field label="Current password">
+                <PasswordInput name="current" autoComplete="current-password" required />
+              </Field>
+            )}
+          </div>
+          <div className="flex justify-end">
+            <SubmitButton>Change email</SubmitButton>
+          </div>
+        </ActionForm>
       </Card>
       <Card title="Password">
         <p className="-mt-2 text-sm text-neutral-500">
-          Set a password to log in without waiting for an email link. If you already have one, this changes it.
+          {skipCurrent
+            ? "Set a password to log in without waiting for an email link. If you already have one, this changes it."
+            : "Enter your current password, then your new one twice."}
         </p>
         <ActionForm action={setPassword} resetOnSuccess>
           {league && <input type="hidden" name="league" value={league} />}
           {reset === "1" && <input type="hidden" name="reset" value="1" />}
+          {!skipCurrent && (
+            <Field label="Current password">
+              <PasswordInput name="current" autoComplete="current-password" required />
+            </Field>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="New password" hint="At least 8 characters.">
               <PasswordInput name="password" autoComplete="new-password" required minLength={8} />

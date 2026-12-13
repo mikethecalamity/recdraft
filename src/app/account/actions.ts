@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { passwordIsRight, recentEmailLinkLogin } from "@/lib/recent-login";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
 import { accountFullName, parseAccountName } from "@/lib/account-name";
@@ -11,11 +13,15 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 /** Sets or changes the signed-in user's password. */
 export async function setPassword(_: FormState, formData: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
+  // Just in from an email link (invite, reset): no old password needed. Otherwise the current one is
+  if (!(await recentEmailLinkLogin()) && !(await passwordIsRight(user.email ?? "", String(formData.get("current") ?? "")))) {
+    return { error: "Your current password isn't right." };
+  }
   if (password.length < 8) return { error: "Use at least 8 characters." };
-  if (password !== confirm) return { error: "The two passwords don't match." };
+  if (password !== confirm) return { error: "The two new passwords don't match." };
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
@@ -64,4 +70,27 @@ export async function deleteMyAccount(typed: string): Promise<{ error?: string }
   const { error } = await createAdminClient().auth.admin.deleteUser(user.id);
   if (error) return { error: "Couldn't delete your account. Try again, or contact us." };
   redirect("/?deleted=1");
+}
+
+/** Starts an email change: Supabase emails a confirmation link (the email changes once it's clicked). */
+export async function changeEmail(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+  if (email === user.email?.toLowerCase()) return { error: "That's already your email." };
+  if (!(await recentEmailLinkLogin()) && !(await passwordIsRight(user.email ?? "", String(formData.get("current") ?? "")))) {
+    return { error: "Your current password isn't right." };
+  }
+  const origin = (await headers()).get("origin") ?? "";
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ email }, { emailRedirectTo: `${origin}/account?email=changed` });
+  if (error) {
+    if (/already|registered|exists/i.test(error.message)) return { error: "Another account already uses that email." };
+    if (/rate limit/i.test(error.message) || error.status === 429)
+      return { error: "Too many emails were sent recently. Try again in a bit." };
+    return { error: "Couldn't start the email change." };
+  }
+  return { message: `Check ${email} for a link to confirm it. Your email stays ${user.email} until you do.` };
 }
