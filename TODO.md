@@ -129,7 +129,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       picks with only one possible outcome, like the real draft; mocks follow every real draft rule (pick limits, positions,
       package deals ask which round for the partner, like the real draft; no-position players blocked; Draft mode greys
       out by the real check)
-- [x] Others' mocks: Copy link gives the read-only view; invited people's editable link only goes out by Resend link; their
+- [x] Others' mocks: Share gives a read-only link anyone can open (/v/<token>, its own token); invited people's editable link only goes out by Resend link; their
       links stay editable until the draft is locked, then show their mock read-only
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
       listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)

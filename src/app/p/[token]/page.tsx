@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { logActivity } from "@/lib/activity";
 import { mockEditorData } from "@/lib/mock-editor-data";
-import { loadSeasonData, playerName, type SeasonData } from "@/lib/seasons";
-import { fitMock, mockBoard, type MockPick } from "@/lib/mock";
+import { loadSeasonData } from "@/lib/seasons";
+import { ReadOnlyMock } from "@/components/read-only-mock";
 import type { League } from "@/lib/types";
 import { personalMockByToken } from "./actions";
 import { PersonalMock } from "./personal-mock";
@@ -68,48 +68,11 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
           <p className="text-neutral-500">The captains aren&apos;t set yet. Check back once they are.</p>
         )
       ) : (
-        <ReadOnlyMock data={data} saved={saved} />
+        <>
+          <p className="text-sm text-neutral-500">The draft is locked, so this mock draft can&apos;t be changed any more.</p>
+          <ReadOnlyMock data={data} saved={saved} />
+        </>
       )}
     </Page>
-  );
-}
-
-/** Their mock after the draft is locked: the board, read-only */
-function ReadOnlyMock({ data, saved }: { data: SeasonData; saved: { team_order: string[]; picks: MockPick[] } | null }) {
-  if (!saved || !data.teams.length) {
-    return <p className="text-neutral-500">The draft is locked, so mock drafts are closed.</p>;
-  }
-  const board = mockBoard(data.setup, fitMock(data.setup, { order: saved.team_order, picks: saved.picks }));
-  const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-neutral-500">The draft is locked, so this mock draft can&apos;t be changed any more.</p>
-      <div className="-mx-4 overflow-x-auto px-4">
-        <table className="min-w-max border-separate border-spacing-1 text-sm">
-          <thead>
-            <tr>
-              <th />
-              {board.grid[0]?.map((c) => (
-                <th key={c.teamId} className="min-w-[7rem] px-1 text-left font-semibold">
-                  {teamName.get(c.teamId) ?? ""}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {board.grid.map((row, r) => (
-              <tr key={r}>
-                <th className="pr-1 text-right text-xs font-medium text-neutral-500">R{r + 1}</th>
-                {row.map((c) => (
-                  <td key={c.teamId} className="rounded-md border border-neutral-200 px-2 py-1.5 dark:border-neutral-800">
-                    {c.playerId ? playerName(data.players.get(c.playerId)) : <span className="text-neutral-400">#{c.overall}</span>}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }

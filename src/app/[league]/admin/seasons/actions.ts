@@ -1345,18 +1345,25 @@ export async function removePersonalMock(leagueSlug: string, seasonSlug: string,
   return {};
 }
 
-/** The personal link, to copy */
+/** A read-only link to share (anyone can open it; its own token, never the editable link) */
 export async function personalMockLink(leagueSlug: string, seasonSlug: string, id: string): Promise<{ link?: string; error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  const { data } = await createAdminClient()
+  const db = createAdminClient();
+  const { data } = await db
     .from("personal_mocks")
-    .select("token")
+    .select("view_token")
     .eq("id", id)
     .eq("season_id", season.id)
-    .maybeSingle<{ token: string }>();
-  // Read-only: the editable link only goes out through Resend link
-  return data ? { link: `${await linkOrigin()}/${league.slug}/admin/seasons/${season.slug}/mock-drafts/${id}` } : { error: "Not found." };
+    .maybeSingle<{ view_token: string | null }>();
+  if (!data) return { error: "Not found." };
+  let token = data.view_token;
+  if (!token) {
+    token = randomBytes(18).toString("base64url");
+    const { error } = await db.from("personal_mocks").update({ view_token: token }).eq("id", id);
+    if (error) return { error: "Couldn't make a link." };
+  }
+  return { link: `${await linkOrigin()}/v/${token}` };
 }
 
 /** Sends an invited person their editable link again (email and/or text, whatever's on file) */

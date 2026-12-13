@@ -34,7 +34,7 @@ export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string;
   );
 }
 
-/** Copy link (read-only) · Resend link (invited people: their editable link, by email or text) · Remove */
+/** Share (a read-only link) · Resend link (invited people: their editable link, by email or text) · Remove */
 export function PersonalMockActions({
   leagueSlug,
   seasonSlug,
@@ -58,7 +58,16 @@ export function PersonalMockActions({
         onClick={() =>
           start(async () => {
             const r = await personalMockLink(leagueSlug, seasonSlug, id);
-            if (!r.link) return;
+            if (!r.link) return setNote(r.error ?? "Couldn't make a link.");
+            // The phone's share sheet; on a computer, copy it
+            if (navigator.share) {
+              try {
+                await navigator.share({ title: `${name}: mock draft`, url: r.link });
+                return;
+              } catch (e) {
+                if ((e as Error).name === "AbortError") return;
+              }
+            }
             try {
               await navigator.clipboard.writeText(r.link);
               setCopied(true);
@@ -68,10 +77,10 @@ export function PersonalMockActions({
             }
           })
         }
-        title="A read-only view, for league admins"
+        title="A read-only link anyone can open"
         className="text-emerald-700 hover:underline dark:text-emerald-400"
       >
-        {copied ? "Copied ✓" : "Copy link"}
+        {copied ? "Link copied ✓" : "Share"}
       </button>
       {invited && (
         <button
