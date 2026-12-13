@@ -400,7 +400,10 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
       className={`relative flex h-14 flex-col justify-center rounded-md border bg-white px-2 transition dark:bg-neutral-900 ${
         selected
           ? "z-10 -translate-y-0.5 border-emerald-500 shadow-lg ring-2 ring-emerald-500"
-          : "border-neutral-200 dark:border-neutral-800"
+          : player.locked && player.marker !== "deal"
+            ? // Captains: the same amber ring as on the live board
+              "border-neutral-200 ring-2 ring-inset ring-amber-500 dark:border-neutral-800"
+            : "border-neutral-200 dark:border-neutral-800"
       }`}
       // Position tint over the chip's own (light or dark) background
       style={c ? { backgroundImage: `linear-gradient(${c}2e, ${c}2e)`, borderLeft: `4px solid ${c}` } : undefined}
