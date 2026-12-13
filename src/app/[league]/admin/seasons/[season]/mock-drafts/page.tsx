@@ -54,13 +54,14 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
     : [{ data: [] }, { data: [] }];
   // Others' own mocks (invited people, admins)
   const { data: personal } = ids.length
-    ? await db.from("personal_mocks").select("id, season_id, kind, name, user_id, picks, updated_at").in("season_id", ids).returns<
+    ? await db.from("personal_mocks").select("id, season_id, kind, name, user_id, picks, updated_at, token").in("season_id", ids).returns<
         {
           id: string;
           season_id: string;
           kind: "guest" | "admin";
           name: string;
           user_id: string | null;
+          token: string;
           picks: MockPick[];
           updated_at: string | null;
         }[]
@@ -196,7 +197,15 @@ function PersonalSection({
   league: string;
   season: Season;
   mine: string;
-  mocks: { id: string; kind: "guest" | "admin"; name: string; user_id: string | null; picks: MockPick[]; updated_at: string | null }[];
+  mocks: {
+    id: string;
+    kind: "guest" | "admin";
+    name: string;
+    user_id: string | null;
+    picks: MockPick[];
+    updated_at: string | null;
+    token: string;
+  }[];
   status: (picks: MockPick[], at: string | null) => string;
   people: { id: string; name: string; email: boolean; phone: boolean }[];
   texting: { ready: boolean; reason: string };
@@ -231,6 +240,12 @@ function PersonalSection({
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-3 text-sm">
+                {/* Your own: open it to keep working on it */}
+                {open && m.kind === "admin" && m.user_id === mine && (
+                  <Link href={`/p/${m.token}`} className="text-emerald-700 hover:underline dark:text-emerald-400">
+                    Edit
+                  </Link>
+                )}
                 {m.picks.length > 0 && (
                   <Link
                     href={`/${league}/admin/seasons/${season.slug}/mock-drafts/${m.id}`}
