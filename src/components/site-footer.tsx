@@ -43,7 +43,7 @@ export function SiteFooter() {
           Privacy
         </Link>
         <Link href="/admin" className="hover:underline">
-          Admin
+          Login
         </Link>
         <Suspense fallback={null}>
           <SiteAdminLink />
