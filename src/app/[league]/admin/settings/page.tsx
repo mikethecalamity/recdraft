@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Segmented } from "@/components/segmented";
+import { Stepper } from "@/components/stepper";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { AutoSaveForm } from "@/components/form";
@@ -134,10 +135,10 @@ function LeagueSettings({ league }: { league: League }) {
           ]}
         />
         <Field label="Teams" hint="How many captains, one team each">
-          <Input name="team_count" type="number" min={2} max={64} defaultValue={league.team_count} className="max-w-28" />
+          <Stepper name="team_count" label="Teams" min={2} max={64} defaultValue={league.team_count} />
         </Field>
         <Field label="Rounds" hint="Also the number of players per team">
-          <Input name="rounds" type="number" min={1} max={30} defaultValue={league.rounds} className="max-w-28" />
+          <Stepper name="rounds" label="Rounds" min={1} max={30} defaultValue={league.rounds} />
         </Field>
 
         <Segmented

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { inputClass } from "@/components/autosave";
+import { PickerSheet } from "@/components/picker-sheet";
 import type { NameMatch } from "@/lib/name-match";
 import { mergePlayers } from "../actions";
 
@@ -31,7 +31,12 @@ export function MergePlayer({
 
   async function merge() {
     if (!dupe || !dupeName) return;
-    if (!confirm(`Merge ${dupeName} into ${playerName}?\n\nAll of ${dupeName}'s seasons and draft history move to ${playerName}, blank info is filled in from ${dupeName}, and ${dupeName} is deleted. This can't be undone.`)) return;
+    if (
+      !confirm(
+        `Merge ${dupeName} into ${playerName}?\n\nAll of ${dupeName}'s seasons and draft history move to ${playerName}, blank info is filled in from ${dupeName}, and ${dupeName} is deleted. This can't be undone.`,
+      )
+    )
+      return;
     setBusy(true);
     setError(null);
     const result = await mergePlayers(slug, playerId, dupe);
@@ -64,27 +69,18 @@ export function MergePlayer({
         If the same person was added twice, merge the extra record into this one. Their seasons and draft history move here.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <select value={dupe} onChange={(e) => setDupe(e.target.value)} aria-label="Player to merge in" className={`${inputClass} min-w-0 flex-1`}>
-          <option value="">Choose the duplicate…</option>
-          {suggestions.length > 0 && (
-            <optgroup label="Similar names">
-              {suggestions.map((s) => (
-                <option key={s.slug} value={s.slug}>
-                  {s.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          <optgroup label="Everyone">
-            {others
-              .filter((o) => !suggested.has(o.slug))
-              .map((o) => (
-                <option key={o.slug} value={o.slug}>
-                  {o.name}
-                </option>
-              ))}
-          </optgroup>
-        </select>
+        <PickerSheet
+          value={dupe}
+          onChange={setDupe}
+          title="Choose the duplicate"
+          placeholder="Choose the duplicate…"
+          ariaLabel="Player to merge in"
+          options={[
+            ...suggestions.map((s) => ({ id: s.slug, name: s.name, hint: "Similar name" })),
+            ...others.filter((o) => !suggested.has(o.slug)).map((o) => ({ id: o.slug, name: o.name })),
+          ]}
+          className="min-w-0 flex-1"
+        />
         <button
           type="button"
           onClick={merge}

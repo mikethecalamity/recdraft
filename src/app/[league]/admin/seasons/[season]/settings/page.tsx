@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Segmented } from "@/components/segmented";
+import { Stepper } from "@/components/stepper";
 import { leagueTitle } from "@/lib/titles";
 import { PICK_SECONDS, pickSecondsLabel } from "@/lib/clock";
 import { Suspense } from "react";
@@ -83,10 +84,10 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
             )}
             <fieldset disabled={locked} className="space-y-5 disabled:opacity-60">
               <Field label="Teams" hint="How many captains, one team each">
-                <Input name="team_count" type="number" min={2} max={64} defaultValue={season.team_count} className="max-w-28" />
+                <Stepper name="team_count" label="Teams" min={2} max={64} defaultValue={season.team_count} />
               </Field>
               <Field label="Rounds" hint="Also the number of players per team">
-                <Input name="rounds" type="number" min={1} max={30} defaultValue={season.rounds} className="max-w-28" />
+                <Stepper name="rounds" label="Rounds" min={1} max={30} defaultValue={season.rounds} />
               </Field>
               <Segmented
                 name="format"
@@ -148,19 +149,16 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                   { value: "fixed", label: "Set manually", hint: "You choose the order team by team when you start the draft." },
                 ]}
               />
-              <Field label="Pick timer" hint="Time each captain gets per pick. You can change it from the board during the draft.">
-                <select
-                  name="pick_seconds"
-                  defaultValue={season.pick_seconds}
-                  className="rounded-lg border border-neutral-300 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900"
-                >
-                  {PICK_SECONDS.map((s) => (
-                    <option key={s} value={s}>
-                      {pickSecondsLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <Segmented
+                name="pick_seconds"
+                label="Pick timer"
+                defaultValue={String(season.pick_seconds)}
+                options={PICK_SECONDS.map((s) => ({
+                  value: String(s),
+                  label: pickSecondsLabel(s),
+                  hint: "Time each captain gets per pick. You can change it from the board during the draft.",
+                }))}
+              />
               <Switch name="positions_enabled" label="Use positions" defaultChecked={season.positions_enabled} />
               {positions.length > 0 && (
                 <fieldset className="space-y-2">
