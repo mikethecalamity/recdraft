@@ -108,8 +108,10 @@ export interface Season extends DraftSettingsRow {
   logo_path: string | null;
   /** Only league admins can see it (new seasons start private; made public before captains get links) */
   is_private: boolean;
-  /** Shows its own sponsors instead of the league's */
+  /** Shows its own sponsors instead of the league's (kept in step with sponsors_mode = "own") */
   own_sponsors: boolean;
+  /** none: no sponsors · league: the league's sponsors · add: the league's, then the season's · own: only the season's. Missing before its migration runs. */
+  sponsors_mode?: SponsorsMode;
   /** Unarchived by hand: don't auto-archive when the end month passes */
   keep_active: boolean;
   draft_started_at: string | null;
@@ -169,3 +171,5 @@ export interface PendingDeal {
   /** The timer before the pause, to put back afterwards */
   clock: "running" | "paused" | "off";
 }
+
+export type SponsorsMode = "none" | "league" | "add" | "own";

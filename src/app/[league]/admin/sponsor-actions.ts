@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import type { SponsorTile } from "@/lib/sponsor-tile";
+import type { SponsorsMode } from "@/lib/types";
 import type { SponsorRow } from "@/lib/sponsors";
 import { createAdminClient } from "@/lib/supabase/server";
 import { cleanUrl } from "@/lib/url";
@@ -135,38 +136,24 @@ export async function deleteSponsor(slug: string, seasonSlug: string | undefined
 }
 
 /**
- * A season uses the league's sponsors or its own list. Switching to its own list the
- * first time starts it as a copy of the league's.
+ * How a season's sponsors combine with the league's (see SponsorsMode). "Add" and "Separate"
+ * share the season's own list, so switching between them keeps what's been added.
  */
-export async function setSeasonOwnSponsors(slug: string, seasonSlug: string, own: boolean): Promise<Result> {
+export async function setSeasonSponsorsMode(slug: string, seasonSlug: string, mode: SponsorsMode): Promise<Result> {
+  if (!["none", "league", "add", "own"].includes(mode)) return { error: "Pick one of the options." };
   const ctx = await listCtx(slug, seasonSlug);
   if ("error" in ctx) return { error: ctx.error };
-  const { db, league, seasonId } = ctx;
-  if (own) {
-    const { count } = await db.from("sponsors").select("id", { count: "exact", head: true }).eq("season_id", seasonId!);
-    if (!count) {
-      const { data: leagueList } = await db
-        .from("sponsors")
-        .select("*")
-        .eq("league_id", league.id)
-        .is("season_id", null)
-        .returns<SponsorRow[]>();
-      if (leagueList?.length) {
-        await db.from("sponsors").insert(
-          leagueList.map((s) => ({
-            league_id: league.id,
-            season_id: seasonId,
-            name: s.name,
-            link_url: s.link_url,
-            logo_path: s.logo_path,
-            tile: s.tile,
-            sort_order: s.sort_order,
-          })),
-        );
-      }
-    }
-  }
-  const { error } = await db.from("seasons").update({ own_sponsors: own }).eq("id", seasonId!);
+  const { db, seasonId } = ctx;
+  let { error } = await db
+    .from("seasons")
+    .update({ sponsors_mode: mode, own_sponsors: mode === "own" })
+    .eq("id", seasonId!);
+  // Before the sponsors_mode migration lands
+  if (error?.code === "PGRST204")
+    ({ error } = await db
+      .from("seasons")
+      .update({ own_sponsors: mode === "own" })
+      .eq("id", seasonId!));
   if (error) return { error: "Couldn't save that." };
   refresh();
   return {};
