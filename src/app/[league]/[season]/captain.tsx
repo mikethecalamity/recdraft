@@ -401,9 +401,12 @@ export function TeamSummary({
   const emails = others.map((id) => contacts[id]?.email).filter((e): e is string => !!e);
   if (!team) return null;
 
-  // Everyone but the captain, grouped by position (league order), then by name
-  const teammates = members.filter((id) => id !== team.captainId);
-  const byName = (a: string, b: string) => (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? "");
+  // The whole team, grouped by position (league order); the captain first in their group, then by name
+  const teammates = members.includes(team.captainId) ? members : [team.captainId, ...members];
+  const isMe = (id: string) => id === team.captainId && data.viewer.captainOf.includes(teamId);
+  const byName = (a: string, b: string) =>
+    (b === team.captainId ? 1 : 0) - (a === team.captainId ? 1 : 0) ||
+    (data.players[a]?.sortKey ?? "").localeCompare(data.players[b]?.sortKey ?? "");
   const byPosition = [
     ...data.positions.map((p) => ({
       id: p.id,
@@ -470,7 +473,7 @@ export function TeamSummary({
         </span>
       </div>
       {!done && <p className="-mt-1 text-sm text-neutral-500">Text team shows up once the draft is locked.</p>}
-      {/* Teammates (not the captain themself), by position, then by name; each on two lines so they all line up */}
+      {/* The team by position (captain first, without contact info), then by name; phone and email each on their own line */}
       <div className="space-y-3">
         {byPosition.map((group) => (
           <section key={group.id} className="space-y-1">
@@ -486,10 +489,13 @@ export function TeamSummary({
                 const c = contacts[id];
                 return (
                   <li key={id} className="min-w-0 py-1.5">
-                    <p className="font-medium">{data.players[id]?.name}</p>
-                    {/* Contact info only once the results are final (locked) */}
-                    {done && (
-                      <p className="flex flex-wrap items-center gap-x-3 text-neutral-600 dark:text-neutral-300">
+                    <p className="font-medium">
+                      {data.players[id]?.name}
+                      {isMe(id) && <span className="font-normal text-neutral-500"> (you)</span>}
+                    </p>
+                    {/* Contact info only once the results are final (locked); not for the captain themself */}
+                    {done && id !== team.captainId && (
+                      <div className="flex flex-col items-start text-neutral-600 dark:text-neutral-300">
                         {c?.phone && (
                           <span className="inline-flex items-center">
                             <a href={`tel:${c.phone}`} className="hover:underline">
@@ -507,7 +513,7 @@ export function TeamSummary({
                           </span>
                         )}
                         {!c?.phone && !c?.email && <span className="text-neutral-400">No contact info</span>}
-                      </p>
+                      </div>
                     )}
                   </li>
                 );
