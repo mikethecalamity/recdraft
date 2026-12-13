@@ -99,6 +99,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
       available player from their priority list. Can be turned off in League settings, and per season
       in Draft settings
+- [x] Captain pick ranges (Captains page, "Picks" next to each captain): a team can be limited to part of the draft order
+      (e.g. 1–4); shuffles stay inside the ranges, the tap-in order only offers teams that fit, and start checks it
 - [x] Activity log per league (admins, and site admins from /system): board views (once per visitor per 30 min), captain
       link sign-ins, admin sign-ins, picks, queue edits (once per 10 min), renames, trades, mock drafts (captain and link),
       draft start and lock; with IP, rough location and device; kept 90 days

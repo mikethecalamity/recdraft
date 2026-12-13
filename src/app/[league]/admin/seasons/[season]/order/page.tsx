@@ -47,7 +47,7 @@ async function Order({ params }: { params: PageProps<"/[league]/admin/seasons/[s
             leagueSlug={league.slug}
             seasonSlug={season.slug}
             seasonName={season.name}
-            teams={data.teams.map((t) => ({ id: t.id, name: t.name }))}
+            teams={data.teams.map((t) => ({ id: t.id, name: t.name, min: t.pick_min, max: t.pick_max }))}
             initialOrder={restarting ? data.teams.filter((t) => t.draft_slot).map((t) => t.id) : []}
             restarting={restarting}
           />

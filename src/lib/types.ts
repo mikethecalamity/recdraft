@@ -127,6 +127,9 @@ export interface Team {
   captain_player_id: string;
   captain_round: number | null;
   draft_slot: number | null;
+  /** Allowed picks in the draft order (null ends = no limit). Missing before its migration runs. */
+  pick_min?: number | null;
+  pick_max?: number | null;
 }
 
 export interface PackageDealRow {

@@ -31,6 +31,8 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
     name: t.custom_name ? t.name : "",
     captainPlayerId: t.captain_player_id,
     captainRound: t.captain_round,
+    pickMin: t.pick_min ?? null,
+    pickMax: t.pick_max ?? null,
     deals: data.deals
       .filter((d) => d.team_id === t.id)
       .map((d) => ({ key: `${t.id}:${d.player_id}`, playerId: d.player_id, round: d.round, saved: d.player_id })),
@@ -49,11 +51,12 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         {season.captain_on_team
           ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
           : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
-        Package-deal partners come from the Roster, and deals show on the Roster page too. Changes save as you go.
+        Package-deal partners come from the Roster, and deals show on the Roster page too. Picks limits where a team can land in the draft
+        order (for example 1–4): a shuffled order stays inside it, and a set order has to match it. Changes save as you go.
       </p>
       <CaptainsEditor
         // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
-        key={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
+        key={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.pickMin, t.pickMax, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         rounds={season.rounds}

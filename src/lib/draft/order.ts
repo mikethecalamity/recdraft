@@ -77,3 +77,66 @@ export function isTeamComplete(order: Slot[], picks: Pick[], teamId: Id): boolea
   const made = new Set(picks.map((p) => p.overall));
   return order.filter((s) => s.teamId === teamId).every((s) => s.lockedPlayerId != null || made.has(s.overall));
 }
+
+/** Picks a team is allowed in the draft order (1-based, inclusive). Missing ends mean "any". */
+export interface PickRange {
+  min?: number | null;
+  max?: number | null;
+}
+
+const bounds = (r: PickRange | undefined, n: number): [number, number] => [Math.max(1, r?.min ?? 1), Math.min(n, r?.max ?? n)];
+
+/**
+ * A random draft order where each team lands inside its pick range, or null if the ranges
+ * can't all be met at once. Fills the most limited teams first, backing up when stuck.
+ */
+export function shuffleDraftSlotsWithin(
+  teamIds: Id[],
+  ranges: Record<Id, PickRange | undefined>,
+  rng: () => number = Math.random,
+): Record<Id, number> | null {
+  const n = teamIds.length;
+  const allowed = new Map(
+    teamIds.map((id) => {
+      const [lo, hi] = bounds(ranges[id], n);
+      const slots: number[] = [];
+      for (let s = lo; s <= hi; s++) slots.push(s);
+      // Random order of tries, so the result is shuffled
+      for (let i = slots.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [slots[i], slots[j]] = [slots[j], slots[i]];
+      }
+      return [id, slots];
+    }),
+  );
+  const order = [...teamIds].sort((a, b) => allowed.get(a)!.length - allowed.get(b)!.length || rng() - 0.5);
+  const taken = new Set<number>();
+  const result: Record<Id, number> = {};
+  const place = (i: number): boolean => {
+    if (i === order.length) return true;
+    const id = order[i];
+    for (const s of allowed.get(id)!) {
+      if (taken.has(s)) continue;
+      taken.add(s);
+      result[id] = s;
+      if (place(i + 1)) return true;
+      taken.delete(s);
+    }
+    return false;
+  };
+  return place(0) ? result : null;
+}
+
+/** Why a draft order breaks the pick ranges ("Team Joe must pick 1–4"), or null if it's fine. */
+export function pickRangeProblem(
+  slots: Record<Id, number>,
+  ranges: Record<Id, PickRange | undefined>,
+  n: number,
+  nameOf: (id: Id) => string,
+) {
+  for (const [id, slot] of Object.entries(slots)) {
+    const [lo, hi] = bounds(ranges[id], n);
+    if (slot < lo || slot > hi) return `${nameOf(id)} must pick ${lo === hi ? `#${lo}` : `${lo}–${hi}`}.`;
+  }
+  return null;
+}

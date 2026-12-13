@@ -13,7 +13,8 @@ import {
   dealGroup,
   dealGroupProblem,
   initialLockedPicks,
-  shuffleDraftSlots,
+  pickRangeProblem,
+  shuffleDraftSlotsWithin,
   slugify,
   validateSeasonSetup,
 } from "@/lib/draft";
@@ -175,14 +176,20 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
   const data = await loadSeasonData(supabase, season);
   const teamIds = data.teams.map((t) => t.id);
 
+  // Captains who must pick within a range of the order (e.g. 1–4)
+  const ranges = Object.fromEntries(data.teams.map((t) => [t.id, { min: t.pick_min, max: t.pick_max }]));
   let slots: Record<string, number>;
   if (order) {
     if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
       return { error: "The order must include every team exactly once." };
     }
     slots = Object.fromEntries(order.map((id, i) => [id, i + 1]));
+    const outside = pickRangeProblem(slots, ranges, teamIds.length, (id) => data.teams.find((t) => t.id === id)?.name ?? "A team");
+    if (outside) return { error: outside };
   } else {
-    slots = shuffleDraftSlots(teamIds);
+    const shuffled = shuffleDraftSlotsWithin(teamIds, ranges);
+    if (!shuffled) return { error: "The captains' pick ranges can't all fit. Check them on the Captains page." };
+    slots = shuffled;
   }
 
   const setup = { ...data.setup, teams: data.setup.teams.map((t) => ({ ...t, draftSlot: slots[t.id] })) };
@@ -384,6 +391,43 @@ function roundOk(round: number | null, rounds: number): boolean {
 }
 
 /** Adds a captain (new team) or changes a team's captain, locked round or name. */
+/** A captain's allowed picks in the draft order (e.g. 1–4); nulls mean no limit. */
+export async function savePickRange(
+  leagueSlug: string,
+  seasonSlug: string,
+  teamId: string,
+  min: number | null,
+  max: number | null,
+): Promise<{ error?: string }> {
+  const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  if (ctx.status !== "setup") return { error: "The draft has started. Cancel it to change pick ranges." };
+  const data = await seasonData(ctx.seasonId);
+  const n = data.teams.length;
+  const ok = (v: number | null) => v === null || (Number.isInteger(v) && v >= 1 && v <= ctx.teamCount);
+  if (!ok(min) || !ok(max)) return { error: `Picks go from 1 to ${ctx.teamCount}.` };
+  if (min !== null && max !== null && min > max) return { error: "The first pick in the range can't come after the last." };
+  // Every team still has to fit somewhere in the order
+  const ranges = Object.fromEntries(data.teams.map((t) => [t.id, t.id === teamId ? { min, max } : { min: t.pick_min, max: t.pick_max }]));
+  if (
+    n &&
+    !shuffleDraftSlotsWithin(
+      data.teams.map((t) => t.id),
+      ranges,
+    )
+  ) {
+    return { error: "That range doesn't leave room for the other captains' ranges." };
+  }
+  const { error } = await createAdminClient()
+    .from("teams")
+    .update({ pick_min: min, pick_max: max })
+    .eq("id", teamId)
+    .eq("season_id", ctx.seasonId);
+  if (error) return { error: "Couldn't save the pick range." };
+  refresh();
+  return {};
+}
+
 export async function saveTeam(
   leagueSlug: string,
   seasonSlug: string,

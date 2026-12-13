@@ -3,7 +3,7 @@
 import { defaultTeamNames } from "@/lib/draft";
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
-import { deleteTeam, removePackageDeal, savePackageDeal, saveTeam } from "../../actions";
+import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam } from "../../actions";
 import { uid } from "@/lib/uid";
 
 export interface TeamDraft {
@@ -12,6 +12,9 @@ export interface TeamDraft {
   name: string;
   captainPlayerId: string;
   captainRound: number | null;
+  /** Allowed picks in the draft order, e.g. 1–4 (null = no limit) */
+  pickMin?: number | null;
+  pickMax?: number | null;
   deals: { key: string; playerId: string; round: number | null; saved?: string }[];
 }
 
@@ -82,6 +85,18 @@ export function CaptainsEditor({
     flash(team.key);
   }
 
+  async function persistPickRange(team: TeamDraft, min: number | null, max: number | null) {
+    patch(team.key, { pickMin: min, pickMax: max });
+    if (!team.id) return;
+    const result = await savePickRange(leagueSlug, seasonSlug, team.id, min, max);
+    if (result.error) {
+      patch(team.key, { pickMin: team.pickMin ?? null, pickMax: team.pickMax ?? null });
+      return setError(`${team.key}:picks`, result.error);
+    }
+    setError(`${team.key}:picks`);
+    flash(team.key);
+  }
+
   async function persistDeal(team: TeamDraft, dealKey: string, next: { playerId: string; round: number | null }) {
     const deal = team.deals.find((d) => d.key === dealKey)!;
     patch(team.key, (t) => ({ deals: t.deals.map((d) => (d.key === dealKey ? { ...d, ...next } : d)) }));
@@ -125,6 +140,7 @@ export function CaptainsEditor({
       ...t.deals.filter((d) => d.key !== exceptDeal && d.round).map((d) => d.round!),
     ]);
   const roundOptions = Array.from({ length: rounds }, (_, i) => i + 1);
+  const pickOptions = Array.from({ length: teamCount }, (_, i) => i + 1);
   const onRoster = new Set(rosterIds);
   // Playing captains and package-deal partners come from the roster; coaching captains can be anyone
   // Players paired with other players (🔗) bring them along as this captain's package deals
@@ -165,7 +181,7 @@ export function CaptainsEditor({
       {teams.map((team) => (
         <section key={team.key} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           <div className="flex items-start gap-2">
-            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto]">
+            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_auto_auto]">
               <label className="block space-y-1">
                 <span className="block text-xs font-medium text-neutral-500">Captain</span>
                 <select
@@ -214,6 +230,44 @@ export function CaptainsEditor({
                     ))}
                   </select>
                 </label>
+              )}
+              {team.id && (
+                <div className="block space-y-1">
+                  <span className="block text-xs font-medium text-neutral-500" title="Where this team can land in the draft order">
+                    Picks
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <select
+                      aria-label="First allowed pick"
+                      value={team.pickMin ?? ""}
+                      disabled={!setupOpen}
+                      onChange={(e) => persistPickRange(team, e.target.value ? Number(e.target.value) : null, team.pickMax ?? null)}
+                      className={inputClass}
+                    >
+                      <option value="">Any</option>
+                      {pickOptions.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-neutral-500">–</span>
+                    <select
+                      aria-label="Last allowed pick"
+                      value={team.pickMax ?? ""}
+                      disabled={!setupOpen}
+                      onChange={(e) => persistPickRange(team, team.pickMin ?? null, e.target.value ? Number(e.target.value) : null)}
+                      className={inputClass}
+                    >
+                      <option value="">Any</option>
+                      {pickOptions.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               )}
             </div>
             {setupOpen && (
@@ -295,6 +349,7 @@ export function CaptainsEditor({
           )}
 
           {errors[team.key] && <p className="text-sm text-red-600 dark:text-red-400">{errors[team.key]}</p>}
+          {errors[`${team.key}:picks`] && <p className="text-sm text-red-600 dark:text-red-400">{errors[`${team.key}:picks`]}</p>}
           {saved === team.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
         </section>
       ))}

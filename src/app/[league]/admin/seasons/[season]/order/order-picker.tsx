@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { startDraft } from "../../actions";
+import { shuffleDraftSlotsWithin } from "@/lib/draft/order";
 
 /** Tap teams in draft order (1st pick first), then start the draft with that order. */
 export function OrderPicker({
@@ -16,7 +17,8 @@ export function OrderPicker({
   leagueSlug: string;
   seasonSlug: string;
   seasonName: string;
-  teams: { id: string; name: string }[];
+  /** min/max: the picks this team is allowed in the order (null = any) */
+  teams: { id: string; name: string; min?: number | null; max?: number | null }[];
   /** Current order when changing it before the first pick */
   initialOrder: string[];
   restarting: boolean;
@@ -36,6 +38,30 @@ export function OrderPicker({
 
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const remaining = teams.filter((t) => !order.includes(t.id));
+  const next = order.length + 1;
+  const inRange = (t: { min?: number | null; max?: number | null }) => next >= (t.min ?? 1) && next <= (t.max ?? teams.length);
+  // Taking this team now must still leave a way to fit everyone else into the picks after it
+  const fits = (t: (typeof teams)[number]) => {
+    if (!inRange(t)) return false;
+    const rest = remaining.filter((r) => r.id !== t.id);
+    if (rest.some((r) => (r.max ?? teams.length) <= next)) return false;
+    const ranges = Object.fromEntries(
+      rest.map((r) => [r.id, { min: Math.max(1, (r.min ?? 1) - next), max: (r.max ?? teams.length) - next }]),
+    );
+    return (
+      !rest.length ||
+      shuffleDraftSlotsWithin(
+        rest.map((r) => r.id),
+        ranges,
+      ) !== null
+    );
+  };
+  const rangeText = (t: { min?: number | null; max?: number | null }) =>
+    t.min || t.max
+      ? (t.min ?? 1) === (t.max ?? teams.length)
+        ? `Pick #${t.min ?? 1} only`
+        : `Picks ${t.min ?? 1}–${t.max ?? teams.length}`
+      : null;
   const done = remaining.length === 0;
 
   function go() {
@@ -83,9 +109,12 @@ export function OrderPicker({
                 key={t.id}
                 type="button"
                 onClick={() => setOrder((o) => [...o, t.id])}
-                className="rounded-lg border border-neutral-300 px-4 py-3 text-left font-medium hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
+                disabled={!fits(t)}
+                title={fits(t) ? undefined : `${t.name} can't have pick #${next}`}
+                className="rounded-lg border border-neutral-300 px-4 py-3 text-left font-medium hover:border-emerald-500 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-emerald-950/40"
               >
                 {t.name}
+                {rangeText(t) && <span className="block text-xs font-normal text-neutral-500">{rangeText(t)}</span>}
               </button>
             ))}
           </div>
