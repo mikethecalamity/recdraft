@@ -6,6 +6,7 @@ import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { computeXRanks, type SortData } from "./sort-data";
+import type { SeasonSetup } from "./draft";
 import { mockEditorData } from "./mock-editor-data";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
@@ -163,6 +164,8 @@ export interface CaptainMockData {
   limits: Record<string, number>;
   /** Sorts for the player list: Average pick, xRank, Sortable fields */
   sortData?: SortData;
+  /** The season setup, for Draft mode's auto-fill */
+  setup?: SeasonSetup;
 }
 
 export interface CaptainData {

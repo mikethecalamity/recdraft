@@ -58,6 +58,8 @@ function editorData(data: SeasonData, sort: NameSort, row: { team_order: string[
   );
   return {
     initial,
+    // For Draft mode's auto-fill (the real draft's "only one possible pick" rule)
+    setup: data.setup,
     teams: data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name)),
     shape: { rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round },
     players,

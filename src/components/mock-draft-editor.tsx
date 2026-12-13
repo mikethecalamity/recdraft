@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { SortData } from "@/lib/sort-data";
+import { buildPickOrder, forcedPicks, initialLockedPicks, type SeasonSetup } from "@/lib/draft";
+import { withOrder } from "@/lib/mock";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
 export interface LockedSpot {
@@ -98,6 +100,7 @@ export function MockDraftEditor({
   savedMessage = "Saved: it's on the draft board for everyone to see.",
   startFrom,
   sortData,
+  setup,
 }: {
   teams: { id: string; name: string }[];
   shape: Omit<BoardShape, "teamCount">;
@@ -115,6 +118,8 @@ export function MockDraftEditor({
   startFrom?: { label: string; mock: MockDraft };
   /** Sorts for the Undrafted list, like the board's Players tab */
   sortData?: SortData;
+  /** The season setup: Draft mode fills in picks with only one possible outcome, like the real draft */
+  setup?: SeasonSetup;
 }) {
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
   const [placement, setPlacement] = useState<Placement | null>(
@@ -187,6 +192,25 @@ export function MockDraftEditor({
   function change(next: Placement) {
     if (placement) setHistory((h) => [...h.slice(-199), placement]);
     setPlacement(next);
+    setAutoFilled([]);
+  }
+  // Players Draft mode placed on its own (only one possible pick), shown once
+  const [autoFilled, setAutoFilled] = useState<string[]>([]);
+  /** Draft mode: a pick, then any picks with only one possible outcome (one Undo takes back both) */
+  function draftPick(next: Placement) {
+    if (!setup || !order) return change(next);
+    const ordered = withOrder(setup, order);
+    const slots = buildPickOrder(ordered);
+    const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
+    const picks = [
+      ...initialLockedPicks(slots),
+      ...picksFrom(order, next, locked).map((p) => ({ ...p, overall: overallOf(p.teamId, p.round) })),
+    ];
+    const forced = forcedPicks(ordered, slots, picks).filter((f) => f.playerId in next);
+    const filled = { ...next };
+    for (const f of forced) filled[f.playerId] = { team: order.indexOf(f.teamId), round: f.round };
+    change(filled);
+    if (forced.length) setAutoFilled(forced.map((f) => f.playerId));
   }
   function undo() {
     if (!history.length) return;
@@ -284,12 +308,17 @@ export function MockDraftEditor({
           : "Arrange: tap a player, then tap where they go (an open spot, another player to swap, or Undrafted). On a computer you can drag too."}{" "}
         Captains and package deals (★ 🔗) stay put. {filled} of {total} spots filled.
       </p>
+      {autoFilled.length > 0 && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+          Filled in automatically (only one possible pick): {autoFilled.map((id) => players[id]?.name).join(", ")}
+        </p>
+      )}
       <BoardEditor
         shape={fullShape}
         teams={order.map(name)}
         players={players}
         placement={placement}
-        onChange={change}
+        onChange={drafting ? draftPick : change}
         // Moves that break a team's position counts snap back
         canMove={check}
         draftSpot={draftSpot}

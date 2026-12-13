@@ -20,6 +20,7 @@ export function PersonalMock({ token, mock }: { token: string; mock: CaptainMock
         limits={mock.limits}
         initial={mock.initial}
         sortData={mock.sortData}
+        setup={mock.setup}
         savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => savePersonalMock(token, m.order, m.picks)}
         onDelete={() => clearPersonalMock(token)}
