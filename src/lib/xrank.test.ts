@@ -63,22 +63,25 @@ describe("xRank", () => {
     const r = xRanks(base({ history: new Map([["a", [{ overall: 5, drafted: 10 }]]]), fixed: new Map([["b", 0.05]]) }));
     expect([r.get("b"), r.get("a")]).toEqual([1, 2]);
   });
-  it("blends a locked round with past picks as a regular player", () => {
-    // Locked early (0.05), but went 90% of the way down as a regular player; seasons as captain don't count
+  it("counts seasons as a captain by round, at half weight", () => {
+    // Regular season: 90% down. Captain season: round 1 of 10 → 0.05, weighted 0.5 × 0.75 (older)
     const s = xScores(
       base({
-        fixed: new Map([["a", 0.05]]),
         history: new Map([
           [
             "a",
             [
               { overall: 9, drafted: 10 },
-              { overall: 1, drafted: 10, wasCaptain: true },
+              { overall: 3, drafted: 10, round: 1, rounds: 10, locked: true },
             ],
           ],
         ]),
       }),
     );
+    expect(s.get("a")).toBeCloseTo((0.9 * 1 + 0.05 * 0.375) / 1.375);
+  });
+  it("blends a locked round this season with past picks", () => {
+    const s = xScores(base({ fixed: new Map([["a", 0.05]]), history: new Map([["a", [{ overall: 9, drafted: 10 }]]]) }));
     expect(s.get("a")).toBeCloseTo((0.5 * 0.05 + 0.5 * 0.9) / 1);
   });
   it("blends sources by weight", () => {

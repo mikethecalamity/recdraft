@@ -14,17 +14,16 @@ export const MIN_CAPTAIN_MOCKS = 3;
 export const WEIGHTS = { history: 0.5, official: 0.25, captains: 0.25, locked: 0.5 };
 /** An invited person's own mock counts this much next to a captain's or an admin's */
 export const OTHER_MOCK_WEIGHT = 0.5;
+/** A past season as a captain or in a package deal (round set ahead): counts this much, by its round only */
+export const LOCKED_SEASON_WEIGHT = 0.5;
 
 export interface XRankInput {
   /** Players to rank (this season's players) */
   players: { id: string; sortKey: string }[];
-  /**
-   * Captains and package deals already placed in a round: that round's spot (0–1), blended with their past
-   * picks (seasons when they weren't a captain say how others valued them)
-   */
+  /** Captains and package deals already placed in a round this season: that round's spot (0–1), blended with their past picks */
   fixed?: Map<string, number>;
   /** Each player's past picks, most recent first: overall pick and how many were drafted that season */
-  history: Map<string, { overall: number; drafted: number; wasCaptain?: boolean }[]>;
+  history: Map<string, { overall: number; drafted: number; round?: number; rounds?: number; locked?: boolean }[]>;
   /** Official mock: player → overall spot; size = picks in the mock board */
   official: { spots: Map<string, number>; size: number } | null;
   /** Own mocks (copies nobody changed already left out); weight 1 for captains and admins, OTHER_MOCK_WEIGHT for invited people */
@@ -52,10 +51,13 @@ export function xScores(input: XRankInput): Map<string, number> {
     const parts: { w: number; v: number }[] = [];
     const fixed = input.fixed?.get(id);
     if (fixed !== undefined) parts.push({ w: WEIGHTS.locked, v: fixed });
-    const past = (input.history.get(id) ?? []).filter((h) => h.overall > 0 && h.drafted > 0 && !(fixed !== undefined && h.wasCaptain));
+    const past = (input.history.get(id) ?? []).filter((h) => h.overall > 0 && h.drafted > 0);
     if (past.length) {
-      const w = past.map((_, i) => RECENCY ** i);
-      const v = past.reduce((a, h, i) => a + Math.min(1, h.overall / h.drafted) * w[i], 0) / w.reduce((a, b) => a + b, 0);
+      // Seasons as a captain or in a package deal: the round was set ahead, so use the middle of it, and count it less
+      const spot = (h: (typeof past)[number]) =>
+        h.locked && h.round && h.rounds ? Math.min(1, (h.round - 0.5) / h.rounds) : Math.min(1, h.overall / h.drafted);
+      const w = past.map((h, i) => RECENCY ** i * (h.locked ? LOCKED_SEASON_WEIGHT : 1));
+      const v = past.reduce((a, h, i) => a + spot(h) * w[i], 0) / w.reduce((a, b) => a + b, 0);
       parts.push({ w: WEIGHTS.history, v });
     }
     const o = input.official?.spots.get(id);

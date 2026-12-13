@@ -642,13 +642,17 @@ async function loadXRanks(
   const { data: sizes } = pastSeasons.length
     ? await supabase
         .from("draft_history")
-        .select("season_id, overall")
+        .select("season_id, overall, round")
         .in("season_id", pastSeasons)
         .not("overall", "is", null)
-        .returns<{ season_id: string; overall: number }[]>()
+        .returns<{ season_id: string; overall: number; round: number | null }[]>()
     : { data: [] };
   const drafted = new Map<string, number>();
-  for (const r of sizes ?? []) drafted.set(r.season_id, Math.max(drafted.get(r.season_id) ?? 0, r.overall));
+  const roundsIn = new Map<string, number>();
+  for (const r of sizes ?? []) {
+    drafted.set(r.season_id, Math.max(drafted.get(r.season_id) ?? 0, r.overall));
+    roundsIn.set(r.season_id, Math.max(roundsIn.get(r.season_id) ?? 0, r.round ?? 0));
+  }
 
   const spotsOf = (board: Board) => {
     const cells = board.grid.flat();
@@ -702,7 +706,14 @@ async function loadXRanks(
         id,
         players[id].history
           .filter((h) => h.overall && drafted.get(h.seasonId))
-          .map((h) => ({ overall: h.overall!, drafted: drafted.get(h.seasonId)!, wasCaptain: h.wasCaptain })),
+          .map((h) => ({
+            overall: h.overall!,
+            drafted: drafted.get(h.seasonId)!,
+            round: h.round ?? undefined,
+            rounds: roundsIn.get(h.seasonId) || undefined,
+            // Round set ahead: a captain, or in a package deal
+            locked: h.wasCaptain || !!h.partner,
+          })),
       ]),
     ),
     official: official ? spotsOf(official.board) : null,
