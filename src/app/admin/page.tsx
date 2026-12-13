@@ -7,7 +7,7 @@ import { accountName } from "@/lib/account-name";
 import { redirect } from "next/navigation";
 import { claimInvites } from "@/lib/invites";
 import { photoUrl } from "@/lib/photos";
-import { isSiteAdmin, openMessageCount } from "@/lib/site-admin";
+import { isListedSiteAdmin, openMessageCount } from "@/lib/site-admin";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/types";
 import { signOut } from "./actions";
@@ -31,7 +31,8 @@ export default function AdminHome() {
 async function Leagues() {
   const user = await requireUser();
   await claimInvites(user); // invited while already logged in
-  const siteAdmin = await isSiteAdmin(user);
+  // The Site admin link shows even when they must log in again (it asks then)
+  const siteAdmin = await isListedSiteAdmin(user);
   const openMessages = siteAdmin ? await openMessageCount() : 0;
   const supabase = await createClient();
   const { data } = await supabase

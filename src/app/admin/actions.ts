@@ -48,8 +48,8 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
         : "That email and password don't match.",
     };
   }
-  // Home shows their leagues (admin pages ask for a name first if they haven't given one)
-  redirect("/");
+  // Logging in again to open Site admin: back there. Otherwise home, which shows their leagues
+  redirect(formData.get("next") === "system" ? "/system" : "/");
 }
 
 export async function signUp(_: FormState, formData: FormData): Promise<FormState> {

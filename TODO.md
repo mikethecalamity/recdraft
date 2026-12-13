@@ -193,7 +193,9 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Admins give their first and last name (Account page; admin pages ask until they do); Activity shows names, not team names or emails
 - [x] Home page for signed-in admins: Your leagues card, then Find another league
 - [x] Account page: Sign out, and Delete account (blocked while the only owner of a league; type your name to confirm)
-- [x] Invited site admins (not the founder): name and phone on first visit (/system/setup), login lasts 24 hours; Site admin log and list show names
+- [x] Invited site admins (not the founder): name and phone on first visit (/system/setup); site admin access needs a login in the last 24 hours (their own leagues keep working); Site admin log and list show names
+- [x] Log in goes home; /admin/login sends signed-in people home
+- [ ] Site admin two-step login: pick Twilio Verify, email link, authenticator app, or ask Twilio about texted links
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
 - [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos (crop to the circle, paste, HEIC), player pages

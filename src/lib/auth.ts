@@ -2,30 +2,15 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { accountName } from "./account-name";
-import { createAdminClient, createClient } from "./supabase/server";
-import { settingsSiteAdmins, siteAdminLoginExpired } from "./site-admin-settings";
+import { createClient } from "./supabase/server";
 import type { AdminRole, League } from "./types";
 
 /** The signed-in user, or null. Verified with Supabase on every call (not just the cookie). */
 export const getUser = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  // Invited site admins (not the founder) log in again every 24 hours
-  if (user && siteAdminLoginExpired(user.last_sign_in_at, Date.now()) && (await isInvitedSiteAdmin(user.email))) {
-    await supabase.auth.signOut({ scope: "global" }).catch(() => {});
-    return null;
-  }
-  return user;
+  return data.user;
 });
-
-/** Someone added from the Site admin page (not the founder in the SITE_ADMIN_EMAILS setting). */
-export async function isInvitedSiteAdmin(email: string | null | undefined): Promise<boolean> {
-  const e = email?.toLowerCase();
-  if (!e || settingsSiteAdmins().includes(e)) return false;
-  const { data } = await createAdminClient().from("site_admins").select("email").eq("email", e).eq("from_settings", false).maybeSingle();
-  return !!data;
-}
 
 export async function requireUser() {
   const user = await getUser();

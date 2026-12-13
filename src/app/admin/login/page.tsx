@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getUser } from "@/lib/auth";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { Field, Input, Page } from "@/components/ui";
@@ -11,9 +13,15 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
   return (
     <Page title="Admin login" back={{ href: "/", label: "Home" }}>
       <Suspense>
+        <HomeIfSignedIn searchParams={searchParams} />
+      </Suspense>
+      <Suspense>
         <LinkError searchParams={searchParams} />
       </Suspense>
       <ActionForm action={signIn}>
+        <Suspense>
+          <NextField searchParams={searchParams} />
+        </Suspense>
         <Field label="Email">
           <Suspense fallback={<Input name="email" type="email" autoComplete="email" required />}>
             <EmailInput searchParams={searchParams} />
@@ -52,7 +60,7 @@ export default function LoginPage({ searchParams }: PageProps<"/admin/login">) {
 }
 
 async function LinkError({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
-  const { error, captain, reset } = await searchParams;
+  const { error, captain, reset, next } = await searchParams;
   if (reset === "done") {
     return (
       <p
@@ -60,6 +68,16 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/admin/log
         className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
       >
         Password changed. Log in with your new password.
+      </p>
+    );
+  }
+  if (next === "system") {
+    return (
+      <p
+        role="status"
+        className="rounded-lg border border-violet-300 bg-violet-50 px-4 py-3 text-sm text-violet-900 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-100"
+      >
+        Log in again to open Site admin. Site admin access lasts 24 hours after you log in.
       </p>
     );
   }
@@ -93,4 +111,17 @@ async function SignedUp({ searchParams }: { searchParams: PageProps<"/admin/logi
       Almost done: check your email and click the confirmation link.
     </p>
   );
+}
+
+/** Where to go after logging in (only Site admin can be asked for) */
+async function NextField({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
+  const { next } = await searchParams;
+  return next === "system" ? <input type="hidden" name="next" value="system" /> : null;
+}
+
+/** Already logged in: home, unless Site admin sent them here to log in again */
+async function HomeIfSignedIn({ searchParams }: { searchParams: PageProps<"/admin/login">["searchParams"] }) {
+  const { next } = await searchParams;
+  if (next !== "system" && (await getUser())) redirect("/");
+  return null;
 }

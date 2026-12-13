@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getUser } from "@/lib/auth";
-import { viewerIsSiteAdmin } from "@/lib/site-admin";
+import { isListedSiteAdmin } from "@/lib/site-admin";
 import { ThemeToggle } from "./theme-toggle";
 import { Beta } from "./beta";
 import { Wordmark } from "./wordmark";
 
 /** Only for site admins (reads the session, so it streams in after the page). */
 async function SiteAdminLink() {
-  if (!(await viewerIsSiteAdmin())) return null;
+  if (!(await isListedSiteAdmin(await getUser()))) return null;
   return (
     <Link href="/system" className="font-medium text-violet-700 hover:underline dark:text-violet-400">
       Site admin

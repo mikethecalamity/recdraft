@@ -3,7 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { accountName } from "./account-name";
-import { settingsSiteAdmins } from "./site-admin-settings";
+import { settingsSiteAdmins, siteAdminLoginExpired } from "./site-admin-settings";
 import { cache } from "react";
 import { getUser, requireUser } from "./auth";
 import { createAdminClient } from "./supabase/server";
@@ -29,10 +29,18 @@ export const isSiteAdmin = cache(async (user: User | null): Promise<boolean> => 
   if (removed.length) await db.from("site_admins").delete().in("email", removed).eq("from_settings", true);
 
   if (fromSettings.includes(email)) return true;
-  // Invited site admins only get their powers once they've given their name and phone number
+  // Invited site admins only get their powers once they've given their name and phone number,
+  // and for 24 hours after they last logged in
   const row = await siteAdminRow(email);
-  return !!row && !!user && !needsSetup(user, row);
+  return !!row && !!user && !needsSetup(user, row) && !siteAdminLoginExpired(user.last_sign_in_at, Date.now());
 });
+
+/** On the site admin list at all (even if they still have to finish setup or log in again): for showing the Site admin link. */
+export async function isListedSiteAdmin(user: User | null): Promise<boolean> {
+  const email = user?.email?.toLowerCase();
+  if (!email) return false;
+  return settingsSiteAdmins().includes(email) || !!(await siteAdminRow(email));
+}
 
 const siteAdminRow = cache(async (email: string) => {
   const { data } = await createAdminClient()
@@ -61,6 +69,8 @@ export async function requireSiteAdmin(): Promise<User> {
   const user = await requireUser();
   if (!(await isSiteAdmin(user))) {
     if (await pendingSiteAdminSetup(user)) redirect("/system/setup");
+    // Set up, but their last login was over 24 hours ago: log in again (their own leagues keep working)
+    if (await isListedSiteAdmin(user)) redirect("/admin/login?next=system");
     notFound();
   }
   return user;
