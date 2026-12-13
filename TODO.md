@@ -200,6 +200,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Activity: Who and What filter rows; mock draft views and edits (official and captains' own); mock links named by recipient; admin settings, captains, roster, visibility and draft resets logged
 - [x] Activity: settings changes listed as before → after bullets (autosaves merged per 10 minutes)
 - [x] Roster: fill-from-season buttons only on an empty roster; Remove all; package deals without rounds. Mock drafts page: captain names, name order
+- [x] FAQ page (/faq): 18 approved questions in 5 sections; linked in the footer (after About) and from Help
 - [ ] Site admin codes by text: Twilio Verify ($0.05 per successful code + about 1¢ per text); needs a Verify service in Twilio and its ID in Vercel
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
