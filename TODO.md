@@ -123,8 +123,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       captains' own mocks (middle value; untouched copies left out; 3+ mocks); ?? for players with no data; Average pick and
       xRank only show when some players were drafted before
 - [x] Custom fields: Sortable toggle (a sort on the Players tab, value under each name; numbers high to low)
-- [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (🛡️);
-      listed on Mock drafts with ★ captain / 🛡️ admin; counted in xRank at half a captain's weight
+- [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
+      listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
       mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)

@@ -49,7 +49,7 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
     <Page title={`${season.name} mock draft`}>
       <p className="-mt-2 text-sm text-neutral-500">
         {league.name} · {mock.name}
-        {mock.kind === "admin" ? " 🛡️" : ""}
+        {mock.kind === "admin" ? " Ⓐ" : ""}
       </p>
       {open ? (
         data.teams.length ? (

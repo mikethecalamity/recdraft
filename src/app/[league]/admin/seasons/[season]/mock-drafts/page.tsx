@@ -173,7 +173,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
   );
 }
 
-/** Others' own mock drafts: people admins invited, and admins' own (🛡️) */
+/** Others' own mock drafts: people admins invited, and admins' own (Ⓐ) */
 function PersonalSection({
   league,
   season,
@@ -209,7 +209,7 @@ function PersonalSection({
                 <span className="font-medium">
                   {m.kind === "admin" && (
                     <span title="Admin" aria-label="Admin">
-                      🛡️{" "}
+                      Ⓐ{" "}
                     </span>
                   )}
                   {m.name}
@@ -236,7 +236,7 @@ function PersonalSection({
         <p className="text-sm text-neutral-500">Invite people who aren&apos;t captains to make their own mock draft.</p>
       )}
       {open && <InvitePersonalMock leagueSlug={league} seasonSlug={season.slug} people={people} texting={texting} />}
-      <p className="text-xs text-neutral-500">★ captain · 🛡️ admin</p>
+      <p className="text-xs text-neutral-500">★ captain · Ⓐ admin</p>
     </div>
   );
 }

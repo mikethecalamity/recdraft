@@ -10,7 +10,7 @@ const field = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 da
 const smallButton =
   "rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
-/** "Make my own mock" (🛡️) for admins */
+/** "Make my own mock" (Ⓐ) for admins */
 export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string; seasonSlug: string; has: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string;
         }
         className={smallButton}
       >
-        🛡️ {has ? "Open my own mock" : "Make my own mock"}
+        Ⓐ {has ? "Open my own mock" : "Make my own mock"}
       </button>
       {error && <span className="text-xs text-red-600">{error}</span>}
     </span>
@@ -162,8 +162,8 @@ export function InvitePersonalMock({
   return (
     <div className="w-full space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
       <p className="text-sm text-neutral-500">
-        They get a personal link to make their own private mock draft (only they and admins see it). It counts a little toward xRank, less
-        than captains&apos; mocks, and closes when the draft starts.
+        They get a personal link to make their own private mock draft (only they and admins see it). It counts toward xRank, a bit less than
+        captains&apos; and admins&apos; mocks, and closes when the draft starts.
       </p>
       <label className="block space-y-1 text-sm">
         <span className="font-medium">A player in the league</span>

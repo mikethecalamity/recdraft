@@ -12,7 +12,7 @@ import { RECENCY } from "./pick-stats";
 export const MIN_CAPTAIN_MOCKS = 3;
 /** How much each source counts (only the ones a player has are used) */
 export const WEIGHTS = { history: 0.5, official: 0.25, captains: 0.25 };
-/** An invited person's (or admin's) own mock counts this much next to a captain's */
+/** An invited person's own mock counts this much next to a captain's or an admin's */
 export const OTHER_MOCK_WEIGHT = 0.5;
 
 export interface XRankInput {
@@ -22,7 +22,7 @@ export interface XRankInput {
   history: Map<string, { overall: number; drafted: number }[]>;
   /** Official mock: player → overall spot; size = picks in the mock board */
   official: { spots: Map<string, number>; size: number } | null;
-  /** Own mocks (copies nobody changed already left out); weight 1 for captains, OTHER_MOCK_WEIGHT for others */
+  /** Own mocks (copies nobody changed already left out); weight 1 for captains and admins, OTHER_MOCK_WEIGHT for invited people */
   captains: { spots: Map<string, number>; size: number; weight?: number }[];
 }
 

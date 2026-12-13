@@ -662,17 +662,27 @@ async function loadXRanks(
     .not("team_id", "is", null)
     .returns<{ team_order: string[]; picks: MockPick[] }[]>();
   const same = (a: MockPick[], b: MockPick[] | null) => !!b && JSON.stringify(a) === JSON.stringify(b);
-  // Invited people's and admins' own mocks count less than captains'
+  // Admins' own mocks count like captains'; invited people's count less
   const { data: others } = await createAdminClient()
     .from("personal_mocks")
-    .select("team_order, picks")
+    .select("kind, team_order, picks")
     .eq("season_id", seasonId)
-    .returns<{ team_order: string[]; picks: MockPick[] }[]>();
+    .returns<{ kind: "guest" | "admin"; team_order: string[]; picks: MockPick[] }[]>();
   const own = (rows: { team_order: string[]; picks: MockPick[] }[], weight: number) =>
     rows
       .filter((m) => m.picks.length && m.team_order.length && !same(m.picks, officialPicks))
       .map((m) => ({ ...spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))), weight }));
-  const captains = [...own(theirs ?? [], 1), ...own(others ?? [], OTHER_MOCK_WEIGHT)];
+  const captains = [
+    ...own(theirs ?? [], 1),
+    ...own(
+      (others ?? []).filter((m) => m.kind === "admin"),
+      1,
+    ),
+    ...own(
+      (others ?? []).filter((m) => m.kind === "guest"),
+      OTHER_MOCK_WEIGHT,
+    ),
+  ];
 
   const placed = new Set(lockedPlayers(data.setup).map((l) => l.playerId));
   const pool = data.roster.map((r) => r.player_id).filter((id) => !placed.has(id) && players[id]);
