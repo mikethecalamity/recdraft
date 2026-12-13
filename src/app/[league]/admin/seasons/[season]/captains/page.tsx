@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
-import { CaptainsEditor, type TeamDraft } from "./captains-editor";
+import type { TeamDraft } from "./captains-editor";
+import { CaptainsInOrder } from "./captains-in-order";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/[season]/captains">): Promise<Metadata> {
   return leagueTitle(params, "Captains");
@@ -25,7 +26,11 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
   const season = await loadSeason(supabase, league.id, seasonSlug);
   const data = await loadSeasonData(supabase, season);
 
-  const teams: TeamDraft[] = data.teams.map((t) => ({
+  // By captain name (the league's first/last setting); the editor keeps this order while you work
+  const sort = nameSortOf(league);
+  const captainOf = (t: { captain_player_id: string }) => data.players.get(t.captain_player_id) ?? { first_name: "", last_name: "" };
+  const byCaptain = [...data.teams].sort((a, b) => compareByName(captainOf(a), captainOf(b), sort));
+  const teams: TeamDraft[] = byCaptain.map((t) => ({
     key: t.id,
     id: t.id,
     name: t.custom_name ? t.name : "",
@@ -54,9 +59,9 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         Package-deal partners come from the Roster, and deals show on the Roster page too. Limit pick keeps a team to part of the draft
         order (for example picks 1–4): a shuffled order stays inside it, and a set order has to match it. Changes save as you go.
       </p>
-      <CaptainsEditor
+      <CaptainsInOrder
         // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
-        key={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.pickMin, t.pickMax, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
+        editorKey={`${season.status}|${JSON.stringify(teams.map((t) => [t.id, t.captainPlayerId, t.captainRound, t.pickMin, t.pickMax, t.name, t.deals.map((d) => [d.playerId, d.round])]))}`}
         leagueSlug={league.slug}
         seasonSlug={season.slug}
         rounds={season.rounds}

@@ -1,3 +1,5 @@
+import { nameSortOf } from "@/lib/name-sort";
+import { captainFirstNames } from "@/lib/captain-names";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
@@ -305,7 +307,10 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         <Tile href={`${base}/captains`} title="Captains">
           {data.teams.length} of {season.team_count}
           {data.teams.length > 0 &&
-            `: ${data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ")}`}
+            `: ${captainFirstNames(
+              data.teams.map((t) => data.players.get(t.captain_player_id) ?? { first_name: "", last_name: "" }),
+              nameSortOf(league),
+            ).join(", ")}`}
         </Tile>
         <Tile href={`${base}/mock-drafts`} title="Mock drafts">
           {mock ? "Official mock made" : "No official mock yet"} · {captainMocks ?? 0} of {data.teams.length} captains made their own
