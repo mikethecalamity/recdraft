@@ -20,7 +20,7 @@ const OPTIONS: { value: SponsorsMode; label: string; hint: (leagueCount: number)
   },
   {
     value: "own",
-    label: "Set separate sponsors",
+    label: "Replace league sponsors",
     hint: () => "Shows only the sponsors you add here, not the league's.",
   },
 ];
