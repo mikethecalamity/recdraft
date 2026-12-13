@@ -27,6 +27,8 @@ export interface League extends DraftSettingsRow {
   show_photos?: boolean;
   /** After lock, captains see every player's contact info on the board (false: only their own team's). Missing before its migration runs. */
   captains_see_all_contacts?: boolean;
+  /** Full last names on public pages (false: "Bob R." for anyone who isn't an admin or captain). Missing before its migration runs. */
+  public_last_names?: boolean;
   /** Sort people by "first" (default) or "last" name everywhere. Missing before its migration runs. */
   name_sort?: string;
   /** League logo in the photos bucket */

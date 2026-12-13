@@ -79,6 +79,12 @@ function PrivacySettings({ league }: { league: League }) {
           hint="Off shows initials instead, on public boards and in drafts. Photos stay on file and on admin pages."
           defaultChecked={league.show_photos !== false}
         />
+        <Switch
+          name="public_last_names"
+          label="Show last names on the public draft board"
+          hint="Off shows first names and last initials (Bob R.) to anyone who isn't a league admin or captain."
+          defaultChecked={league.public_last_names !== false}
+        />
         <Segmented
           name="captains_see_all_contacts"
           label="Contact info for captains"

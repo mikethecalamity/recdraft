@@ -6,7 +6,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { computeAnalytics } from "@/lib/analytics";
 import { AnalyticsView } from "./view";
-import { compareSeasons, defaultTeamNamesById } from "@/lib/seasons";
+import { compareSeasons, defaultTeamNamesById, lastInitial } from "@/lib/seasons";
+import { getViewer } from "@/lib/viewer";
 import { createClient } from "@/lib/supabase/server";
 import { leagueTitle } from "@/lib/titles";
 import type { League, Position, Season } from "@/lib/types";
@@ -31,6 +32,9 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
   const supabase = await createClient();
   const { data: league } = await supabase.from("leagues").select("*").eq("slug", slug).maybeSingle<League>();
   if (!league) notFound();
+
+  // League privacy: the public sees "Bob R." (admins see full names)
+  const shortLast = league.public_last_names === false && !(await getViewer(league.id, [])).isAdmin;
 
   // Visibility rules apply: private seasons only count for the league's admins
   const [{ data: seasonRows }, { data: players }, { data: positions }] = await Promise.all([
@@ -116,7 +120,7 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
     },
     playerName: (id) => {
       const p = byId.get(id);
-      return p ? `${p.first_name} ${p.last_name}`.trim() : "Unknown player";
+      return p ? `${p.first_name} ${shortLast ? lastInitial(p.last_name) : p.last_name}`.trim() : "Unknown player";
     },
     positions: league.positions_enabled ? (positions ?? []).map((p) => ({ id: p.id, name: p.name, color: p.color })) : [],
   });

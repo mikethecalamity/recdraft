@@ -151,6 +151,18 @@ export function defaultTeamNamesById(
   return new Map(teams.map((t, i) => [t.id, captains[i] ? names[i] : "Team"]));
 }
 
+/** "Rivera" → "R." (for leagues that hide last names publicly) */
+export function lastInitial(last: string): string {
+  const t = last.trim();
+  return t ? `${t[0].toUpperCase()}.` : "";
+}
+
+/** "Bob Rivera" → "Bob R."; a one-word name stays as it is */
+export function shortName(full: string): string {
+  const parts = full.trim().split(/\s+/);
+  return parts.length < 2 ? full.trim() : `${parts.slice(0, -1).join(" ")} ${lastInitial(parts[parts.length - 1])}`;
+}
+
 export function playerName(p: Pick<Player, "first_name" | "last_name"> | undefined): string {
   return p ? `${p.first_name} ${p.last_name}`.trim() : "Unknown player";
 }

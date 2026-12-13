@@ -7,7 +7,7 @@ import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
 import { logActivity } from "./activity";
-import { compareSeasons, defaultTeamNamesById, historyTeams, loadSeasonData, playerName, seasonDates } from "./seasons";
+import { compareSeasons, defaultTeamNamesById, historyTeams, lastInitial, loadSeasonData, playerName, seasonDates, shortName } from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
@@ -165,6 +165,12 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
   if (!season) notFound();
 
   const data = await loadSeasonData(supabase, season);
+  const viewer = await getViewer(league.id, data.teams);
+  // League privacy: the public (not admins or captains) sees "Bob R."
+  if (league.public_last_names === false && !viewer.isAdmin && !viewer.captainOf.length) {
+    for (const [id, p] of data.players) data.players.set(id, { ...p, last_name: lastInitial(p.last_name) });
+    data.roster = data.roster.map((r) => (r.display_name ? { ...r, display_name: shortName(r.display_name) } : r));
+  }
   const [{ data: fields }, { data: seasons }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
     supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
@@ -269,7 +275,6 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
       .map((c) => ({ teamId: c.teamId, playerId: c.playerId!, round: c.round, marker: c.marker! }));
     board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
-  const viewer = await getViewer(league.id, data.teams);
   const { data: mockRow } = data.teams.length
     ? await supabase
         .from("mock_drafts")
