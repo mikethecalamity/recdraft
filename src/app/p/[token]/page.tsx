@@ -46,7 +46,15 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
   const data = await loadSeasonData(db, season);
   const saved = mock.picks.length || mock.team_order.length ? { team_order: mock.team_order, picks: mock.picks } : null;
   return (
-    <Page title={`${season.name} mock draft`}>
+    <Page
+      title={`${season.name} mock draft`}
+      // Admins: back to Mock drafts; invited people: the board
+      back={
+        mock.kind === "admin"
+          ? { href: `/${league.slug}/admin/seasons/${season.slug}/mock-drafts`, label: "Mock drafts" }
+          : { href: `/${league.slug}/${season.slug}`, label: "Draft board" }
+      }
+    >
       <p className="-mt-2 text-sm text-neutral-500">
         {league.name} · {mock.name}
         {mock.kind === "admin" ? " Ⓐ" : ""}

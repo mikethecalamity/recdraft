@@ -57,10 +57,10 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
   });
   const editor = await leagueMockEditor(db, await loadSeasonData(db, season), nameSortOf(league));
   return (
-    <Page title={`${season.name} mock draft`}>
+    <Page title={`${season.name} mock draft`} back={{ href: `/${league.slug}/${season.slug}/mock-draft`, label: "Draft board" }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        {league.name}. {link.name ? `Thanks, ${link.name.split(" ")[0]}! ` : ""}Put players where you think they&apos;ll go. Once you save,
-        everyone sees it on the draft board, and you can keep changing it until the real draft starts.
+        {league.name}. {link.name ? `Thanks, ${link.name.split(" ")[0]}! ` : ""}Put players where you think they&apos;ll go. It saves as you
+        go, everyone sees it on the draft board, and you can keep changing it until the real draft starts.
       </p>
       <GuestMock token={token} {...editor} savedMessage="Saved: it's on the draft board for everyone to see." />
     </Page>
