@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { ACTIVITY_KINDS } from "@/lib/activity";
+import { actorName, type ActorLookup } from "@/lib/activity-names";
+import { defaultTeamNamesById, playerName } from "@/lib/seasons";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -23,6 +25,7 @@ interface Row {
   actor_type: string;
   actor_label: string | null;
   season_id: string | null;
+  user_id: string | null;
   ip: string | null;
   user_agent: string | null;
   place: string | null;
@@ -43,7 +46,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
   const { show: rawShow } = await searchParams;
   const show = typeof rawShow === "string" && rawShow in FILTERS ? rawShow : "all";
   const { league } = await requireLeagueAdmin(slug);
-  const { week, seasons, rows, error } = await loadActivity(league.id, show);
+  const { week, seasons, rows, error, lookup } = await loadActivity(league.id, show);
   const seasonName = new Map((seasons ?? []).map((s) => [s.id, s.name]));
 
   const w = week ?? [];
@@ -89,29 +92,39 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
       </nav>
       {rows?.length ? (
         <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
-          {rows.map((r) => (
-            <li key={r.id} className="space-y-0.5 py-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span>
-                  <span className="font-medium">{r.actor_label ?? (r.actor_type === "public" ? "Visitor" : r.actor_type)}</span>{" "}
-                  <span className="text-neutral-600 dark:text-neutral-300">{(ACTIVITY_KINDS[r.kind] ?? r.kind).toLowerCase()}</span>
-                  {describe(r) && <span className="text-neutral-600 dark:text-neutral-300">: {describe(r)}</span>}
-                </span>
-                <time
-                  dateTime={r.at}
-                  className="text-xs text-neutral-500"
-                  title={new Date(r.at).toLocaleString("en-US", { timeZone: "America/New_York" })}
-                >
-                  {when(r.at)}
-                </time>
-              </div>
-              <div className="text-xs text-neutral-500">
-                {[r.season_id ? seasonName.get(r.season_id) : null, badge(r.actor_type), r.place, device(r.user_agent), r.ip]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            </li>
-          ))}
+          {rows.map((r) => {
+            // "Jamie Rivera (captain)" when we know who it was; the role is then in the name
+            const named = actorName(r, lookup);
+            return (
+              <li key={r.id} className="space-y-0.5 py-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span>
+                    <span className="font-medium">{named ?? r.actor_label ?? (r.actor_type === "public" ? "Visitor" : r.actor_type)}</span>{" "}
+                    <span className="text-neutral-600 dark:text-neutral-300">{(ACTIVITY_KINDS[r.kind] ?? r.kind).toLowerCase()}</span>
+                    {describe(r) && <span className="text-neutral-600 dark:text-neutral-300">: {describe(r)}</span>}
+                  </span>
+                  <time
+                    dateTime={r.at}
+                    className="text-xs text-neutral-500"
+                    title={new Date(r.at).toLocaleString("en-US", { timeZone: "America/New_York" })}
+                  >
+                    {when(r.at)}
+                  </time>
+                </div>
+                <div className="text-xs text-neutral-500">
+                  {[
+                    r.season_id ? seasonName.get(r.season_id) : null,
+                    named ? null : badge(r.actor_type),
+                    r.place,
+                    device(r.user_agent),
+                    r.ip,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         !error && <p className="text-neutral-500">Nothing yet. Activity shows up here as people use the league.</p>
@@ -148,7 +161,54 @@ async function loadActivity(leagueId: string, show: string) {
   if (f.kinds) q = q.in("kind", f.kinds);
   if (f.actor) q = q.eq("actor_type", f.actor);
   const { data: rows, error } = await q.returns<Row[]>();
-  return { week, seasons, rows, error };
+  return { week, seasons, rows, error, lookup: await loadActorLookup(db, leagueId, rows ?? []) };
+}
+
+/** What the rows need to name captains and admins: their teams, linked players and names. */
+async function loadActorLookup(db: ReturnType<typeof createAdminClient>, leagueId: string, rows: Row[]): Promise<ActorLookup> {
+  const seasonIds = [...new Set(rows.filter((r) => r.actor_type === "captain" && r.season_id).map((r) => r.season_id!))];
+  const [{ data: teams }, { data: admins }] = await Promise.all([
+    seasonIds.length
+      ? db
+          .from("teams")
+          .select("id, season_id, name, captain_player_id")
+          .in("season_id", seasonIds)
+          .returns<{ id: string; season_id: string; name: string | null; captain_player_id: string }[]>()
+      : Promise.resolve({ data: [] as { id: string; season_id: string; name: string | null; captain_player_id: string }[] }),
+    db
+      .from("league_admins")
+      .select("user_id, player_id")
+      .eq("league_id", leagueId)
+      .not("player_id", "is", null)
+      .returns<{ user_id: string; player_id: string }[]>(),
+  ]);
+  const loggedCaptains = rows.map((r) => r.detail?.actor_player_id).filter((id): id is string => typeof id === "string");
+  const playerIds = [
+    ...new Set([...(teams ?? []).map((t) => t.captain_player_id), ...(admins ?? []).map((a) => a.player_id), ...loggedCaptains]),
+  ];
+  const { data: players } = playerIds.length
+    ? await db
+        .from("players")
+        .select("id, first_name, last_name")
+        .in("id", playerIds)
+        .returns<{ id: string; first_name: string; last_name: string }[]>()
+    : { data: [] as { id: string; first_name: string; last_name: string }[] };
+  const playerById = new Map((players ?? []).map((p) => [p.id, p]));
+
+  const teamsBySeason: ActorLookup["teamsBySeason"] = new Map();
+  for (const seasonId of seasonIds) {
+    const own = (teams ?? []).filter((t) => t.season_id === seasonId);
+    const defaults = defaultTeamNamesById(own, (id) => playerById.get(id));
+    teamsBySeason.set(
+      seasonId,
+      own.map((t) => ({ names: [t.name ?? "", defaults.get(t.id) ?? ""], captainPlayerId: t.captain_player_id })),
+    );
+  }
+  return {
+    teamsBySeason,
+    playerNames: new Map((players ?? []).map((p) => [p.id, playerName(p)])),
+    adminPlayer: new Map((admins ?? []).map((a) => [a.user_id, a.player_id])),
+  };
 }
 
 const badge = (t: string) => ({ public: "Public", captain: "Captain", admin: "Admin", guest: "Mock link" })[t] ?? t;

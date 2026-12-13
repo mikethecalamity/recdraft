@@ -49,6 +49,7 @@ async function logBoard(
     kind,
     actorType: viewer.isAdmin ? "admin" : captain ? "captain" : "public",
     actorLabel: captain ? (teamName ?? viewer.email) : viewer.email,
+    actorPlayerId: captain ? ctx.data.teams.find((t) => t.id === team)?.captain_player_id : null,
     userId: viewer.userId,
     // Queue edits come in bursts (dragging): one entry per 10 minutes is plenty
     dedupeMinutes: kind === "queue_update" ? 10 : undefined,

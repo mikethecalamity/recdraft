@@ -487,6 +487,7 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string, opts: { 
       kind: "board_view",
       actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : viewer.userId ? "public" : "public",
       actorLabel: viewer.isAdmin ? viewer.email : captainTeam ? (captainTeam.name ?? teamDefaults.get(captainTeam.id) ?? null) : null,
+      actorPlayerId: !viewer.isAdmin ? captainTeam?.captain_player_id : null,
       userId: viewer.userId,
       dedupeMinutes: 30,
     });

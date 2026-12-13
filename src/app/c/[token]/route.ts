@@ -48,6 +48,7 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
     seasonId: season.id,
     kind: "captain_login",
     actorType: "captain",
+    actorPlayerId: link.captain_player_id,
     actorLabel: `${link.teams!.name ?? (who ? `Team ${who.first_name}` : "A team")}${who ? ` (${who.first_name} ${who.last_name})` : ""}`,
     dedupeMinutes: 5,
   });

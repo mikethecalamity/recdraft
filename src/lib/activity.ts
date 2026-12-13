@@ -18,6 +18,8 @@ export interface ActivityEvent {
   /** Who, in words: "Team Joe (Joe Castellano)", an admin's email, "Guest mock link" */
   actorLabel?: string | null;
   userId?: string | null;
+  /** The captain's player id, so the Activity page can show their name */
+  actorPlayerId?: string | null;
   detail?: Record<string, unknown>;
   /** Skip if the same kind came from the same IP for this season within this many minutes (for views) */
   dedupeMinutes?: number;
@@ -65,7 +67,7 @@ export async function logActivity(e: ActivityEvent) {
         ip: info.ip,
         user_agent: info.userAgent,
         place: info.place,
-        detail: e.detail ?? null,
+        detail: e.actorPlayerId ? { ...e.detail, actor_player_id: e.actorPlayerId } : (e.detail ?? null),
       });
     } catch {}
   };
