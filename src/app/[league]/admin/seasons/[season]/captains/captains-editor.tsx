@@ -278,24 +278,25 @@ export function CaptainsEditor({
                         .map((p) => ({ id: p.id, name: p.name, hint: linked.has(p.id) ? "🔗" : undefined }))}
                       className="min-w-0 flex-1"
                     />
-                    <select
-                      value={d.round ?? ""}
-                      disabled={!setupOpen}
-                      onChange={(e) =>
-                        persistDeal(team, d.key, { playerId: d.playerId, round: e.target.value ? Number(e.target.value) : null })
-                      }
-                      aria-label="Package deal round"
-                      className={inputClass}
-                    >
-                      <option value="">Round…</option>
-                      {roundOptions.map((r) => (
-                        <option key={r} value={r} disabled={r !== d.round && roundsUsed(team, d.key).has(r)}>
-                          Round {r}
-                        </option>
-                      ))}
-                    </select>
                     {setupOpen && <TrashButton label="Remove package deal" onClick={() => dropDeal(team, d.key)} />}
                   </div>
+                  {d.playerId && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-neutral-500">Round</span>
+                      <ChipGroup
+                        label="Package deal round"
+                        value={d.round}
+                        disabled={!setupOpen}
+                        onChange={(round) => persistDeal(team, d.key, { playerId: d.playerId, round })}
+                        options={roundOptions.map((r) => ({
+                          value: r,
+                          label: String(r),
+                          disabled: roundsUsed(team, d.key).has(r),
+                          title: roundsUsed(team, d.key).has(r) ? "This team already uses this round" : `Round ${r}`,
+                        }))}
+                      />
+                    </div>
+                  )}
                   {errors[d.key] && <p className="text-xs text-red-600 dark:text-red-400">{errors[d.key]}</p>}
                   {saved === d.key && <p className="text-xs text-emerald-600 dark:text-emerald-400">Saved</p>}
                 </div>
@@ -375,20 +376,14 @@ function PickRange({
             onClick={() => {
               setOpen(false);
               setDraft(null);
+              if (draft && (draft[0] !== lo || draft[1] !== hi)) save(draft[0], draft[1]);
             }}
             className="rounded-md px-2 py-1 font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
           >
             Done
           </button>
         </div>
-        <RangeSlider
-          label="Allowed picks"
-          min={1}
-          max={teamCount}
-          value={[dLo, dHi]}
-          onChange={setDraft}
-          onCommit={([a, b]) => save(a, b)}
-        />
+        <RangeSlider label="Allowed picks" min={1} max={teamCount} value={[dLo, dHi]} onChange={setDraft} onCommit={() => {}} />
       </div>
     );
   }

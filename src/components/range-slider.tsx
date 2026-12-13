@@ -6,7 +6,7 @@ type Thumb = "lo" | "hi";
 
 /**
  * Two-thumb slider over whole numbers. Drag either thumb or tap the track; arrow keys work too.
- * onChange fires while dragging; onCommit once when the drag (or key press) ends.
+ * onChange fires while dragging; the optional onCommit once when the drag (or key press) ends.
  */
 export function RangeSlider({
   min,
@@ -20,7 +20,7 @@ export function RangeSlider({
   max: number;
   value: [number, number];
   onChange: (value: [number, number]) => void;
-  onCommit: (value: [number, number]) => void;
+  onCommit?: (value: [number, number]) => void;
   label: string;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -77,7 +77,7 @@ export function RangeSlider({
     if (!dragging.current) return;
     dragging.current = null;
     setActive(null);
-    onCommit(current.current);
+    onCommit?.(current.current);
   }
   function key(thumb: Thumb, e: KeyboardEvent) {
     const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
@@ -86,7 +86,7 @@ export function RangeSlider({
     e.preventDefault();
     const now = thumb === "lo" ? current.current[0] : current.current[1];
     move(thumb, Math.min(max, Math.max(min, edge ?? now + step!)));
-    onCommit(current.current);
+    onCommit?.(current.current);
   }
 
   const ticks = Array.from({ length: max - min + 1 }, (_, i) => min + i);

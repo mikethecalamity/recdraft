@@ -1,6 +1,7 @@
 "use client";
 
 import { PickerSheet } from "@/components/picker-sheet";
+import { ChipGroup } from "@/components/chip-group";
 
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
@@ -371,26 +372,25 @@ export function RosterEditor({
                           {captainOf.has(r.id) ? nameOf(pendingCaptain.partnerId) : `Captain ${nameOf(pendingCaptain.partnerId)}`}: pick a
                           round
                         </span>
-                        <select
-                          autoFocus
-                          value=""
-                          onChange={(e) => {
-                            const round = Number(e.target.value);
+                        <ChipGroup
+                          label="Round"
+                          value={null}
+                          onChange={(round) => {
                             if (!round) return;
                             const captainId = captainOf.has(r.id) ? r.id : pendingCaptain.partnerId;
                             const playerId = captainOf.has(r.id) ? pendingCaptain.partnerId : r.id;
                             addCaptainDeal(r.id, captainId, playerId, round);
                           }}
-                          aria-label="Round"
-                          className={`${inputClass} py-1 text-sm`}
-                        >
-                          <option value="">Round…</option>
-                          {freeRounds(captainOf.has(r.id) ? r.id : pendingCaptain.partnerId).map((n) => (
-                            <option key={n} value={n}>
-                              Round {n}
-                            </option>
-                          ))}
-                        </select>
+                          options={(() => {
+                            const free = new Set(freeRounds(captainOf.has(r.id) ? r.id : pendingCaptain.partnerId));
+                            return Array.from({ length: initialDeals.rounds }, (_, i) => i + 1).map((n) => ({
+                              value: n,
+                              label: String(n),
+                              disabled: !free.has(n),
+                              title: free.has(n) ? `Round ${n}` : "This captain already uses this round",
+                            }));
+                          })()}
+                        />
                         <button type="button" onClick={() => setPendingCaptain(null)} className="text-xs text-neutral-500 hover:underline">
                           Cancel
                         </button>
