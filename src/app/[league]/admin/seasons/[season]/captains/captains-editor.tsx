@@ -483,18 +483,68 @@ function TeamColor({ color, disabled, onChange }: { color: string | null; disabl
                 />
               ))}
             </span>
-            <label className="mt-2 flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-              <input
-                type="color"
-                value={shown.toLowerCase()}
-                onChange={(e) => onChange(e.target.value)}
-                className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
-              />
-              Any color
-            </label>
+            <CustomColor
+              color={color}
+              onPick={(c) => {
+                setOpen(false);
+                if (c !== color?.toUpperCase()) onChange(c);
+              }}
+            />
           </span>
         </>
       )}
+    </span>
+  );
+}
+
+/** A color of their own: from the color wheel (the box with ×) or a hex code, then Use */
+function CustomColor({ color, onPick }: { color: string | null; onPick: (color: string) => void }) {
+  const custom = color && !TEAM_COLORS.includes(color.toUpperCase()) ? color.toUpperCase() : null;
+  const [hex, setHex] = useState(custom ?? "");
+  const [wheel, setWheel] = useState(custom ?? "#888888");
+  const clean = (v: string) => {
+    const h = v.trim().replace(/^#?/, "#").toUpperCase();
+    return /^#[0-9A-F]{6}$/.test(h) ? h : /^#[0-9A-F]{3}$/.test(h) ? `#${[...h.slice(1)].map((c) => c + c).join("")}` : null;
+  };
+  const ok = clean(hex);
+  return (
+    <span className="mt-2 flex items-center gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-800">
+      <label
+        title="Color wheel"
+        className="relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-neutral-300 text-neutral-400 dark:border-neutral-700"
+        style={ok || custom ? { background: ok ?? custom! } : undefined}
+      >
+        {!ok && !custom && <span aria-hidden="true">✕</span>}
+        <input
+          type="color"
+          aria-label="Color wheel"
+          value={wheel.toLowerCase()}
+          onChange={(e) => {
+            setWheel(e.target.value);
+            setHex(e.target.value.toUpperCase());
+          }}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
+      </label>
+      <input
+        value={hex}
+        onChange={(e) => setHex(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && ok && onPick(ok)}
+        placeholder="#A1B2C3"
+        aria-label="Hex code"
+        maxLength={7}
+        autoCapitalize="characters"
+        spellCheck={false}
+        className="min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-2 py-1 font-mono text-sm dark:border-neutral-700 dark:bg-neutral-950"
+      />
+      <button
+        type="button"
+        disabled={!ok}
+        onClick={() => ok && onPick(ok)}
+        className="rounded-md px-2 py-1 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:text-neutral-400 disabled:hover:bg-transparent dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+      >
+        Use
+      </button>
     </span>
   );
 }
