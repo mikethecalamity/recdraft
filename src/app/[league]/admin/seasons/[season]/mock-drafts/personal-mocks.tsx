@@ -165,7 +165,7 @@ export function PersonalMockActions({
                 role="menuitem"
                 className={item}
                 onClick={() =>
-                  confirm(`Make ${name}'s mock the official one? The board shows it from now on, as they keep editing it.`) &&
+                  confirm(`Make the mock by ${name} the official one? The board shows it from now on, as they keep editing it.`) &&
                   run(async () => (await promotePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
                 }
               >
@@ -193,7 +193,7 @@ export function PersonalMockActions({
             className={`${item} text-red-600 dark:text-red-400`}
             onClick={() =>
               confirm(
-                `Delete ${name}'s mock draft? Their link stops working.${official ? " It's the official one, so the board won't show an official mock until you pick another." : ""}`,
+                `Delete the mock draft by ${name}? Their link stops working.${official ? " It's the official one, so the board won't show an official mock until you pick another." : ""}`,
               ) && run(async () => (await removePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
             }
           >
