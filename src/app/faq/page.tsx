@@ -22,7 +22,12 @@ const SECTIONS: { title: string; items: Faq[] }[] = [
     items: [
       {
         q: "What is RecDraft?",
-        a: "A shared, live draft board for rec leagues. Captains make their picks from their phones or computers.",
+        a: (
+          <>
+            A shared, live draft board for rec leagues. Captains make their picks from their phones or computers.{" "}
+            {link("/help/what-is-recdraft", "Watch the one-minute video.")}
+          </>
+        ),
         text: "A shared, live draft board for rec leagues. Captains make their picks from their phones or computers.",
       },
       {

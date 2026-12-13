@@ -6,14 +6,28 @@ export interface Guide {
   /** Files in public/guide */
   video: string;
   captions: string;
-  chapterFile: string;
+  /** Chapter track, for videos with more than one part */
+  chapterFile?: string;
   poster: string;
+  /** 16:9 instead of the portrait phone shape */
+  landscape?: boolean;
   minutes: number;
   /** Where each part starts (seconds) */
   chapters: { label: string; at: number }[];
 }
 
 export const GUIDES: Guide[] = [
+  {
+    slug: "what-is-recdraft",
+    title: "What is RecDraft?",
+    description: "A one-minute look at RecDraft for league organizers: setup, draft night and after.",
+    video: "/guide/what-is-recdraft.mp4",
+    captions: "/guide/what-is-recdraft.vtt",
+    poster: "/guide/what-is-recdraft.jpg",
+    landscape: true,
+    minutes: 1,
+    chapters: [],
+  },
   {
     slug: "captain",
     title: "A guide for captains",

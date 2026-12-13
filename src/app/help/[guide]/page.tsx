@@ -19,7 +19,7 @@ export default async function GuidePage({ params }: PageProps<"/help/[guide]">) 
   return (
     <Page title={g.title} back={{ href: "/help", label: "Help" }}>
       <p className="text-neutral-600 dark:text-neutral-400">{g.description}</p>
-      <div className="mx-auto max-w-sm">
+      <div className={g.landscape ? "" : "mx-auto max-w-sm"}>
         <GuideVideo guide={g} className="max-h-[75vh]" />
       </div>
       <p className="text-sm text-neutral-500">Tap CC in the player to turn on captions.</p>

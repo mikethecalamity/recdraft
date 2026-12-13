@@ -17,11 +17,17 @@ export default function HelpPage() {
               className="flex gap-3 rounded-xl border border-neutral-200 p-3 hover:border-emerald-500 dark:border-neutral-800"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- small static poster */}
-              <img src={g.poster} alt="" className="h-24 w-[54px] shrink-0 rounded-md object-cover" />
+              <img
+                src={g.poster}
+                alt=""
+                className={`shrink-0 rounded-md object-cover ${g.landscape ? "h-[72px] w-32" : "h-24 w-[54px]"}`}
+              />
               <span className="space-y-1">
                 <span className="block font-semibold">▶ {g.title}</span>
                 <span className="block text-sm text-neutral-500">{g.description}</span>
-                <span className="block text-xs text-neutral-400">{g.minutes} minutes</span>
+                <span className="block text-xs text-neutral-400">
+                  {g.minutes} minute{g.minutes === 1 ? "" : "s"}
+                </span>
               </span>
             </Link>
           </li>

@@ -32,7 +32,7 @@ export const GuideVideo = forwardRef<{ pause: () => void }, { guide: Guide; auto
       >
         <source src={guide.video} type="video/mp4" />
         <track kind="captions" src={guide.captions} srcLang="en" label="English" />
-        <track kind="chapters" src={guide.chapterFile} srcLang="en" label="Chapters" />
+        {guide.chapterFile && <track kind="chapters" src={guide.chapterFile} srcLang="en" label="Chapters" />}
       </video>
       {guide.chapters.length > 1 && (
         <div
