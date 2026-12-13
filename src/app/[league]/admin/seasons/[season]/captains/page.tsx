@@ -51,8 +51,8 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
         {season.captain_on_team
           ? "Captains play on their team in the round you choose, so they're picked from the Roster; the board fills them in automatically."
           : "Captains coach and don't take a roster spot, so any player in the league can captain (change this in Draft settings)."}{" "}
-        Package-deal partners come from the Roster, and deals show on the Roster page too. Picks limits where a team can land in the draft
-        order (for example 1–4): a shuffled order stays inside it, and a set order has to match it. Changes save as you go.
+        Package-deal partners come from the Roster, and deals show on the Roster page too. Limit pick keeps a team to part of the draft
+        order (for example picks 1–4): a shuffled order stays inside it, and a set order has to match it. Changes save as you go.
       </p>
       <CaptainsEditor
         // Remount when the saved captains change, so a page restored from Next's cache never shows stale data
