@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { SortData } from "@/lib/sort-data";
-import { buildPickOrder, forcedPicks, initialLockedPicks, type SeasonSetup } from "@/lib/draft";
+import { buildPickOrder, forcedPicks, initialLockedPicks, shuffleDraftSlotsWithin, type SeasonSetup } from "@/lib/draft";
 import { withOrder } from "@/lib/mock";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
@@ -73,6 +73,13 @@ function sortNote(id: string, sort: string, data?: SortData): string | undefined
   return undefined;
 }
 
+/** A random order that keeps every captain inside their pick limit (plain shuffle if the limits can't all fit) */
+function randomOrder(teams: { id: string; min?: number | null; max?: number | null }[]): string[] {
+  const ids = teams.map((t) => t.id);
+  const slots = shuffleDraftSlotsWithin(ids, Object.fromEntries(teams.map((t) => [t.id, { min: t.min, max: t.max }])));
+  return slots ? [...ids].sort((a, b) => slots[a] - slots[b]) : shuffled(ids);
+}
+
 function shuffled<T>(items: T[]): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -102,7 +109,8 @@ export function MockDraftEditor({
   sortData,
   setup,
 }: {
-  teams: { id: string; name: string }[];
+  /** min/max: the captain's pick limit ("Picks 1–4") */
+  teams: { id: string; name: string; min?: number | null; max?: number | null }[];
   shape: Omit<BoardShape, "teamCount">;
   /** Everyone up for drafting, plus captains and package deals (locked) */
   players: Record<string, EditorPlayer>;
@@ -462,7 +470,7 @@ function OrderStep({
   onDone,
   startFrom,
 }: {
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; min?: number | null; max?: number | null }[];
   onDone: (order: string[]) => void;
   startFrom?: { label: string; use: () => void };
 }) {
@@ -497,7 +505,7 @@ function OrderStep({
           )}
           <button
             type="button"
-            onClick={() => choose("shuffle", () => onDone(shuffled(teams.map((t) => t.id))))}
+            onClick={() => choose("shuffle", () => onDone(randomOrder(teams)))}
             className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("shuffle")}`}
           >
             <span className="block font-semibold">🎲 Random</span>
@@ -517,6 +525,30 @@ function OrderStep({
   }
 
   const remaining = teams.filter((t) => !order.includes(t.id));
+  // Pick limits, like the real draft's tap-in order: a team is greyed out unless it can take this pick
+  // and everyone left can still fit after it (so a team that must pick here is the only choice)
+  const next = order.length + 1;
+  const fits = (t: (typeof teams)[number]) => {
+    if (next < (t.min ?? 1) || next > (t.max ?? teams.length)) return false;
+    const rest = remaining.filter((r) => r.id !== t.id);
+    if (rest.some((r) => (r.max ?? teams.length) <= next)) return false;
+    const ranges = Object.fromEntries(
+      rest.map((r) => [r.id, { min: Math.max(1, (r.min ?? 1) - next), max: (r.max ?? teams.length) - next }]),
+    );
+    return (
+      !rest.length ||
+      shuffleDraftSlotsWithin(
+        rest.map((r) => r.id),
+        ranges,
+      ) !== null
+    );
+  };
+  const rangeText = (t: (typeof teams)[number]) =>
+    t.min || t.max
+      ? (t.min ?? 1) === (t.max ?? teams.length)
+        ? `Pick #${t.min ?? 1} only`
+        : `Picks ${t.min ?? 1}–${t.max ?? teams.length}`
+      : "";
   return (
     <div className="space-y-4">
       {order.length > 0 && (
@@ -545,10 +577,12 @@ function OrderStep({
               <button
                 key={t.id}
                 type="button"
+                disabled={!fits(t)}
                 onClick={() => setOrder((o) => [...o, t.id])}
-                className="rounded-lg border border-neutral-300 px-4 py-3 text-left font-medium hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40"
+                className="rounded-lg border border-neutral-300 px-4 py-3 text-left font-medium hover:border-emerald-500 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-emerald-950/40"
               >
                 {t.name}
+                {rangeText(t) && <span className="block text-xs font-normal text-neutral-500">{rangeText(t)}</span>}
               </button>
             ))}
           </div>

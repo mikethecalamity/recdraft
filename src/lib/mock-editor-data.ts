@@ -60,7 +60,10 @@ function editorData(data: SeasonData, sort: NameSort, row: { team_order: string[
     initial,
     // For Draft mode's auto-fill (the real draft's "only one possible pick" rule)
     setup: data.setup,
-    teams: data.teams.map((t) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    // With pick limits ("Picks 1–4"), which the mock's Random and Fixed orders keep to
+    teams: data.teams
+      .map((t) => ({ id: t.id, name: t.name, min: t.pick_min ?? null, max: t.pick_max ?? null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     shape: { rounds: season.rounds, format: season.format, reverseFinalRound: season.reverse_final_round },
     players,
     locked,

@@ -157,7 +157,7 @@ export interface CaptainMockData {
   teamId: string;
   /** Their saved mock, if any */
   initial: MockDraft | null;
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; min?: number | null; max?: number | null }[];
   shape: { rounds: number; format: "snake" | "linear"; reverseFinalRound: boolean };
   players: Record<string, { name: string; sortKey?: string; color?: string; note?: string; locked?: boolean; marker?: "captain" | "deal" }>;
   locked: { teamId: string; round: number; playerId: string }[];
