@@ -1,22 +1,33 @@
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { loadBoard } from "@/lib/board-data";
 import { rosterImage } from "@/lib/roster-image";
 import { buildRosterSheet } from "@/lib/roster-sheet";
+import { createAdminClient } from "@/lib/supabase/server";
 
 /**
- * Download rosters: the season's teams as an image (captain on top, players by
- * position, alphabetical, no picks or rounds). Anyone who can see the board can
- * download it, once every pick is in.
+ * Print rosters: the season's teams (captain on top, players by position, alphabetical, no picks
+ * or rounds) as a PNG, GIF or PDF (?as=), or ?as=print to show the image for the print dialog.
+ * Anyone who can see the board can get it, once every pick is in.
  */
-export async function GET(_request: Request, { params }: RouteContext<"/[league]/[season]/rosters">) {
+export async function GET(request: Request, { params }: RouteContext<"/[league]/[season]/rosters">) {
   const { league: leagueSlug, season: seasonSlug } = await params;
+  const as = new URL(request.url).searchParams.get("as") ?? "png";
   const data = await loadBoard(leagueSlug, seasonSlug);
   if (data.season.status !== "complete" && data.season.status !== "locked") {
     return new Response("Rosters are ready once every pick is in.", { status: 404 });
   }
+  // Header colors picked on the Captains page
+  const { data: colors } = await createAdminClient()
+    .from("teams")
+    .select("id, color")
+    .eq("season_id", data.season.id)
+    .returns<{ id: string; color: string | null }[]>();
+  const colorOf = new Map((colors ?? []).map((t) => [t.id, t.color]));
   const members: Record<string, string[]> = {};
   for (const [playerId, teamId] of Object.entries(data.currentTeam)) (members[teamId] ??= []).push(playerId);
   const teams = buildRosterSheet({
-    teams: data.teams.map((t) => ({ id: t.id, name: t.name, captainId: t.captainId, draftSlot: t.slot })),
+    teams: data.teams.map((t) => ({ id: t.id, name: t.name, captainId: t.captainId, draftSlot: t.slot, color: colorOf.get(t.id) })),
     members,
     name: (id) => data.players[id]?.name ?? "Unknown player",
     sortKey: (id) => data.players[id]?.sortKey ?? "",
@@ -25,12 +36,27 @@ export async function GET(_request: Request, { params }: RouteContext<"/[league]
     captainOnTeam: true,
   });
   const image = await rosterImage(`${data.league.name} – ${data.season.name}`, "Made with RecDraft · recdraft.app", teams);
-  const png = await image.arrayBuffer();
-  return new Response(png, {
-    headers: {
-      "Content-Type": "image/png",
-      "Content-Disposition": `attachment; filename="${data.league.slug}-${data.season.slug}-rosters.png"`,
-      "Cache-Control": "no-store",
-    },
-  });
+  const png = Buffer.from(await image.arrayBuffer());
+  const file = `${data.league.slug}-${data.season.slug}-rosters`;
+  const send = (body: Uint8Array, type: string, ext: string, inline = false) =>
+    new Response(body as BodyInit, {
+      headers: {
+        "Content-Type": type,
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${file}.${ext}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+
+  if (as === "gif") return send(await sharp(png).gif().toBuffer(), "image/gif", "gif");
+  if (as === "pdf") {
+    // One page the size of the image, scaled to 8.5 inches wide
+    const pdf = await PDFDocument.create();
+    pdf.setTitle(`${data.league.name} ${data.season.name} rosters`);
+    const img = await pdf.embedPng(png);
+    const w = 612;
+    const h = (img.height / img.width) * w;
+    pdf.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
+    return send(await pdf.save(), "application/pdf", "pdf");
+  }
+  return send(png, "image/png", "png", as === "print");
 }

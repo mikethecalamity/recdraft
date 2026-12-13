@@ -3,7 +3,8 @@
 import { defaultTeamNames } from "@/lib/draft";
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
-import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam } from "../../actions";
+import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam, saveTeamColor } from "../../actions";
+import { TEAM_COLORS } from "@/lib/roster-sheet";
 import { uid } from "@/lib/uid";
 import { PickerSheet } from "@/components/picker-sheet";
 import { ChipGroup } from "@/components/chip-group";
@@ -15,6 +16,8 @@ export interface TeamDraft {
   name: string;
   captainPlayerId: string;
   captainRound: number | null;
+  /** Header color on the printed rosters */
+  color?: string | null;
   /** Allowed picks in the draft order, e.g. 1–4 (null = no limit) */
   pickMin?: number | null;
   pickMax?: number | null;
@@ -84,7 +87,20 @@ export function CaptainsEditor({
     });
     if (result.error) return setError(team.key, result.error);
     setError(team.key);
-    patch(team.key, { id: result.teamId, name: result.name ?? team.name });
+    patch(team.key, { id: result.teamId, name: result.name ?? team.name, ...(result.color ? { color: result.color } : {}) });
+    flash(team.key);
+  }
+
+  async function persistColor(team: TeamDraft, color: string) {
+    const before = team.color;
+    patch(team.key, { color });
+    if (!team.id) return;
+    const result = await saveTeamColor(leagueSlug, seasonSlug, team.id, color);
+    if (result.error) {
+      patch(team.key, { color: before });
+      return setError(team.key, result.error);
+    }
+    setError(team.key);
     flash(team.key);
   }
 
@@ -245,14 +261,17 @@ export function CaptainsEditor({
           {team.id && (
             <label className="block space-y-1">
               <span className="block text-xs font-medium text-neutral-500">Team name</span>
-              <input
-                value={team.name}
-                disabled={!!readOnlyReason}
-                onChange={(e) => patch(team.key, { name: e.target.value })}
-                onBlur={() => persistTeam(teams.find((t) => t.key === team.key)!)}
-                placeholder={defaultNameOf(team.key)}
-                className={`${inputClass} w-full`}
-              />
+              <div className="flex items-center gap-2">
+                <TeamColor color={team.color ?? null} disabled={!!readOnlyReason} onChange={(c) => persistColor(team, c)} />
+                <input
+                  value={team.name}
+                  disabled={!!readOnlyReason}
+                  onChange={(e) => patch(team.key, { name: e.target.value })}
+                  onBlur={() => persistTeam(teams.find((t) => t.key === team.key)!)}
+                  placeholder={defaultNameOf(team.key)}
+                  className={`${inputClass} min-w-0 flex-1`}
+                />
+              </div>
             </label>
           )}
 
@@ -424,6 +443,57 @@ function PickRange({
         >
           ×
         </button>
+      )}
+    </span>
+  );
+}
+
+/** The team's color swatch: tap for the palette (or any color). Only the printed rosters use it. */
+function TeamColor({ color, disabled, onChange }: { color: string | null; disabled: boolean; onChange: (color: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const shown = color ?? "#E5E5E5";
+  return (
+    <span className="relative shrink-0">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Team color"
+        title="Team color (on the printed rosters)"
+        className="block h-9 w-9 rounded-lg border border-neutral-300 disabled:cursor-default dark:border-neutral-700"
+        style={{ background: shown }}
+      />
+      {open && (
+        <>
+          <button type="button" aria-label="Close" className="fixed inset-0 z-20 cursor-default" onClick={() => setOpen(false)} />
+          <span className="absolute left-0 top-full z-30 mt-1 block w-56 rounded-xl border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+            <span className="mb-1.5 block text-xs text-neutral-500">Team color on the printed rosters</span>
+            <span className="grid grid-cols-8 gap-1.5">
+              {TEAM_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={c}
+                  onClick={() => {
+                    setOpen(false);
+                    if (c !== color) onChange(c);
+                  }}
+                  className={`h-6 w-6 rounded-md border ${c === color?.toUpperCase() ? "border-neutral-900 ring-2 ring-emerald-500 dark:border-white" : "border-black/10"}`}
+                  style={{ background: c }}
+                />
+              ))}
+            </span>
+            <label className="mt-2 flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+              <input
+                type="color"
+                value={shown.toLowerCase()}
+                onChange={(e) => onChange(e.target.value)}
+                className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              Any color
+            </label>
+          </span>
+        </>
       )}
     </span>
   );

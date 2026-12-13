@@ -47,7 +47,7 @@ export interface SheetTeam {
 }
 
 export function buildRosterSheet(input: {
-  teams: { id: string; name: string; captainId: string; draftSlot: number | null }[];
+  teams: { id: string; name: string; captainId: string; draftSlot: number | null; color?: string | null }[];
   /** Player ids on each team (after trades), captain included */
   members: Record<string, string[]>;
   name: (playerId: string) => string;
@@ -62,7 +62,7 @@ export function buildRosterSheet(input: {
   const byKey = (a: string, b: string) => keyOf(a).localeCompare(keyOf(b), undefined, { sensitivity: "base" });
   const ordered = [...input.teams].sort((a, b) => (a.draftSlot ?? 999) - (b.draftSlot ?? 999) || a.name.localeCompare(b.name));
   return ordered.map((t, i) => {
-    const color = TEAM_COLORS[i % TEAM_COLORS.length];
+    const color = /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color! : TEAM_COLORS[i % TEAM_COLORS.length];
     const players = (input.members[t.id] ?? []).filter((id) => id !== t.captainId);
     const captainPos = t.captainId ? input.positions.find((p) => p.id === input.positionOf(t.captainId)) : undefined;
     const groups = input.positions.length

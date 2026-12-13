@@ -137,6 +137,8 @@ export interface Season extends DraftSettingsRow {
 export interface Team {
   id: string;
   season_id: string;
+  /** Header color on the printed rosters (Captains page) */
+  color?: string | null;
   /** Shown name: the custom name, or "Team <captain's first name>" */
   name: string;
   /** False when no name was set and `name` is the default */

@@ -137,6 +137,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       someone's own mock (seasons.official_mock_id, shown live); BVLA's guest-made official moved to Steve's own mock
 - [x] Guests on the board: email first (a player on file is recognised, no name), confirm it by email, then the mock opens
       and its link is emailed; the board waits and moves on by itself
+- [x] Print rosters menu (PNG, GIF, PDF, Print…) and team colors picked on the Captains page (used only on the printout)
 - [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
       decide whether to allow it, merge them, or count only one toward xRank
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);

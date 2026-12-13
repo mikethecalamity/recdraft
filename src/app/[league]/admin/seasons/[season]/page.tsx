@@ -1,4 +1,5 @@
 import { nameSortOf } from "@/lib/name-sort";
+import { PrintRosters } from "@/components/print-rosters";
 import { captainFirstNames } from "@/lib/captain-names";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
@@ -170,14 +171,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           </a>
         )}
         {(season.status === "complete" || season.status === "locked") && (
-          <a
+          <PrintRosters
             href={`/${league.slug}/${season.slug}/rosters`}
-            download
             className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-            title="The teams as an image: captain on top, players by position, no picks or rounds"
-          >
-            Download rosters ⤓
-          </a>
+            title="The teams: captain on top, players by position, no picks or rounds"
+          />
         )}
       </div>
       {/* The season's winner, once the draft is final (imported and archived seasons too) */}

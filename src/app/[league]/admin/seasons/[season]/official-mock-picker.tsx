@@ -73,8 +73,8 @@ export function OfficialMockPicker({
               >
                 <span className="w-4 text-emerald-600">{current ? "✓" : ""}</span>
                 <span className="flex-1 truncate">
-                  {m.badge && <span className="mr-1">{m.badge}</span>}
                   {m.name}
+                  {m.badge && <span className="ml-1">{m.badge}</span>}
                 </span>
               </button>
             );

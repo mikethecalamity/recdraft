@@ -1,5 +1,6 @@
 "use server";
 
+import { TEAM_COLORS } from "@/lib/roster-sheet";
 import { newToken } from "@/lib/token";
 import { accountFullName } from "@/lib/account-name";
 import { shareTokenOf } from "@/lib/board-data";
@@ -566,7 +567,7 @@ export async function saveTeam(
   leagueSlug: string,
   seasonSlug: string,
   input: { teamId?: string; captainPlayerId: string; captainRound: number | null; name?: string },
-): Promise<{ teamId?: string; name?: string; error?: string }> {
+): Promise<{ teamId?: string; name?: string; color?: string; error?: string }> {
   const ctx = await seasonCtx(leagueSlug, seasonSlug);
   if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   const db = createAdminClient();
@@ -620,6 +621,7 @@ export async function saveTeam(
   }
 
   const before = await teamState(input.teamId, ctx.seasonId);
+  let newColor: string | undefined;
   if (input.teamId) {
     const update = renameOnly ? { name } : { name, captain_player_id: player.id, captain_round: input.captainRound };
     const { error } = await db.from("teams").update(update).eq("id", input.teamId).eq("season_id", ctx.seasonId);
@@ -630,12 +632,20 @@ export async function saveTeam(
     if ((count ?? 0) >= ctx.teamCount) {
       return { error: `This season has ${ctx.teamCount} teams, and they all have captains. Change Teams in Draft settings to add more.` };
     }
-    const { data, error } = await db
-      .from("teams")
-      .insert({ season_id: ctx.seasonId, name, captain_player_id: player.id, captain_round: input.captainRound })
-      .select("id")
-      .single<{ id: string }>();
-    if (error) return { error: error.code === "23505" ? "They're already captaining a team." : "Couldn't add the captain." };
+    // The next roster color no other team has yet
+    const { data: used } = await db.from("teams").select("color").eq("season_id", ctx.seasonId).returns<{ color: string | null }[]>();
+    const taken = new Set((used ?? []).map((t) => t.color?.toUpperCase()));
+    const color = TEAM_COLORS.find((c) => !taken.has(c)) ?? TEAM_COLORS[(count ?? 0) % TEAM_COLORS.length];
+    newColor = color;
+    const row = { season_id: ctx.seasonId, name, captain_player_id: player.id, captain_round: input.captainRound, color };
+    let { data, error } = await db.from("teams").insert(row).select("id").single<{ id: string }>();
+    // Before the color column lands
+    if (error?.code === "PGRST204") {
+      const { color: _color, ...rest } = row;
+      void _color;
+      ({ data, error } = await db.from("teams").insert(rest).select("id").single<{ id: string }>());
+    }
+    if (error || !data) return { error: error?.code === "23505" ? "They're already captaining a team." : "Couldn't add the captain." };
     input.teamId = data.id;
   }
   if (bringAlong.length) {
@@ -647,7 +657,20 @@ export async function saveTeam(
     dedupeMinutes: 10,
     changes: await captainChanges(before, await teamState(input.teamId, ctx.seasonId)),
   });
-  return { teamId: input.teamId, name: name ?? "" };
+  return { teamId: input.teamId, name: name ?? "", color: newColor };
+}
+
+/** A team's header color on the printed rosters (used nowhere else) */
+export async function saveTeamColor(leagueSlug: string, seasonSlug: string, teamId: string, color: string): Promise<{ error?: string }> {
+  const ctx = await seasonCtx(leagueSlug, seasonSlug);
+  if (ctx.archived) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return { error: "Pick a color." };
+  const { error } = await createAdminClient()
+    .from("teams")
+    .update({ color: color.toUpperCase() })
+    .eq("id", teamId)
+    .eq("season_id", ctx.seasonId);
+  return error ? { error: "Couldn't save the color." } : {};
 }
 
 export async function deleteTeam(leagueSlug: string, seasonSlug: string, teamId: string): Promise<{ error?: string }> {

@@ -243,12 +243,13 @@ function PersonalSection({
             <li key={m.id} className="flex items-center justify-between gap-3 py-2">
               <span className="min-w-0">
                 <span className="font-medium">
+                  {m.name}
                   {m.kind === "admin" && (
                     <span title="Admin" aria-label="Admin">
-                      Ⓐ{" "}
+                      {" "}
+                      Ⓐ
                     </span>
                   )}
-                  {m.name}
                   {season.official_mock_id === m.id && (
                     <span className="ml-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-300">
                       Official
@@ -261,7 +262,11 @@ function PersonalSection({
                   )}
                 </span>
                 <span className="block text-xs text-neutral-500">
-                  {m.verified_at === null ? "Waiting for email verification" : m.picks.length ? status(m.picks, m.updated_at) : "No picks yet"}
+                  {m.verified_at === null
+                    ? "Waiting for email verification"
+                    : m.picks.length
+                      ? status(m.picks, m.updated_at)
+                      : "No picks yet"}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-3 text-sm">

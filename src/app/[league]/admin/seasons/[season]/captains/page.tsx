@@ -36,6 +36,7 @@ async function Captains({ params }: { params: PageProps<"/[league]/admin/seasons
     name: t.custom_name ? t.name : "",
     captainPlayerId: t.captain_player_id,
     captainRound: t.captain_round,
+    color: t.color ?? null,
     pickMin: t.pick_min ?? null,
     pickMax: t.pick_max ?? null,
     deals: data.deals

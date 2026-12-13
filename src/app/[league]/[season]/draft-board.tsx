@@ -1,5 +1,6 @@
 "use client";
 
+import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
 import { Trophy, WithTrophies } from "@/components/trophy";
 import { PickStatsList } from "@/components/pick-stats";
@@ -183,13 +184,10 @@ export function DraftBoard({
               {(season.status === "complete" || season.status === "locked") && !data.viaShareLink && (
                 <>
                   {(season.dates || season.linkUrl) && " · "}
-                  <a
+                  <PrintRosters
                     href={`/${league.slug}/${season.slug}/rosters`}
-                    download
                     className="text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    Download rosters ⤓
-                  </a>
+                  />
                 </>
               )}
             </p>

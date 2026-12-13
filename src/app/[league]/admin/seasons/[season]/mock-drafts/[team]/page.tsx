@@ -25,7 +25,7 @@ async function CaptainMock({ params }: Pick<PageProps<"/[league]/admin/seasons/[
     ? { data: null }
     : await createAdminClient().from("personal_mocks").select("name, kind").eq("id", team).maybeSingle<{ name: string; kind: string }>();
   const teamName =
-    data.teams.find((t) => t.id === team)?.name ?? (personal ? `${personal.kind === "admin" ? "Ⓐ " : ""}${personal.name}` : "This team");
+    data.teams.find((t) => t.id === team)?.name ?? (personal ? `${personal.name}${personal.kind === "admin" ? " Ⓐ" : ""}` : "This team");
   return (
     <Page title={`${teamName}'s mock draft`} back={{ href: `/${slug}/admin/seasons/${season}/mock-drafts`, label: "Mock drafts" }}>
       <p className="-mt-2 text-sm text-neutral-500">
