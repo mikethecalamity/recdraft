@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { invitePersonalMock, openMyOwnMock, personalMockLink, removePersonalMock } from "../../actions";
+import { invitePersonalMock, openMyOwnMock, personalMockLink, removePersonalMock, resendPersonalMock } from "../../actions";
 
 type Person = { id: string; name: string; email: boolean; phone: boolean };
 type Texting = { ready: boolean; reason: string };
@@ -34,22 +34,25 @@ export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string;
   );
 }
 
-/** Copy link · Remove, for one invited person's (or admin's) mock */
+/** Copy link (read-only) · Resend link (invited people: their editable link, by email or text) · Remove */
 export function PersonalMockActions({
   leagueSlug,
   seasonSlug,
   id,
   name,
+  invited,
 }: {
   leagueSlug: string;
   seasonSlug: string;
   id: string;
   name: string;
+  invited: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <span className="flex shrink-0 items-center gap-3 text-sm">
+    <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm">
       <button
         type="button"
         onClick={() =>
@@ -65,10 +68,38 @@ export function PersonalMockActions({
             }
           })
         }
+        title="A read-only view, for league admins"
         className="text-emerald-700 hover:underline dark:text-emerald-400"
       >
         {copied ? "Copied ✓" : "Copy link"}
       </button>
+      {invited && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            confirm(`Send ${name} their mock draft link again?`) &&
+            start(async () => {
+              const r = await resendPersonalMock(leagueSlug, seasonSlug, id);
+              setNote(
+                r.error ??
+                  ([
+                    r.emailed && `Emailed ${r.emailed}`,
+                    r.texted && `Texted ${r.texted}`,
+                    r.emailError && `Email: ${r.emailError}`,
+                    r.textError && `Text: ${r.textError}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") ||
+                    "Sent"),
+              );
+            })
+          }
+          className="text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400"
+        >
+          Resend link
+        </button>
+      )}
       <button
         type="button"
         disabled={pending}
@@ -82,6 +113,7 @@ export function PersonalMockActions({
       >
         Remove
       </button>
+      {note && <span className="basis-full text-right text-xs text-neutral-500">{note}</span>}
     </span>
   );
 }

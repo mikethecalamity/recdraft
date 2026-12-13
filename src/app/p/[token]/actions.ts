@@ -27,7 +27,7 @@ export async function savePersonalMock(token: string, order: string[], picks: Mo
   const found = await personalMockByToken(token);
   if (!found) return { error: "This link no longer works." };
   const { db, mock, season } = found;
-  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts close when the real draft starts." };
+  if (season.status === "locked" || season.archived_at) return { error: "Mock drafts close when the draft is locked." };
   const data = await loadSeasonData(db, season);
   const teamIds = data.teams.map((t) => t.id);
   if (order.length !== teamIds.length || new Set(order).size !== order.length || !order.every((id) => teamIds.includes(id))) {
@@ -56,6 +56,7 @@ export async function savePersonalMock(token: string, order: string[], picks: Mo
 export async function clearPersonalMock(token: string): Promise<{ error?: string }> {
   const found = await personalMockByToken(token);
   if (!found) return { error: "This link no longer works." };
+  if (found.season.status === "locked" || found.season.archived_at) return { error: "Mock drafts close when the draft is locked." };
   const { error } = await found.db.from("personal_mocks").update({ team_order: [], picks: [], updated_at: null }).eq("id", found.mock.id);
   if (error) return { error: "Couldn't delete it." };
   refresh();

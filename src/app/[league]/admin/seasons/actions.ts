@@ -1217,7 +1217,7 @@ export async function invitePersonalMock(
 ): Promise<{ error?: string; link?: string; emailed?: string; texted?: string; emailError?: string; textError?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts close when the draft starts." };
+  if (season.status === "locked" || season.archived_at) return { error: "Mock drafts close when the draft is locked." };
   const db = createAdminClient();
   let name = (input.name ?? "").trim();
   let email = (input.email ?? "").trim().toLowerCase();
@@ -1269,13 +1269,29 @@ export async function invitePersonalMock(
     });
     if (error) return { error: "Couldn't make the invite." };
   }
+  const result = await sendPersonalLink(league, season, { token, name, email, phone }, byEmail, byText);
+  await logAdminAction(league, user, "own_mock_invited", { seasonId: season.id, detail: { name } });
+  refresh();
+  return result;
+}
+
+/** Emails and/or texts someone their personal mock draft link */
+async function sendPersonalLink(
+  league: { name: string; slug: string },
+  season: { name: string },
+  row: { token: string; name: string; email: string; phone: string },
+  byEmail: boolean,
+  byText: boolean,
+) {
+  const { token, name, email, phone } = row;
   const link = `${await linkOrigin()}/p/${token}`;
   const first = name.split(" ")[0];
-  const result: { link: string; emailed?: string; texted?: string; emailError?: string; textError?: string } = { link };
+  // The editable link goes out only by email or text, never back to the page
+  const result: { emailed?: string; texted?: string; emailError?: string; textError?: string } = {};
   if (byEmail) {
     const subject = `Make your own mock draft: ${league.name} ${season.name}`;
-    const text = `Hi ${first}!\n\nYou're invited to make your own mock draft for the ${league.name} ${season.name} draft. Put players where you think they'll go. Only you and the league admins see it, and you can change it until the real draft starts.\n\n${link}`;
-    const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#171717"><p style="font-size:22px;font-weight:800;margin:0 0 24px">${escapeHtml(league.name)}</p><h1 style="font-size:20px;margin:0 0 12px">Hi ${escapeHtml(first)}! Make your own ${escapeHtml(season.name)} mock draft</h1><p style="font-size:15px;line-height:1.5;margin:0 0 24px">Put players where you think they'll go. Only you and the league admins see it, and you can change it until the real draft starts.</p><p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">Make my mock draft</a></p><p style="font-size:13px;line-height:1.5;color:#737373;margin:0">This link is just for you, so keep it to yourself. Sent by RecDraft for ${escapeHtml(league.name)}.</p></div>`;
+    const text = `Hi ${first}!\n\nYou're invited to make your own mock draft for the ${league.name} ${season.name} draft. Put players where you think they'll go. Only you and the league admins see it, and you can change it until the draft is locked.\n\n${link}`;
+    const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#171717"><p style="font-size:22px;font-weight:800;margin:0 0 24px">${escapeHtml(league.name)}</p><h1 style="font-size:20px;margin:0 0 12px">Hi ${escapeHtml(first)}! Make your own ${escapeHtml(season.name)} mock draft</h1><p style="font-size:15px;line-height:1.5;margin:0 0 24px">Put players where you think they'll go. Only you and the league admins see it, and you can change it until the draft is locked.</p><p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">Make my mock draft</a></p><p style="font-size:13px;line-height:1.5;color:#737373;margin:0">This link is just for you, so keep it to yourself. Sent by RecDraft for ${escapeHtml(league.name)}.</p></div>`;
     const sent = await sendEmail({ from: leagueSender(league), to: email, subject, text, html });
     if (sent.error) result.emailError = sent.error;
     else result.emailed = email;
@@ -1286,8 +1302,6 @@ export async function invitePersonalMock(
     if (sent.error) result.textError = sent.error;
     else result.texted = phone;
   }
-  await logAdminAction(league, user, "own_mock_invited", { seasonId: season.id, detail: { name } });
-  refresh();
   return result;
 }
 
@@ -1295,7 +1309,7 @@ export async function invitePersonalMock(
 export async function openMyOwnMock(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts close when the draft starts." };
+  if (season.status === "locked" || season.archived_at) return { error: "Mock drafts close when the draft is locked." };
   const db = createAdminClient();
   const { data: mine } = await db
     .from("personal_mocks")
@@ -1341,5 +1355,37 @@ export async function personalMockLink(leagueSlug: string, seasonSlug: string, i
     .eq("id", id)
     .eq("season_id", season.id)
     .maybeSingle<{ token: string }>();
-  return data ? { link: `${await linkOrigin()}/p/${data.token}` } : { error: "Not found." };
+  // Read-only: the editable link only goes out through Resend link
+  return data ? { link: `${await linkOrigin()}/${league.slug}/admin/seasons/${season.slug}/mock-drafts/${id}` } : { error: "Not found." };
+}
+
+/** Sends an invited person their editable link again (email and/or text, whatever's on file) */
+export async function resendPersonalMock(
+  leagueSlug: string,
+  seasonSlug: string,
+  id: string,
+): Promise<{ error?: string; emailed?: string; texted?: string; emailError?: string; textError?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status === "locked" || season.archived_at) return { error: "Mock drafts close when the draft is locked." };
+  const { data: row } = await createAdminClient()
+    .from("personal_mocks")
+    .select("token, name, email, phone, kind")
+    .eq("id", id)
+    .eq("season_id", season.id)
+    .maybeSingle<{ token: string; name: string; email: string | null; phone: string | null; kind: string }>();
+  if (!row || row.kind !== "guest") return { error: "Not found." };
+  const texting = await textingStatus();
+  const byEmail = !!row.email;
+  const byText = !!row.phone && texting.ready && !!toE164(row.phone);
+  if (!byEmail && !byText) return { error: `There's no email${texting.ready ? " or phone" : ""} on file for ${row.name}.` };
+  const result = await sendPersonalLink(
+    league,
+    season,
+    { token: row.token, name: row.name, email: row.email ?? "", phone: row.phone ?? "" },
+    byEmail,
+    byText,
+  );
+  await logAdminAction(league, user, "own_mock_invited", { seasonId: season.id, detail: { name: row.name, resent: true } });
+  return result;
 }

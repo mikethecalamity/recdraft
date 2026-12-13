@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadBoard } from "@/lib/board-data";
+import { createAdminClient } from "@/lib/supabase/server";
 import { MockDraftView } from "../../../../../[season]/draft-board";
 
 export const metadata = { title: "Captain's mock draft" };
@@ -19,11 +20,16 @@ async function CaptainMock({ params }: Pick<PageProps<"/[league]/admin/seasons/[
   const { league: slug, season, team } = await params;
   await requireLeagueAdmin(slug);
   const data = await loadBoard(slug, season, { captainMockOf: team });
-  const teamName = data.teams.find((t) => t.id === team)?.name ?? "This team";
+  // A captain's team, or someone else's own mock (invited, or an admin's)
+  const { data: personal } = data.teams.some((t) => t.id === team)
+    ? { data: null }
+    : await createAdminClient().from("personal_mocks").select("name, kind").eq("id", team).maybeSingle<{ name: string; kind: string }>();
+  const teamName =
+    data.teams.find((t) => t.id === team)?.name ?? (personal ? `${personal.kind === "admin" ? "Ⓐ " : ""}${personal.name}` : "This team");
   return (
     <Page title={`${teamName}'s mock draft`} back={{ href: `/${slug}/admin/seasons/${season}/mock-drafts`, label: "Mock drafts" }}>
       <p className="-mt-2 text-sm text-neutral-500">
-        {data.season.name} · the captain&apos;s own practice draft, updated{" "}
+        {data.season.name} · {personal ? "their" : "the captain’s"} own practice draft, updated{" "}
         {data.mock ? new Date(data.mock.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}. Tap a player to
         see their card.
       </p>

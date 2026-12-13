@@ -210,7 +210,8 @@ function PersonalSection({
   people: { id: string; name: string; email: boolean; phone: boolean }[];
   texting: { ready: boolean; reason: string };
 }) {
-  const open = season.status === "setup" && !season.archived_at;
+  // Others' own mocks stay editable until the draft is locked
+  const open = season.status !== "locked" && !season.archived_at;
   const sorted = [...mocks].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
@@ -254,7 +255,9 @@ function PersonalSection({
                     View
                   </Link>
                 )}
-                {open && <PersonalMockActions leagueSlug={league} seasonSlug={season.slug} id={m.id} name={m.name} />}
+                {open && (
+                  <PersonalMockActions leagueSlug={league} seasonSlug={season.slug} id={m.id} name={m.name} invited={m.kind === "guest"} />
+                )}
               </span>
             </li>
           ))}
