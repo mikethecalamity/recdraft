@@ -209,8 +209,8 @@ export function CaptainsEditor({
                 />
               </div>
               {captainOnTeam && (
-                <div className="block space-y-1">
-                  <span className="block text-xs font-medium text-neutral-500">Captain&apos;s round</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-neutral-500">Round</span>
                   <ChipGroup
                     label="Captain's round"
                     value={team.captainRound}
