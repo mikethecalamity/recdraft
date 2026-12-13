@@ -11,7 +11,7 @@ export const LEGAL = {
   /** Email for legal and privacy notices, e.g. "privacy@recdraft.app" */
   noticeEmail: "",
   /** Shown at the top of both pages */
-  updated: "December 11, 2026",
+  updated: "December 12, 2026",
 };
 
 /** "RecDraft" or "RecDraft LLC (“RecDraft”)" */

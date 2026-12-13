@@ -32,16 +32,22 @@ export default function PrivacyPage() {
               extra fields the league tracks, positions, teams, draft picks, trades and draft history across seasons
             </li>
             <li>
-              <span className="font-medium">Activity in the app:</span> who made a pick or a trade, captains&apos; private draft lists, and
-              when RecDraft staff open a league that isn&apos;t theirs
+              <span className="font-medium">Activity in the app:</span> who made a pick or a trade, captains&apos; private draft lists and
+              mock drafts, and when RecDraft staff open a league that isn&apos;t theirs
+            </li>
+            <li>
+              <span className="font-medium">A league activity log:</span> when a league&apos;s draft boards are viewed, when captains and
+              admins sign in, and actions like picks, trades and mock drafts. Each entry records the time, the IP address, a rough location
+              worked out from that IP address (city and region), and the browser and device type. Board views are recorded at most once per
+              visitor every half hour.
             </li>
             <li>
               <span className="font-medium">Messages</span> you send us through the contact or request-access forms
             </li>
             <li>
               <span className="font-medium">Technical information</span> needed to run and protect the site: login cookies, a scrambled
-              version of your IP address to stop form spam, and standard server logs (like IP address, browser and time) kept by our
-              providers for security
+              version of your IP address to stop form spam (separate from the activity log above), and standard server logs (like IP
+              address, browser and time) kept by our providers for security
             </li>
           </ul>
         </LegalSection>
@@ -50,6 +56,7 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1 pl-5">
             <li>To run RecDraft: show draft boards, let admins and captains do their jobs, and send login links and account emails</li>
             <li>To keep it secure, prevent abuse and fix problems</li>
+            <li>To show league admins how their league is being used (the activity log)</li>
             <li>To answer your messages and requests</li>
             <li>To meet legal obligations</li>
           </ul>
@@ -68,6 +75,10 @@ export default function PrivacyPage() {
             <li>
               <span className="font-medium">Phone numbers and emails</span> are never public. Only that league&apos;s admins and captains
               can see them.
+            </li>
+            <li>
+              <span className="font-medium">League admins</span> can see their league&apos;s activity log (including IP addresses, rough
+              locations and devices) and the mock drafts their captains make.
             </li>
             <li>
               <span className="font-medium">RecDraft staff</span> can see any league&apos;s information when needed to help or keep the site
@@ -127,6 +138,7 @@ export default function PrivacyPage() {
             <li>League information stays as long as the league keeps it. When an admin deletes something, it&apos;s removed.</li>
             <li>Accounts stay until you ask us to delete them, or until we close an inactive or rule-breaking account.</li>
             <li>Contact messages are kept as long as needed to deal with them.</li>
+            <li>Activity log entries are deleted after 90 days.</li>
             <li>Deleted information can stay in our providers&apos; backups and logs for a limited time before it&apos;s cleared.</li>
           </ul>
         </LegalSection>
