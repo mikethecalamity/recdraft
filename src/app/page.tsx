@@ -46,7 +46,8 @@ export default function Home({ searchParams }: PageProps<"/">) {
         </p>
       </section>
 
-      <Suspense fallback={<RunLeague signedIn={false} />}>
+      {/* Holds the space while we check who's signed in, so the logged-out card never flashes for admins */}
+      <Suspense fallback={<div aria-hidden className="min-h-36" />}>
         <RunLeagueForViewer />
       </Suspense>
     </main>
