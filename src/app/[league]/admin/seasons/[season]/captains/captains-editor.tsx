@@ -209,9 +209,10 @@ export function CaptainsEditor({
                 />
               </div>
               {captainOnTeam && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-neutral-500">Round</span>
+                <div className="flex items-start gap-2">
+                  <span className="shrink-0 pt-2 text-xs font-medium text-neutral-500">Round</span>
                   <ChipGroup
+                    className="min-w-0 flex-1"
                     label="Captain's round"
                     value={team.captainRound}
                     disabled={!setupOpen || !team.captainPlayerId}
@@ -281,9 +282,10 @@ export function CaptainsEditor({
                     {setupOpen && <TrashButton label="Remove package deal" onClick={() => dropDeal(team, d.key)} />}
                   </div>
                   {d.playerId && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-neutral-500">Round</span>
+                    <div className="flex items-start gap-2">
+                      <span className="shrink-0 pt-2 text-xs font-medium text-neutral-500">Round</span>
                       <ChipGroup
+                        className="min-w-0 flex-1"
                         label="Package deal round"
                         value={d.round}
                         disabled={!setupOpen}

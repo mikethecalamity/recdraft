@@ -9,15 +9,17 @@ export function ChipGroup({
   value,
   onChange,
   disabled,
+  className = "",
 }: {
   label: string;
   options: ChipOption[];
   value: number | null;
   onChange: (value: number | null) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={label} className={`flex flex-wrap gap-1.5 ${className}`}>
       {options.map((o) => {
         const on = o.value === value;
         return (
