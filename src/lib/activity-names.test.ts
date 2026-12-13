@@ -46,6 +46,8 @@ describe("actorName", () => {
   it("names admins linked to a player", () => {
     expect(actorName(row({ actor_type: "admin", actor_label: "sam@example.com", user_id: "u1" }), lookup)).toBe("Sam Dunwick (admin)");
     expect(actorName(row({ actor_type: "admin", actor_label: "other@example.com", user_id: "u2" }), lookup)).toBeNull();
+    const withNames = { ...lookup, adminNames: new Map([["u2", "Lee Harrowgate"]]) };
+    expect(actorName(row({ actor_type: "admin", user_id: "u2" }), withNames)).toBe("Lee Harrowgate (admin)");
   });
   it("leaves everyone else alone", () => {
     expect(actorName(row({ actor_type: "public" }), lookup)).toBeNull();

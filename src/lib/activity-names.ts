@@ -18,6 +18,8 @@ export interface ActorLookup {
   playerNames: Map<string, string>;
   /** Admin's user id → the player they're linked to in this league */
   adminPlayer: Map<string, string>;
+  /** Admin's user id → the first and last name on their login */
+  adminNames?: Map<string, string>;
 }
 
 /** The person's name with their role, or null when we don't know who it was. */
@@ -30,7 +32,7 @@ export function actorName(row: ActorRow, lookup: ActorLookup): string | null {
   }
   if (row.actor_type === "admin" && row.user_id) {
     const id = lookup.adminPlayer.get(row.user_id);
-    const name = id && lookup.playerNames.get(id);
+    const name = (id && lookup.playerNames.get(id)) || lookup.adminNames?.get(row.user_id);
     return name ? `${name} (admin)` : null;
   }
   return null;

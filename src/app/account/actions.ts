@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
+import { parseAccountName } from "@/lib/account-name";
 
 /** Sets or changes the signed-in user's password. */
 export async function setPassword(_: FormState, formData: FormData): Promise<FormState> {
@@ -31,4 +32,17 @@ export async function setPassword(_: FormState, formData: FormData): Promise<For
   if (league === "admin") redirect("/admin"); // approved to start a league
   if (/^[a-z0-9-]+$/.test(league)) redirect(`/${league}/admin`);
   return { message: "Password saved. You can now log in with your email and password." };
+}
+
+/** Saves the signed-in user's first and last name (shown on Activity and Admins). */
+export async function saveAccountName(_: FormState, formData: FormData): Promise<FormState> {
+  await requireUser();
+  const name = parseAccountName(formData.get("first_name"), formData.get("last_name"));
+  if ("error" in name) return { error: name.error };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ data: { first_name: name.first, last_name: name.last } });
+  if (error) return { error: "Couldn't save your name." };
+  // Sent here to add it before using the admin pages: back to them
+  if (formData.get("then") === "admin") redirect("/admin");
+  return { message: "Saved." };
 }

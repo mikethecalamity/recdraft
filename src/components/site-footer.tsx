@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { getUser } from "@/lib/auth";
 import { viewerIsSiteAdmin } from "@/lib/site-admin";
 import { ThemeToggle } from "./theme-toggle";
 import { Beta } from "./beta";
@@ -11,6 +12,24 @@ async function SiteAdminLink() {
   return (
     <Link href="/system" className="font-medium text-violet-700 hover:underline dark:text-violet-400">
       Site admin
+    </Link>
+  );
+}
+
+function LoginLink() {
+  return (
+    <Link href="/admin" className="hover:underline">
+      Login
+    </Link>
+  );
+}
+
+/** Login, or Account once signed in (reads the session, so it streams in after the page). */
+async function AccountLink() {
+  if (!(await getUser())) return <LoginLink />;
+  return (
+    <Link href="/account" className="hover:underline">
+      Account
     </Link>
   );
 }
@@ -42,9 +61,9 @@ export function SiteFooter() {
         <Link href="/privacy" className="hover:underline">
           Privacy
         </Link>
-        <Link href="/admin" className="hover:underline">
-          Login
-        </Link>
+        <Suspense fallback={<LoginLink />}>
+          <AccountLink />
+        </Suspense>
         <Suspense fallback={null}>
           <SiteAdminLink />
         </Suspense>

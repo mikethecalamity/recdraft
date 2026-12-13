@@ -1,3 +1,4 @@
+import { accountFullName } from "@/lib/account-name";
 import type { Metadata } from "next";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
@@ -56,7 +57,7 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
   const admins = await Promise.all(
     (rows ?? []).map(async (r) => {
       const { data } = await db.auth.admin.getUserById(r.user_id);
-      return { ...r, email: data.user?.email ?? "(unknown)" };
+      return { ...r, email: data.user?.email ?? "(unknown)", name: accountFullName(data.user) };
     }),
   );
   const owners = admins.filter((a) => a.role === "owner").length;
@@ -76,9 +77,10 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
             <li key={a.user_id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
               <span className="min-w-0">
                 <span className="block truncate font-medium">
-                  {a.email}
+                  {a.name ?? a.email}
                   {a.user_id === user.id && <span className="text-neutral-500"> (you)</span>}
                 </span>
+                {a.name && <span className="block truncate text-sm text-neutral-500">{a.email}</span>}
                 <span
                   className={`text-xs font-semibold uppercase tracking-wide ${a.role === "owner" ? "text-amber-600 dark:text-amber-400" : "text-neutral-500"}`}
                 >

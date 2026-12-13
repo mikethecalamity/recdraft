@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import { accountName } from "./account-name";
 import { createClient } from "./supabase/server";
 import type { AdminRole, League } from "./types";
 
@@ -14,6 +15,13 @@ export const getUser = cache(async () => {
 export async function requireUser() {
   const user = await getUser();
   if (!user) redirect("/admin/login");
+  return user;
+}
+
+/** Admin pages: anyone who hasn't given their first and last name goes to Account first. */
+export async function requireNamedUser() {
+  const user = await requireUser();
+  if (!accountName(user)) redirect("/account?name=1");
   return user;
 }
 

@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
-import { Card, Field, Page } from "@/components/ui";
+import { Card, Field, Input, Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { setPassword } from "./actions";
+import { saveAccountName, setPassword } from "./actions";
+import { accountName } from "@/lib/account-name";
+import { createClient } from "@/lib/supabase/server";
 import { PasswordInput } from "@/components/password-input";
 
 export const metadata = { title: "Account" };
@@ -19,7 +21,11 @@ export default function AccountPage({ searchParams }: PageProps<"/account">) {
 
 async function Account({ searchParams }: { searchParams: PageProps<"/account">["searchParams"] }) {
   const user = await requireUser();
-  const { reset, welcome } = await searchParams;
+  const { reset, welcome, name: askName } = await searchParams;
+  const saved = accountName(user);
+  // No name yet: suggest the player they're linked to in one of their leagues
+  const suggested = saved ?? (await linkedPlayerName(user.id));
+  const mustName = !saved && askName === "1";
   const league = typeof welcome === "string" && /^[a-z0-9-]+$/.test(welcome) ? welcome : null;
   return (
     <>
@@ -45,6 +51,27 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
           You&apos;re logged in. Choose a new password below.
         </p>
       )}
+      {mustName && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          Add your first and last name to keep going. Other admins see it on the Activity and Admins pages.
+        </p>
+      )}
+      <Card title="Your name">
+        <ActionForm action={saveAccountName}>
+          {mustName && <input type="hidden" name="then" value="admin" />}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="First name">
+              <Input name="first_name" autoComplete="given-name" required maxLength={60} defaultValue={suggested?.first ?? ""} />
+            </Field>
+            <Field label="Last name">
+              <Input name="last_name" autoComplete="family-name" required maxLength={60} defaultValue={suggested?.last ?? ""} />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <SubmitButton>Save name</SubmitButton>
+          </div>
+        </ActionForm>
+      </Card>
       <Card title="Email">
         <p>{user.email}</p>
       </Card>
@@ -70,4 +97,17 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
       </Card>
     </>
   );
+}
+
+/** The player this login is linked to ("Also a player") in any of their leagues, if any. */
+async function linkedPlayerName(userId: string): Promise<{ first: string; last: string } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("league_admins")
+    .select("players(first_name, last_name)")
+    .eq("user_id", userId)
+    .not("player_id", "is", null)
+    .limit(1)
+    .maybeSingle<{ players: { first_name: string; last_name: string } | null }>();
+  return data?.players ? { first: data.players.first_name, last: data.players.last_name } : null;
 }

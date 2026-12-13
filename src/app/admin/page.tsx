@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { TextingBanner } from "@/components/texting-banner";
 import { Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { accountName } from "@/lib/account-name";
+import { redirect } from "next/navigation";
 import { claimInvites } from "@/lib/invites";
 import { photoUrl } from "@/lib/photos";
 import { isSiteAdmin, openMessageCount } from "@/lib/site-admin";
@@ -41,6 +43,10 @@ async function Leagues() {
     .map((row) => row.leagues)
     .filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+
+  // Admins (and people who can start a league) give their name first; captains signed in with a link don't
+  const canCreate = await canCreateLeague(user);
+  if (!accountName(user) && (leagues.length > 0 || canCreate)) redirect("/account?name=1");
 
   // Drafts they captain (e.g. signed in with a captain link): a way back to their board
   const drafts = await captainDrafts(user.email);
@@ -102,7 +108,7 @@ async function Leagues() {
       )}
 
       {leagues.length === 0 && drafts.length === 0 && <p className="text-neutral-500">You don&apos;t have any leagues yet.</p>}
-      {(await canCreateLeague(user)) ? (
+      {canCreate ? (
         <CreateLeague />
       ) : (
         <p className="text-sm text-neutral-500">

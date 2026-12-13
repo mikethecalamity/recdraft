@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { TextingBanner } from "@/components/texting-banner";
-import { requireLeagueAdmin } from "@/lib/auth";
+import { requireLeagueAdmin, requireNamedUser } from "@/lib/auth";
 import { viewerIsSiteAdmin } from "@/lib/site-admin";
 
 /** League admin pages; site admins see a banner while they're in someone else's league. */
 export default function LeagueAdminLayout({ children, params }: LayoutProps<"/[league]/admin">) {
   return (
     <>
+      <Suspense fallback={null}>
+        <NameGate />
+      </Suspense>
       <Suspense fallback={null}>
         <SiteAdminBanner params={params} />
       </Suspense>
@@ -17,6 +20,12 @@ export default function LeagueAdminLayout({ children, params }: LayoutProps<"/[l
       {children}
     </>
   );
+}
+
+/** No first and last name on their login yet: off to Account to add it. */
+async function NameGate() {
+  await requireNamedUser();
+  return null;
 }
 
 async function SiteAdminBanner({ params }: { params: LayoutProps<"/[league]/admin">["params"] }) {

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { ACTIVITY_KINDS } from "@/lib/activity";
 import { actorName, type ActorLookup } from "@/lib/activity-names";
+import { accountFullName } from "@/lib/account-name";
 import { defaultTeamNamesById, playerName } from "@/lib/seasons";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -204,10 +205,23 @@ async function loadActorLookup(db: ReturnType<typeof createAdminClient>, leagueI
       own.map((t) => ({ names: [t.name ?? "", defaults.get(t.id) ?? ""], captainPlayerId: t.captain_player_id })),
     );
   }
+  // Names on admins' logins (Supabase Auth, server key only), for admins who aren't linked to a player
+  const linked = new Set((admins ?? []).map((a) => a.user_id));
+  const adminUsers = [
+    ...new Set(rows.filter((r) => r.actor_type === "admin" && r.user_id && !linked.has(r.user_id)).map((r) => r.user_id!)),
+  ];
+  const adminNames = new Map<string, string>();
+  await Promise.all(
+    adminUsers.map(async (id) => {
+      const name = accountFullName((await db.auth.admin.getUserById(id)).data.user);
+      if (name) adminNames.set(id, name);
+    }),
+  );
   return {
     teamsBySeason,
     playerNames: new Map((players ?? []).map((p) => [p.id, playerName(p)])),
     adminPlayer: new Map((admins ?? []).map((a) => [a.user_id, a.player_id])),
+    adminNames,
   };
 }
 
