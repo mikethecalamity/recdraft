@@ -1,18 +1,14 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { accountName } from "./account-name";
+import { settingsSiteAdmins } from "./site-admin-settings";
 import { cache } from "react";
 import { getUser, requireUser } from "./auth";
 import { createAdminClient } from "./supabase/server";
 
-/** Emails in the SITE_ADMIN_EMAILS setting (comma-separated): always site admins. */
-export function settingsSiteAdmins(): string[] {
-  return (process.env.SITE_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-}
+export { settingsSiteAdmins } from "./site-admin-settings";
 
 /**
  * Whether this user runs the site. Keeps the database list in step with the
@@ -33,14 +29,40 @@ export const isSiteAdmin = cache(async (user: User | null): Promise<boolean> => 
   if (removed.length) await db.from("site_admins").delete().in("email", removed).eq("from_settings", true);
 
   if (fromSettings.includes(email)) return true;
-  const { data } = await db.from("site_admins").select("email").eq("email", email).maybeSingle();
-  return !!data;
+  // Invited site admins only get their powers once they've given their name and phone number
+  const row = await siteAdminRow(email);
+  return !!row && !!user && !needsSetup(user, row);
 });
+
+const siteAdminRow = cache(async (email: string) => {
+  const { data } = await createAdminClient()
+    .from("site_admins")
+    .select("email, phone")
+    .eq("email", email)
+    .maybeSingle<{ email: string; phone: string | null }>();
+  return data;
+});
+
+/** An invited site admin who still has to give their name and phone number */
+function needsSetup(user: User, row: { phone: string | null }): boolean {
+  return !row.phone || !accountName(user);
+}
+
+/** Invited site admins who haven't finished setup yet (the founder never has to). */
+export async function pendingSiteAdminSetup(user: User): Promise<boolean> {
+  const email = user.email?.toLowerCase();
+  if (!email || settingsSiteAdmins().includes(email)) return false;
+  const row = await siteAdminRow(email);
+  return !!row && needsSetup(user, row);
+}
 
 /** For /system pages and actions. Looks like a missing page to everyone else. */
 export async function requireSiteAdmin(): Promise<User> {
   const user = await requireUser();
-  if (!(await isSiteAdmin(user))) notFound();
+  if (!(await isSiteAdmin(user))) {
+    if (await pendingSiteAdminSetup(user)) redirect("/system/setup");
+    notFound();
+  }
   return user;
 }
 
@@ -83,9 +105,6 @@ export async function logSiteAdminVisit(email: string, league: { id: string; nam
 
 /** Open contact messages, for the red count. */
 export async function openMessageCount(): Promise<number> {
-  const { count } = await createAdminClient()
-    .from("contact_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "open");
+  const { count } = await createAdminClient().from("contact_messages").select("id", { count: "exact", head: true }).eq("status", "open");
   return count ?? 0;
 }

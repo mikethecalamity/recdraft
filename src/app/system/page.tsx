@@ -14,6 +14,7 @@ import { AboutEditor } from "./about-editor";
 import { Accounts, type AccountRow } from "./accounts";
 import { deleteBlocker } from "@/lib/accounts";
 import { Beta } from "@/components/beta";
+import { accountFullName } from "@/lib/account-name";
 
 export const metadata = { title: "Site admin" };
 
@@ -68,6 +69,9 @@ async function Dashboard() {
 
   const about = await siteContent("about");
   const emailOf = new Map((users.data?.users ?? []).map((u) => [u.id, u.email ?? ""]));
+  // "Jamie Rivera" for the site admin log and list, by login email (email if they haven't given a name)
+  const nameByEmail = new Map((users.data?.users ?? []).map((u) => [u.email?.toLowerCase() ?? "", accountFullName(u)]));
+  const personOf = (email: string) => nameByEmail.get(email.toLowerCase()) ?? email;
   const count = <T extends { league_id: string }>(rows: T[] | null, keep: (r: T) => boolean = () => true) => {
     const m = new Map<string, number>();
     for (const r of rows ?? []) if (keep(r)) m.set(r.league_id, (m.get(r.league_id) ?? 0) + 1);
@@ -217,7 +221,11 @@ async function Dashboard() {
       <Card title="Site admins">
         <SiteAdmins
           me={me.email?.toLowerCase() ?? ""}
-          admins={(siteAdmins.data ?? []).map((a) => ({ ...a, from_settings: a.from_settings || settingsSiteAdmins().includes(a.email) }))}
+          admins={(siteAdmins.data ?? []).map((a) => ({
+            ...a,
+            name: nameByEmail.get(a.email) ?? null,
+            from_settings: a.from_settings || settingsSiteAdmins().includes(a.email),
+          }))}
         />
       </Card>
 
@@ -229,7 +237,7 @@ async function Dashboard() {
               <li key={i} className="flex flex-wrap gap-x-2">
                 <span className="text-neutral-500">{when(l.at)}</span>
                 <span>
-                  {l.email} {l.action}
+                  {personOf(l.email)} {l.action}
                   {!/^(deleted the account|sent a password reset)/.test(l.action) && (
                     <span className="font-medium"> {l.league_name ?? "a deleted league"}</span>
                   )}

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { addSiteAdmin, removeSiteAdmin } from "./actions";
 
-type Admin = { email: string; from_settings: boolean; added_by: string | null };
+type Admin = { email: string; name: string | null; from_settings: boolean; added_by: string | null };
 
 /** The people who can see every league; add by email, remove (except ones in the setting). */
 export function SiteAdmins({ me, admins }: { me: string; admins: Admin[] }) {
@@ -16,8 +16,9 @@ export function SiteAdmins({ me, admins }: { me: string; admins: Admin[] }) {
         {admins.map((a) => (
           <li key={a.email} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span>
-              <span className="font-medium">{a.email}</span>
+              <span className="font-medium">{a.name ?? a.email}</span>
               {a.email === me && <span className="text-neutral-500"> (you)</span>}
+              {a.name && <span className="block text-xs text-neutral-500">{a.email}</span>}
               <span className="block text-xs text-neutral-500">
                 {a.from_settings ? (
                   <span className="font-semibold text-amber-600 dark:text-amber-400">Founder</span>
@@ -26,6 +27,7 @@ export function SiteAdmins({ me, admins }: { me: string; admins: Admin[] }) {
                 ) : (
                   "Added"
                 )}
+                {!a.from_settings && !a.name && " · hasn't finished setup"}
               </span>
             </span>
             {!a.from_settings && (
