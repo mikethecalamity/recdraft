@@ -44,5 +44,15 @@ function captainFromLabel(row: ActorRow, lookup: ActorLookup): string | null {
   if (!label || !row.season_id) return null;
   const teams = lookup.teamsBySeason.get(row.season_id) ?? [];
   const match = teams.find((t) => t.names.some((n) => n && (label === n || label.startsWith(`${n} (`))));
-  return match?.captainPlayerId ?? null;
+  if (match) return match.captainPlayerId;
+  // Sign-ins also logged the captain's full name: "Team Nate (Nate Quill)", even when the board says "Team NateQ"
+  const full = label.match(/\(([^()]+)\)$/)?.[1]?.trim();
+  const byName = full ? teams.filter((t) => lookup.playerNames.get(t.captainPlayerId) === full) : [];
+  return byName.length === 1 ? byName[0].captainPlayerId : null;
+}
+
+/** "Captain signed in" → "signed in" when the name already says (captain) */
+export function kindLabel(label: string, named: boolean): string {
+  const lower = label.toLowerCase();
+  return named ? lower.replace(/^(captain|admin) /, "") : lower;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actorName, type ActorLookup, type ActorRow } from "./activity-names";
+import { actorName, kindLabel, type ActorLookup, type ActorRow } from "./activity-names";
 
 const lookup: ActorLookup = {
   teamsBySeason: new Map([
@@ -38,6 +38,15 @@ describe("actorName", () => {
     expect(actorName(row({ actor_type: "captain", actor_label: "Team Jo" }), lookup)).toBe("Jo Quillfeather (captain)");
     expect(actorName(row({ actor_type: "captain", actor_label: "Team Jo (Jo Quillfeather)" }), lookup)).toBe("Jo Quillfeather (captain)");
     expect(actorName(row({ actor_type: "captain", actor_label: "Net Ninjas" }), lookup)).toBe("Rae Montclove (captain)");
+  });
+  it("finds older sign-ins by the captain's full name", () => {
+    expect(actorName(row({ actor_type: "captain", actor_label: "Team Rae (Rae Montclove)" }), lookup)).toBe("Rae Montclove (captain)");
+    expect(actorName(row({ actor_type: "captain", actor_label: "Team Zed (Zed Nobody)" }), lookup)).toBeNull();
+  });
+  it("drops the repeated role from the event", () => {
+    expect(kindLabel("Captain signed in", true)).toBe("signed in");
+    expect(kindLabel("Captain signed in", false)).toBe("captain signed in");
+    expect(kindLabel("Viewed the board", true)).toBe("viewed the board");
   });
   it("leaves unknown captains alone", () => {
     expect(actorName(row({ actor_type: "captain", actor_label: "Team Nobody" }), lookup)).toBeNull();

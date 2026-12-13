@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { ACTIVITY_KINDS } from "@/lib/activity";
-import { actorName, type ActorLookup } from "@/lib/activity-names";
+import { actorName, kindLabel, type ActorLookup } from "@/lib/activity-names";
 import { accountFullName } from "@/lib/account-name";
 import { defaultTeamNamesById, playerName } from "@/lib/seasons";
 import { requireLeagueAdmin } from "@/lib/auth";
@@ -101,7 +101,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span>
                     <span className="font-medium">{named ?? r.actor_label ?? (r.actor_type === "public" ? "Visitor" : r.actor_type)}</span>{" "}
-                    <span className="text-neutral-600 dark:text-neutral-300">{(ACTIVITY_KINDS[r.kind] ?? r.kind).toLowerCase()}</span>
+                    <span className="text-neutral-600 dark:text-neutral-300">{kindLabel(ACTIVITY_KINDS[r.kind] ?? r.kind, !!named)}</span>
                     {describe(r) && <span className="text-neutral-600 dark:text-neutral-300">: {describe(r)}</span>}
                   </span>
                   <time
