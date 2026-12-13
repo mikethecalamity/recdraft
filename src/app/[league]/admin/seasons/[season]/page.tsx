@@ -56,6 +56,11 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         )
       : null;
   const teamName = (id: string) => data.teams.find((t) => t.id === id)?.name ?? "";
+  const { count: captainMocks } = await createAdminClient()
+    .from("mock_drafts")
+    .select("id", { count: "exact", head: true })
+    .eq("season_id", season.id)
+    .not("team_id", "is", null);
   const { data: mock } = await supabase
     .from("mock_drafts")
     .select("updated_at")
@@ -288,7 +293,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         </div>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile href={`${base}/settings`} title="Draft settings">
           {season.team_count} teams · {season.rounds} rounds · {season.format === "snake" ? "Snake" : "Linear"}
           {season.reverse_final_round && " · final round reversed"}
@@ -301,6 +306,9 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           {data.teams.length} of {season.team_count}
           {data.teams.length > 0 &&
             `: ${data.teams.map((t) => playerName(data.players.get(t.captain_player_id)).split(" ")[0]).join(", ")}`}
+        </Tile>
+        <Tile href={`${base}/mock-drafts`} title="Mock drafts">
+          {mock ? "Official mock made" : "No official mock yet"} · {captainMocks ?? 0} of {data.teams.length} captains made their own
         </Tile>
       </div>
     </Page>

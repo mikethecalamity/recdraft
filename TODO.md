@@ -103,7 +103,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       link sign-ins, admin sign-ins, picks, queue edits (once per 10 min), renames, trades, mock drafts (captain and link),
       draft start and lock; with IP, rough location and device; kept 90 days
 - [ ] Privacy policy: mention the activity log (IP address, rough location, device; kept 90 days; seen by league admins)
-- [x] Mock drafts page (dashboard tile): each current season's official mock (view / edit) and every captain's own mock,
+- [x] Mock drafts (a tile on each season page): the official mock (view / edit) and every captain's own mock,
       read-only for admins; captains are told "only you and your league admins can see it"
 - [ ] Captain guide video: Part 1 still says "Only you can see it" about My mock draft (regenerate that line)
 - [x] Help pages: /help lists video guides (src/lib/guides.ts), /help/captain plays one, with chapter buttons; Help in the footer

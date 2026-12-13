@@ -8,8 +8,8 @@ import type { Season } from "@/lib/types";
 
 export const metadata = { title: "Mock drafts" };
 
-/** Every mock draft in the league's current seasons: the official one, and each captain's own. */
-export default function MockDraftsPage({ params }: PageProps<"/[league]/admin/mock-drafts">) {
+/** A season's mock drafts: the official one, and each captain's own. */
+export default function MockDraftsPage({ params }: PageProps<"/[league]/admin/seasons/[season]/mock-drafts">) {
   return (
     <Suspense fallback={<Page title="Mock drafts">Loading…</Page>}>
       <MockDrafts params={params} />
@@ -19,18 +19,11 @@ export default function MockDraftsPage({ params }: PageProps<"/[league]/admin/mo
 
 const day = (at: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 
-async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/mock-drafts">, "params">) {
-  const { league: slug } = await params;
+async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[season]/mock-drafts">, "params">) {
+  const { league: slug, season: seasonSlug } = await params;
   const { league } = await requireLeagueAdmin(slug);
   const db = createAdminClient();
-  const { data: seasons } = await db
-    .from("seasons")
-    .select("*")
-    .eq("league_id", league.id)
-    .is("archived_at", null)
-    .eq("is_historical", false)
-    .order("created_at", { ascending: false })
-    .returns<Season[]>();
+  const { data: seasons } = await db.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).returns<Season[]>();
   const ids = (seasons ?? []).map((s) => s.id);
   const [{ data: teams }, { data: mocks }] = ids.length
     ? await Promise.all([
@@ -56,11 +49,9 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/mock-draft
     : [{ data: [] }, { data: [] }];
 
   return (
-    <Page title="Mock drafts" back={{ href: `/${league.slug}/admin`, label: league.name }}>
-      <p className="-mt-2 text-sm text-neutral-500">
-        The league&apos;s official mock draft for each season, and the private ones captains make for themselves.
-      </p>
-      {!seasons?.length && <p className="text-neutral-500">No current seasons.</p>}
+    <Page title="Mock drafts" back={{ href: `/${league.slug}/admin/seasons/${seasonSlug}`, label: seasons?.[0]?.name ?? "Season" }}>
+      <p className="-mt-2 text-sm text-neutral-500">The official mock draft, and the private ones captains make for themselves.</p>
+      {!seasons?.length && <p className="text-neutral-500">Season not found.</p>}
       {(seasons ?? []).map((season) => {
         const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
         const seasonTeams = (teams ?? []).filter((t) => t.season_id === season.id);
@@ -73,7 +64,6 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/mock-draft
           .sort((a, b) => Number(!!b.mock) - Number(!!a.mock) || a.name.localeCompare(b.name));
         return (
           <section key={season.id} className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-            <h2 className="text-lg font-bold">{season.name}</h2>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-violet-50 px-3 py-2 dark:bg-violet-950/40">
               <span>
                 <span className="font-medium">Official mock draft</span>{" "}
@@ -113,7 +103,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/mock-draft
                     </span>
                     {mock && (
                       <Link
-                        href={`/${league.slug}/admin/mock-drafts/${season.slug}/${t.id}`}
+                        href={`/${league.slug}/admin/seasons/${season.slug}/mock-drafts/${t.id}`}
                         className="shrink-0 text-emerald-700 hover:underline dark:text-emerald-400"
                       >
                         View
