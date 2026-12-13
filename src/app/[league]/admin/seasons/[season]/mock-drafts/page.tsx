@@ -97,11 +97,11 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
       {!seasons?.length && <p className="text-neutral-500">Season not found.</p>}
       {(seasons ?? []).map((season) => {
         const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
-        // "Finished" (every spot filled; only those count toward xRank) or "In progress"
+        // "Complete" (every spot filled; only those count toward xRank) or "In progress"
         const status = (picks: MockPick[], at: string | null) => {
           const data = seasonData.get(season.id);
           const done = data ? mockFinished(data, picks) : false;
-          return `${done ? "Finished" : `In progress (${picks.length} picks)`}${at ? ` · updated ${day(at)}` : ""}`;
+          return `${done ? "Complete" : `In progress (${picks.length} picks)`}${at ? ` · updated ${day(at)}` : ""}`;
         };
         const seasonTeams = (teams ?? []).filter((t) => t.season_id === season.id);
         // Captains by name (the league's first/last setting)
