@@ -3,6 +3,7 @@ import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PagedList } from "@/components/pager";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { StatusBadge } from "@/components/status-badge";
 import { loadSponsors, toSponsor } from "@/lib/sponsors";
@@ -99,7 +100,7 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
           <h2 className="text-lg font-semibold">
             Past seasons <span className="font-normal text-neutral-500">({past.length})</span>
           </h2>
-          <ul className="space-y-2">{past.map((s) => seasonLink(s, false))}</ul>
+          <PagedList items={past.map((s) => seasonLink(s, false))} />
         </section>
       )}
       <SponsorStrip sponsors={sponsors.map(toSponsor)} />

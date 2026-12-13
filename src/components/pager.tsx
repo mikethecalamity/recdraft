@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
-const SIZES = [10, 25, 50, 100];
+const DEFAULT_SIZES = [10, 25, 50, 100];
 
 /**
- * Client-side paging for a list: 10 per page by default. The page-size menu
- * only shows when there are more than 10 items in total.
+ * Client-side paging for a list: the first page size by default (10). The page-size
+ * menu only shows when there are more items in total than that.
  */
-export function usePager<T>(items: T[], total: number = items.length) {
-  const [size, setSize] = useState(10);
+export function usePager<T>(items: T[], total: number = items.length, SIZES: number[] = DEFAULT_SIZES) {
+  const [size, setSize] = useState(SIZES[0]);
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(items.length / size));
   const current = Math.min(page, pages - 1); // e.g. a search shrank the list
@@ -83,4 +83,15 @@ export function usePager<T>(items: T[], total: number = items.length) {
       </div>
     );
   return { shown, controls, resetPage: () => setPage(0) };
+}
+
+/** A server-rendered list, paged: the newest 5 by default, with a menu for more per page. */
+export function PagedList({ items, className = "space-y-2" }: { items: ReactNode[]; className?: string }) {
+  const { shown, controls } = usePager(items, items.length, [5, 10, 25, 50]);
+  return (
+    <>
+      <ul className={className}>{shown}</ul>
+      {controls}
+    </>
+  );
 }

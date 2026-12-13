@@ -3,6 +3,7 @@ import { captainContactProblems, loadSeasonData, seasonDates, seasonProblems } f
 import type { requireLeagueAdmin } from "@/lib/auth";
 import type { League, Season } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
+import { PagedList } from "@/components/pager";
 import { ArchiveButton, DeleteSeasonButton, StartDraftButton } from "./season-controls";
 
 type Db = Awaited<ReturnType<typeof requireLeagueAdmin>>["supabase"];
@@ -121,8 +122,8 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
           </Link>
         </div>
         {past.length > 0 ? (
-          <ul className="space-y-2">
-            {past.map((s) =>
+          <PagedList
+            items={past.map((s) =>
               row(
                 s,
                 s.archived_at ? (
@@ -133,7 +134,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                 ),
               ),
             )}
-          </ul>
+          />
         ) : (
           <p className="text-sm italic text-neutral-500">Archived seasons show up here</p>
         )}
