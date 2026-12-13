@@ -103,6 +103,7 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
   const slug = slugify(String(formData.get("slug") || name));
 
   if (!name) return { error: "Give your league a name." };
+  if (formData.get("sms_consent") !== "on") return { error: "Check the box about texts to create the league." };
   if (!SLUG_PATTERN.test(slug)) return { error: "The URL can only use lowercase letters, numbers and dashes." };
   if (RESERVED_LEAGUE_SLUGS.has(slug)) return { error: `"${slug}" is reserved. Try another URL.` };
 
@@ -112,10 +113,20 @@ export async function createLeague(_: FormState, formData: FormData): Promise<Fo
   const { data: taken } = await db.from("leagues").select("id").eq("slug", slug).maybeSingle();
   if (taken) return { error: `recdraft/${slug} is already taken. Try another URL.` };
 
-  const { data: league, error } = await db.from("leagues").insert({ name, slug }).select("id").single();
+  // Record who confirmed the texting consent, and when
+  const consent = { sms_consent_at: new Date().toISOString(), sms_consent_by: user.email ?? null };
+  let { data: league, error } = await db
+    .from("leagues")
+    .insert({ name, slug, ...consent })
+    .select("id")
+    .single<{ id: string }>();
+  // Before the consent columns exist (migration not applied yet)
+  if (error?.code === "PGRST204")
+    ({ data: league, error } = await db.from("leagues").insert({ name, slug }).select("id").single<{ id: string }>());
   if (error) {
     return { error: error.code === "23505" ? `recdraft/${slug} is already taken.` : "Couldn't create the league." };
   }
+  if (!league) return { error: "Couldn't create the league." };
   const { error: adminError } = await db.from("league_admins").insert({ league_id: league.id, user_id: user.id, role: "owner" });
   if (adminError) {
     await db.from("leagues").delete().eq("id", league.id);

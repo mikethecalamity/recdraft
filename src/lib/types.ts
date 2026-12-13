@@ -29,6 +29,9 @@ export interface League extends DraftSettingsRow {
   captains_see_all_contacts?: boolean;
   /** Full last names on public pages (false: "Bob R." for anyone who isn't an admin or captain). Missing before its migration runs. */
   public_last_names?: boolean;
+  /** When (and by whom) the league's creator confirmed people texted through RecDraft agreed to it. Missing before its migration runs. */
+  sms_consent_at?: string | null;
+  sms_consent_by?: string | null;
   /** Sort people by "first" (default) or "last" name everywhere. Missing before its migration runs. */
   name_sort?: string;
   /** League logo in the photos bucket */
