@@ -12,6 +12,7 @@ import { createAdminClient as admin, type createClient } from "./supabase/server
 import type { createAdminClient } from "./supabase/server";
 import type { CustomField, Season } from "./types";
 import { OTHER_MOCK_WEIGHT, xRanks } from "./xrank";
+import { officialMock } from "./official-mock";
 
 type Db = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createAdminClient>;
 
@@ -89,12 +90,7 @@ export async function loadSortData(db: Db, data: SeasonData, sort: NameSort): Pr
   );
   let xrank: Record<string, number> = {};
   if (pickHistory && data.teams.length) {
-    const { data: official } = await db
-      .from("mock_drafts")
-      .select("team_order, picks")
-      .eq("season_id", season.id)
-      .is("team_id", null)
-      .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
+    const official = await officialMock(season);
     const board = official
       ? { board: mockBoard(data.setup, fitMock(data.setup, { order: official.team_order, picks: official.picks })) }
       : null;
@@ -160,21 +156,25 @@ export async function computeXRanks(
   // Admins' own mocks count like captains'; invited people's count less
   const { data: others } = await admin()
     .from("personal_mocks")
-    .select("kind, team_order, picks")
+    .select("id, kind, trusted, team_order, picks")
     .eq("season_id", seasonId)
-    .returns<{ kind: "guest" | "admin"; team_order: string[]; picks: MockPick[] }[]>();
+    .returns<{ id: string; kind: "guest" | "admin"; trusted: boolean; team_order: string[]; picks: MockPick[] }[]>();
+  // The promoted one already counts as the official mock
+  const { data: seasonRow } = await admin().from("seasons").select("official_mock_id").eq("id", seasonId).maybeSingle<{ official_mock_id: string | null }>();
+  const ownOthers = (others ?? []).filter((m) => m.id !== seasonRow?.official_mock_id);
   const own = (rows: { team_order: string[]; picks: MockPick[] }[], weight: number) =>
     rows
       .filter((m) => m.team_order.length && mockFinished(data, m.picks) && !same(m.picks, officialPicks))
       .map((m) => ({ ...spotsOf(mockBoard(data.setup, fitMock(data.setup, { order: m.team_order, picks: m.picks }))), weight }));
+  // Captains', admins' and trusted mocks count fully; other invited people's and guests' count less
   const captains = [
     ...own(theirs ?? [], 1),
     ...own(
-      (others ?? []).filter((m) => m.kind === "admin"),
+      ownOthers.filter((m) => m.kind === "admin" || m.trusted),
       1,
     ),
     ...own(
-      (others ?? []).filter((m) => m.kind === "guest"),
+      ownOthers.filter((m) => m.kind === "guest" && !m.trusted),
       OTHER_MOCK_WEIGHT,
     ),
   ];

@@ -33,6 +33,11 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
         .eq("token", token)
         .maybeSingle<{ season_id: string; name: string | null; email: string | null; phone: string | null }>()
     : { data: null };
+  // Links from before official mocks became people's own mocks now open that person's mock
+  if (!link && /^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+    const { data: moved } = await db.from("personal_mocks").select("token").eq("token", token).maybeSingle<{ token: string }>();
+    if (moved) redirect(`/p/${moved.token}`);
+  }
   const { data: season } = link ? await db.from("seasons").select("*").eq("id", link.season_id).maybeSingle<Season>() : { data: null };
   const { data: league } = season ? await db.from("leagues").select("*").eq("id", season.league_id).maybeSingle<League>() : { data: null };
   if (!link || !season || !league) {

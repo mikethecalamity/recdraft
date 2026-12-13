@@ -123,6 +123,8 @@ export interface Season extends DraftSettingsRow {
   own_sponsors: boolean;
   /** none: no sponsors · league: the league's sponsors · add: the league's, then the season's · own: only the season's. Missing before its migration runs. */
   sponsors_mode?: SponsorsMode;
+  /** The official mock draft, when an admin promoted someone's own mock. Missing before its migration runs. */
+  official_mock_id?: string | null;
   /** Who has to OK a trade (captain: the other captain only). Missing before its migration runs. */
   trade_approval?: TradeApproval;
   /** Unarchived by hand: don't auto-archive when the end month passes */

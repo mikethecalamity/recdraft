@@ -133,6 +133,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       links stay editable until the draft is locked, then show their mock read-only
 - [x] Share button on your own mock (read-only link; captains too). Board: Make mock draft (guests give a name, public seasons;
       captains go to My mock; admins to their own)
+- [x] Others' mocks: Actions menu (Share, Resend link, Promote to official, Mark as trusted, Delete); the official mock can be
+      someone's own mock (seasons.official_mock_id, shown live); BVLA's guest-made official moved to Steve's own mock
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
       listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's

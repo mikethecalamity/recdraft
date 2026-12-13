@@ -6,6 +6,7 @@ import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { computeXRanks, type SortData } from "./sort-data";
+import { officialMock as loadOfficialMock } from "./official-mock";
 import type { SeasonSetup } from "./draft";
 import { mockEditorData } from "./mock-editor-data";
 import { photoUrl } from "./photos";
@@ -319,14 +320,8 @@ export async function loadBoard(
       .map((c) => ({ teamId: c.teamId, playerId: c.playerId!, round: c.round, marker: c.marker! }));
     board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
-  const { data: mockRow } = data.teams.length
-    ? await supabase
-        .from("mock_drafts")
-        .select("team_order, picks, updated_at")
-        .eq("season_id", season.id)
-        .is("team_id", null)
-        .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>()
-    : { data: null };
+  // The official mock (a promoted personal mock, or the season's own); private details stay server-side
+  const mockRow = data.teams.length ? await loadOfficialMock(season) : null;
   let mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;

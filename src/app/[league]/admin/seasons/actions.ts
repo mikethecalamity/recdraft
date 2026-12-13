@@ -1008,20 +1008,27 @@ export async function shareMockDraft(
     if (!toE164(phone)) return { error: "That phone number doesn't look right." };
   }
 
-  const { data: existing } = await db.from("mock_draft_links").select("token").eq("season_id", season.id).maybeSingle<{ token: string }>();
-  const token = existing?.token ?? newToken();
-  const { error } = await db.from("mock_draft_links").upsert({
-    season_id: season.id,
-    token,
-    email: email || null,
-    phone: phone || null,
-    name,
-    created_by: user.email ?? null,
-    created_at: new Date().toISOString(),
-  });
-  if (error) return { error: "Couldn't share it." };
+  // They get their own mock, promoted to be the official one (the board shows it as they make it)
+  const token = newToken();
+  const { data: made, error } = await db
+    .from("personal_mocks")
+    .insert({
+      season_id: season.id,
+      token,
+      kind: "guest",
+      player_id: input.playerId ?? null,
+      name: name ?? (email || phone),
+      email: email || null,
+      phone: phone || null,
+      created_by: user.id,
+    })
+    .select("id")
+    .single<{ id: string }>();
+  if (error || !made) return { error: "Couldn't share it." };
+  await db.from("seasons").update({ official_mock_id: made.id }).eq("id", season.id);
+  refresh();
 
-  const link = `${await linkOrigin()}/m/${token}`;
+  const link = `${await linkOrigin()}/p/${token}`;
   const first = name?.split(" ")[0] ?? "";
   const result: { link: string; emailed?: string; texted?: string; emailError?: string; textError?: string } = { link };
   if (byEmail) {
@@ -1395,4 +1402,41 @@ export async function resendPersonalMock(
   );
   await logAdminAction(league, user, "own_mock_invited", { seasonId: season.id, detail: { name: row.name, resent: true } });
   return result;
+}
+
+/** Makes someone's own mock the official one (the board shows it, live as they edit it) */
+export async function promotePersonalMock(leagueSlug: string, seasonSlug: string, id: string): Promise<{ error?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  if (season.status === "locked" || season.archived_at) return { error: "The draft is locked." };
+  const db = createAdminClient();
+  const { data: mock } = await db
+    .from("personal_mocks")
+    .select("id, name")
+    .eq("id", id)
+    .eq("season_id", season.id)
+    .maybeSingle<{ id: string; name: string }>();
+  if (!mock) return { error: "Not found." };
+  const { error } = await db.from("seasons").update({ official_mock_id: mock.id }).eq("id", season.id);
+  if (error) return { error: "Couldn't make it official." };
+  await logAdminAction(league, user, "official_mock_set", { seasonId: season.id, detail: { name: mock.name } });
+  refresh();
+  return {};
+}
+
+/** Trusted: an invited person's (or guest's) mock counts fully toward xRank, like a captain's */
+export async function setPersonalMockTrusted(leagueSlug: string, seasonSlug: string, id: string, trusted: boolean): Promise<{ error?: string }> {
+  const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
+  const season = await loadSeason(supabase, league.id, seasonSlug);
+  const { data: mock } = await createAdminClient()
+    .from("personal_mocks")
+    .update({ trusted })
+    .eq("id", id)
+    .eq("season_id", season.id)
+    .select("name")
+    .maybeSingle<{ name: string }>();
+  if (!mock) return { error: "Not found." };
+  await logAdminAction(league, user, "mock_trusted", { seasonId: season.id, detail: { name: mock.name, trusted } });
+  refresh();
+  return {};
 }

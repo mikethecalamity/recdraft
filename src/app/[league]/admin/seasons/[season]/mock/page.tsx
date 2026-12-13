@@ -60,6 +60,15 @@ async function Mock({
   }
 
   const db = createAdminClient();
+  // The official mock is someone's own mock (promoted): edit that one
+  if (season.official_mock_id) {
+    const { data: promoted } = await db
+      .from("personal_mocks")
+      .select("token")
+      .eq("id", season.official_mock_id)
+      .maybeSingle<{ token: string }>();
+    if (promoted) redirect(`/p/${promoted.token}`);
+  }
   const editor = await leagueMockEditor(db, data, nameSortOf(league));
   const { data: share } = await db
     .from("mock_draft_links")

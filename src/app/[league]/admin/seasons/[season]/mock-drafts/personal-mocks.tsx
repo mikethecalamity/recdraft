@@ -1,8 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { invitePersonalMock, openMyOwnMock, personalMockLink, removePersonalMock, resendPersonalMock } from "../../actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  invitePersonalMock,
+  openMyOwnMock,
+  personalMockLink,
+  promotePersonalMock,
+  removePersonalMock,
+  resendPersonalMock,
+  setPersonalMockTrusted,
+} from "../../actions";
 
 type Person = { id: string; name: string; email: boolean; phone: boolean };
 type Texting = { ready: boolean; reason: string };
@@ -34,96 +42,167 @@ export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string;
   );
 }
 
-/** Share (a read-only link) · Resend link (invited people: their editable link, by email or text) · Remove */
+/** Actions ▾ for one of Others' mocks: Share, Resend link, Promote, Trusted, Delete */
 export function PersonalMockActions({
   leagueSlug,
   seasonSlug,
   id,
   name,
-  invited,
+  resendable,
+  open,
+  official,
+  trustable,
+  trusted,
 }: {
   leagueSlug: string;
   seasonSlug: string;
   id: string;
   name: string;
-  invited: boolean;
+  /** An invited person with an email or phone: Resend link */
+  resendable: boolean;
+  /** Before the draft is locked */
+  open: boolean;
+  official: boolean;
+  /** Invited people and guests (admins' own already count fully) */
+  trustable: boolean;
+  trusted: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menu]);
+  const run = (fn: () => Promise<string | null | void>) => {
+    setMenu(false);
+    start(async () => {
+      const r = await fn();
+      if (r) setNote(r);
+    });
+  };
+  const item =
+    "block w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 disabled:cursor-default disabled:text-neutral-400 disabled:hover:bg-transparent dark:hover:bg-neutral-800";
+
+  const share = async () => {
+    const r = await personalMockLink(leagueSlug, seasonSlug, id);
+    if (!r.link) return r.error ?? "Couldn't make a link.";
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${name}: mock draft`, url: r.link });
+        return null;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return null;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(r.link);
+      return "Read-only link copied ✓";
+    } catch {
+      window.prompt("Copy this link:", r.link);
+      return null;
+    }
+  };
+
   return (
-    <span className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm">
-      <button
-        type="button"
-        onClick={() =>
-          start(async () => {
-            const r = await personalMockLink(leagueSlug, seasonSlug, id);
-            if (!r.link) return setNote(r.error ?? "Couldn't make a link.");
-            // The phone's share sheet; on a computer, copy it
-            if (navigator.share) {
-              try {
-                await navigator.share({ title: `${name}: mock draft`, url: r.link });
-                return;
-              } catch (e) {
-                if ((e as Error).name === "AbortError") return;
-              }
-            }
-            try {
-              await navigator.clipboard.writeText(r.link);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            } catch {
-              window.prompt("Copy this link:", r.link);
-            }
-          })
-        }
-        title="A read-only link anyone can open"
-        className="text-emerald-700 hover:underline dark:text-emerald-400"
-      >
-        {copied ? "Link copied ✓" : "Share"}
-      </button>
-      {invited && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            confirm(`Send ${name} their mock draft link again?`) &&
-            start(async () => {
-              const r = await resendPersonalMock(leagueSlug, seasonSlug, id);
-              setNote(
-                r.error ??
-                  ([
-                    r.emailed && `Emailed ${r.emailed}`,
-                    r.texted && `Texted ${r.texted}`,
-                    r.emailError && `Email: ${r.emailError}`,
-                    r.textError && `Text: ${r.textError}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") ||
-                    "Sent"),
-              );
-            })
-          }
-          className="text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400"
-        >
-          Resend link
-        </button>
-      )}
+    <div ref={ref} className="relative flex flex-col items-end">
       <button
         type="button"
         disabled={pending}
-        onClick={() =>
-          confirm(`Remove ${name}'s mock draft? Their link stops working.`) &&
-          start(async () => {
-            await removePersonalMock(leagueSlug, seasonSlug, id);
-          })
-        }
-        className="text-red-600 hover:underline disabled:opacity-50 dark:text-red-400"
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        onClick={() => setMenu((m) => !m)}
+        className="rounded-lg border border-neutral-300 px-2.5 py-1 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
       >
-        Remove
+        {pending ? "…" : "Actions ▾"}
       </button>
-      {note && <span className="basis-full text-right text-xs text-neutral-500">{note}</span>}
-    </span>
+      {menu && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-20 mt-1 w-60 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          <button type="button" role="menuitem" className={item} onClick={() => run(share)}>
+            Share ⤴<span className="block text-xs text-neutral-500">A read-only link anyone can open</span>
+          </button>
+          {resendable && open && (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() =>
+                confirm(`Send ${name} their mock draft link again?`) &&
+                run(async () => {
+                  const r = await resendPersonalMock(leagueSlug, seasonSlug, id);
+                  return (
+                    r.error ??
+                    ([
+                      r.emailed && `Emailed ${r.emailed}`,
+                      r.texted && `Texted ${r.texted}`,
+                      r.emailError && `Email: ${r.emailError}`,
+                      r.textError && `Text: ${r.textError}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      "Sent")
+                  );
+                })
+              }
+            >
+              Resend link<span className="block text-xs text-neutral-500">Their editable link, by email or text</span>
+            </button>
+          )}
+          {official ? (
+            <button type="button" role="menuitem" disabled className={item}>
+              ✓ Official mock draft
+            </button>
+          ) : (
+            open && (
+              <button
+                type="button"
+                role="menuitem"
+                className={item}
+                onClick={() =>
+                  confirm(`Make ${name}'s mock the official one? The board shows it from now on, as they keep editing it.`) &&
+                  run(async () => (await promotePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
+                }
+              >
+                Promote to official mock draft
+              </button>
+            )
+          )}
+          {trustable && (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => run(async () => (await setPersonalMockTrusted(leagueSlug, seasonSlug, id, !trusted)).error ?? null)}
+            >
+              {trusted ? "Unmark as trusted" : "Mark as trusted"}
+              <span className="block text-xs text-neutral-500">
+                {trusted ? "Back to half weight in xRank" : "Counts fully toward xRank, like a captain's"}
+              </span>
+            </button>
+          )}
+          <div className="my-1 border-t border-neutral-200 dark:border-neutral-800" />
+          <button
+            type="button"
+            role="menuitem"
+            className={`${item} text-red-600 dark:text-red-400`}
+            onClick={() =>
+              confirm(
+                `Delete ${name}'s mock draft? Their link stops working.${official ? " It's the official one, so the board won't show an official mock until you pick another." : ""}`,
+              ) && run(async () => (await removePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
+            }
+          >
+            Delete
+          </button>
+        </div>
+      )}
+      {note && <span className="mt-1 text-right text-xs text-neutral-500">{note}</span>}
+    </div>
   );
 }
 

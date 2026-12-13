@@ -98,7 +98,8 @@ function ShareForm({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => router.refresh()}
+            // Their mock is the official one now: see it in the Mock drafts list
+            onClick={() => router.push(`/${leagueSlug}/admin/seasons/${seasonSlug}/mock-drafts`)}
             className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
           >
             Done
@@ -111,8 +112,8 @@ function ShareForm({
   return (
     <div className={card}>
       <p className="text-sm text-neutral-500">
-        They get a permanent link to make the league&apos;s mock draft, which everyone sees on the board. It stops being editable when the
-        draft starts.
+        They get a link to make their own mock draft, and it becomes the official one everyone sees on the board (live, as they make it).
+        It stays editable until the draft is locked.
       </p>
       <label className="block space-y-1 text-sm">
         <span className="font-medium">A player in the league</span>

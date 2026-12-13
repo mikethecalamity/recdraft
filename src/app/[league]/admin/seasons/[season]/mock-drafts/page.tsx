@@ -56,7 +56,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
   const { data: personal } = ids.length
     ? await db
         .from("personal_mocks")
-        .select("id, season_id, kind, name, user_id, picks, updated_at, token, email, phone")
+        .select("id, season_id, kind, name, user_id, picks, updated_at, token, email, phone, trusted")
         .in("season_id", ids)
         .returns<
           {
@@ -70,6 +70,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
             phone: string | null;
             picks: MockPick[];
             updated_at: string | null;
+            trusted: boolean;
           }[]
         >()
     : { data: [] };
@@ -103,7 +104,9 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
       <p className="-mt-2 text-sm text-neutral-500">The official mock draft, and the private ones captains make for themselves.</p>
       {!seasons?.length && <p className="text-neutral-500">Season not found.</p>}
       {(seasons ?? []).map((season) => {
-        const official = mocks?.find((m) => m.season_id === season.id && m.team_id === null);
+        // The official mock: someone's own (promoted) or the season's own row
+        const promoted = (personal ?? []).find((m) => m.id === season.official_mock_id);
+        const official = promoted ?? mocks?.find((m) => m.season_id === season.id && m.team_id === null);
         // "Complete" (every spot filled; only those count toward xRank) or "In progress"
         const status = (picks: MockPick[], at: string | null) => {
           const data = seasonData.get(season.id);
@@ -126,7 +129,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
               <span>
                 <span className="font-medium">Official mock draft</span>{" "}
                 <span className="text-sm text-neutral-500">
-                  {official ? `· ${status(official.picks, official.updated_at)}` : "· not made yet"}
+                  {official ? `· ${promoted ? `${promoted.name} · ` : ""}${status(official.picks, official.updated_at)}` : "· not made yet"}
                 </span>
               </span>
               <span className="flex gap-3 text-sm">
@@ -213,6 +216,7 @@ function PersonalSection({
     token: string;
     email: string | null;
     phone: string | null;
+    trusted: boolean;
   }[];
   status: (picks: MockPick[], at: string | null) => string;
   people: { id: string; name: string; email: boolean; phone: boolean }[];
@@ -243,6 +247,16 @@ function PersonalSection({
                     </span>
                   )}
                   {m.name}
+                  {season.official_mock_id === m.id && (
+                    <span className="ml-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-300">
+                      Official
+                    </span>
+                  )}
+                  {m.trusted && (
+                    <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Trusted: counts fully toward xRank">
+                      ✔ Trusted
+                    </span>
+                  )}
                 </span>
                 <span className="block text-xs text-neutral-500">
                   {m.picks.length ? status(m.picks, m.updated_at) : "Invited, no mock draft yet"}
@@ -263,15 +277,17 @@ function PersonalSection({
                     View
                   </Link>
                 )}
-                {open && (
-                  <PersonalMockActions
-                    leagueSlug={league}
-                    seasonSlug={season.slug}
-                    id={m.id}
-                    name={m.name}
-                    invited={m.kind === "guest" && !!(m.email || m.phone)}
-                  />
-                )}
+                <PersonalMockActions
+                  leagueSlug={league}
+                  seasonSlug={season.slug}
+                  id={m.id}
+                  name={m.name}
+                  resendable={m.kind === "guest" && !!(m.email || m.phone)}
+                  open={open}
+                  official={season.official_mock_id === m.id}
+                  trustable={m.kind === "guest"}
+                  trusted={m.trusted}
+                />
               </span>
             </li>
           ))}
