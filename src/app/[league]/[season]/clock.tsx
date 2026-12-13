@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { BoardData } from "@/lib/board-data";
-import { formatClock, PICK_SECONDS, pickSecondsLabel } from "@/lib/clock";
+import { formatClock, PICK_SECONDS, pickSecondsLabel, TIMER_OFF } from "@/lib/clock";
 import { pauseClock, setPickSeconds, startClock } from "./actions";
 
 /** Time left on the current pick, ticking. null = the timer hasn't been started. */
@@ -38,7 +38,7 @@ export function DraftClock({ data }: { data: BoardData }) {
       const r = await fn();
       if (r.error) setError(r.error);
     });
-  if (season.status !== "drafting") return null;
+  if (season.status !== "drafting" || clock.pickSeconds === TIMER_OFF) return null;
   const l = data.league.slug;
   const s = season.slug;
 

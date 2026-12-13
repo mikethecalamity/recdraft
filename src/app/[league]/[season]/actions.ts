@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { captainLinkTokens, captainLinkUrl } from "@/lib/captain-links";
 import { fitMock, type MockPick } from "@/lib/mock";
 import { linkOrigin } from "@/lib/site-url";
-import { adjustedRemaining, PICK_SECONDS } from "@/lib/clock";
+import { adjustedRemaining, PICK_SECONDS, TIMER_OFF } from "@/lib/clock";
 import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
 import {
   availablePlayers,
@@ -650,6 +650,7 @@ async function clockContext(leagueSlug: string, seasonSlug: string) {
   if (!ctx) return { error: "Season not found." } as const;
   if (ctx.season.status !== "drafting") return { error: "The draft isn't running." } as const;
   if (ctx.season.pending_deal) return { error: "Place the package deal first." } as const;
+  if (ctx.season.pick_seconds === TIMER_OFF) return { error: "The pick timer is off in this season's settings." } as const;
   const viewer = await getViewer(ctx.league.id, ctx.data.teams);
   if (!viewer.isAdmin) return { error: "Only league admins can run the timer." } as const;
   return ctx;

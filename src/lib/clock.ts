@@ -1,7 +1,11 @@
 /** Pick timer choices, in seconds. */
 export const PICK_SECONDS = [60, 90, 120, 180, 300] as const;
 
+/** Season setting for "no pick timer": nothing shows on the board. */
+export const TIMER_OFF = 0;
+
 export function pickSecondsLabel(s: number): string {
+  if (s === TIMER_OFF) return "Off";
   return s < 120 ? `${s}s` : `${s / 60} min`;
 }
 

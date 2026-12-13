@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Segmented } from "@/components/segmented";
 import { Stepper } from "@/components/stepper";
 import { leagueTitle } from "@/lib/titles";
-import { PICK_SECONDS, pickSecondsLabel } from "@/lib/clock";
+import { PICK_SECONDS, pickSecondsLabel, TIMER_OFF } from "@/lib/clock";
 import { Suspense } from "react";
 import { AutoSaveForm } from "@/components/form";
 import { MonthYear } from "@/components/month-year";
@@ -153,10 +153,13 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                 name="pick_seconds"
                 label="Pick timer"
                 defaultValue={String(season.pick_seconds)}
-                options={PICK_SECONDS.map((s) => ({
+                options={[TIMER_OFF, ...PICK_SECONDS].map((s) => ({
                   value: String(s),
                   label: pickSecondsLabel(s),
-                  hint: "Time each captain gets per pick. You can change it from the board during the draft.",
+                  hint:
+                    s === TIMER_OFF
+                      ? "No pick timer: the board shows no timer or Start button, for admins or anyone else."
+                      : "Time each captain gets per pick. You can change it from the board during the draft.",
                 }))}
               />
               <Switch name="positions_enabled" label="Use positions" defaultChecked={season.positions_enabled} />

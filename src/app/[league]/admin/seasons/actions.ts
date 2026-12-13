@@ -18,7 +18,7 @@ import {
   slugify,
   validateSeasonSetup,
 } from "@/lib/draft";
-import { PICK_SECONDS } from "@/lib/clock";
+import { PICK_SECONDS, TIMER_OFF } from "@/lib/clock";
 import { randomBytes } from "node:crypto";
 import { leagueSender, mockLinkEmail, sendEmail } from "@/lib/email";
 import { type MockPick } from "@/lib/mock";
@@ -140,7 +140,7 @@ export async function saveSeasonSettings(leagueSlug: string, seasonSlug: string,
       count_mode: oneOf<CountMode>(formData.get("count_mode"), ["exact", "at_least"], "exact"),
       order_mode: oneOf<OrderMode>(formData.get("order_mode"), ["shuffle", "fixed"], "shuffle"),
       positions_enabled: formData.get("positions_enabled") === "on",
-      pick_seconds: PICK_SECONDS.includes(Number(formData.get("pick_seconds")) as (typeof PICK_SECONDS)[number])
+      pick_seconds: [TIMER_OFF, ...PICK_SECONDS].includes(Number(formData.get("pick_seconds")))
         ? Number(formData.get("pick_seconds"))
         : 120,
     });
