@@ -20,11 +20,45 @@ import {
 import { defaultTeamNamesById, loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
-import { getViewer } from "@/lib/viewer";
+import { getViewer, type Viewer } from "@/lib/viewer";
+import { logActivity } from "@/lib/activity";
 import { fillForcedPicks } from "@/lib/auto-fill";
 import { sendText, textingStatus } from "@/lib/sms";
 
 type Result = { error?: string };
+
+/** Activity log entry for something a captain or admin did on the board */
+async function logBoard(
+  ctx: { season: Season; data: Awaited<ReturnType<typeof loadSeasonData>> },
+  viewer: Viewer,
+  kind: string,
+  detail?: Record<string, unknown>,
+  teamId?: string | null,
+) {
+  const team = teamId ?? viewer.captainOf[0] ?? null;
+  const teamName = team
+    ? (ctx.data.teams.find((t) => t.id === team)?.name ??
+      defaultTeamNamesById(ctx.data.teams, (id) => ctx.data.players.get(id)).get(team) ??
+      null)
+    : null;
+  const captain = !viewer.isAdmin && viewer.captainOf.length > 0;
+  await logActivity({
+    leagueId: ctx.season.league_id,
+    seasonId: ctx.season.id,
+    kind,
+    actorType: viewer.isAdmin ? "admin" : captain ? "captain" : "public",
+    actorLabel: captain ? (teamName ?? viewer.email) : viewer.email,
+    userId: viewer.userId,
+    // Queue edits come in bursts (dragging): one entry per 10 minutes is plenty
+    dedupeMinutes: kind === "queue_update" ? 10 : undefined,
+    detail: teamName && !captain ? { ...detail, team: teamName } : detail,
+  });
+}
+
+const playerName = (data: Awaited<ReturnType<typeof loadSeasonData>>, id: string) => {
+  const p = data.players.get(id);
+  return p ? `${p.first_name} ${p.last_name}` : id;
+};
 
 async function loadForPick(leagueSlug: string, seasonSlug: string) {
   // Writes go through the server key after the checks below
@@ -141,6 +175,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     await resetClock(db, season);
   }
   refresh();
+  await logBoard(ctx, viewer, "pick", { player: playerName(data, playerId), overall: slot.overall }, slot.teamId);
   return {};
 }
 
@@ -307,6 +342,7 @@ export async function renameTeam(leagueSlug: string, seasonSlug: string, teamId:
     .eq("season_id", season.id);
   if (error) return { error: "Couldn't rename the team." };
   refresh();
+  await logBoard(ctx, viewer, "team_rename", { name: clean || null }, teamId);
   return {};
 }
 
@@ -327,6 +363,7 @@ export async function savePriorityList(leagueSlug: string, seasonSlug: string, t
     const { error } = await db.from("priority_lists").insert(ids.map((player_id, i) => ({ team_id: teamId, player_id, rank: i + 1 })));
     if (error) return { error: "Couldn't save your list." };
   }
+  await logBoard(ctx, viewer, "queue_update", { count: playerIds.length }, teamId);
   return {};
 }
 
@@ -502,6 +539,7 @@ export async function proposeTrade(
     return { error: "Couldn't send the trade." };
   }
   refresh();
+  await logBoard(ctx, viewer, "trade_proposed", undefined, fromTeamId);
   return {};
 }
 
@@ -540,6 +578,7 @@ export async function respondToTrade(leagueSlug: string, seasonSlug: string, tra
     .update({ status: accept ? "accepted" : "rejected" })
     .eq("id", trade.id);
   refresh();
+  await logBoard(ctx, ctx.viewer, "trade_answered", { accepted: accept }, trade.to_team_id);
   return {};
 }
 
@@ -577,6 +616,7 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
   const { error } = await ctx.db.rpc("approve_trade", { p_trade: trade.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't approve the trade." };
   refresh();
+  await logBoard(ctx, ctx.viewer, "trade_reviewed", { approved: approve });
   return {};
 }
 
@@ -703,7 +743,9 @@ export async function saveCaptainMock(
     .eq("team_id", teamId)
     .maybeSingle<{ id: string }>();
   const { error } = existing ? await db.from("mock_drafts").update(row).eq("id", existing.id) : await db.from("mock_drafts").insert(row);
-  return error ? { error: "Couldn't save your mock draft." } : {};
+  if (error) return { error: "Couldn't save your mock draft." };
+  await logBoard(ctx, viewer, "captain_mock_saved", undefined, teamId);
+  return {};
 }
 
 export async function deleteCaptainMock(leagueSlug: string, seasonSlug: string, teamId: string): Promise<Result> {

@@ -1,5 +1,7 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
+
 import { tooSimilarTeamName } from "@/lib/team-names";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
@@ -226,6 +228,15 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
     })
     .eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
+  const { data: me } = await supabase.auth.getUser();
+  await logActivity({
+    leagueId: league.id,
+    seasonId: season.id,
+    kind: "draft_started",
+    actorType: "admin",
+    actorLabel: me.user?.email ?? null,
+    userId: me.user?.id,
+  });
   if (season.status === "setup") redirect(`/${league.slug}/${season.slug}?links=1`);
   refresh();
   return {};
@@ -611,6 +622,15 @@ export async function lockSeason(leagueSlug: string, seasonSlug: string): Promis
   const season = await loadSeason(supabase, league.id, seasonSlug);
   const { error } = await createAdminClient().rpc("lock_season", { p_season: season.id });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't lock the draft." };
+  const { data: me } = await supabase.auth.getUser();
+  await logActivity({
+    leagueId: league.id,
+    seasonId: season.id,
+    kind: "draft_locked",
+    actorType: "admin",
+    actorLabel: me.user?.email ?? null,
+    userId: me.user?.id,
+  });
   refresh();
   return {};
 }

@@ -1,0 +1,199 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { Page } from "@/components/ui";
+import { ACTIVITY_KINDS } from "@/lib/activity";
+import { requireLeagueAdmin } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/server";
+
+export const metadata = { title: "Activity" };
+
+const KEEP_DAYS = 90;
+const FILTERS: Record<string, { label: string; kinds?: string[]; actor?: string }> = {
+  all: { label: "All" },
+  views: { label: "Board views", kinds: ["board_view"] },
+  captains: { label: "Captains", actor: "captain" },
+  admins: { label: "Admins", actor: "admin" },
+  mock: { label: "Mock links", actor: "guest" },
+};
+
+interface Row {
+  id: number;
+  at: string;
+  kind: string;
+  actor_type: string;
+  actor_label: string | null;
+  season_id: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  place: string | null;
+  detail: Record<string, unknown> | null;
+}
+
+/** Who's been using the league: captain sign-ins, picks, trades, mock drafts, admin actions and board views. */
+export default function ActivityPage({ params, searchParams }: PageProps<"/[league]/admin/activity">) {
+  return (
+    <Suspense fallback={<Page title="Activity">Loading…</Page>}>
+      <Activity params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admin/activity">, "params" | "searchParams">) {
+  const { league: slug } = await params;
+  const { show: rawShow } = await searchParams;
+  const show = typeof rawShow === "string" && rawShow in FILTERS ? rawShow : "all";
+  const { league } = await requireLeagueAdmin(slug);
+  const { week, seasons, rows, error } = await loadActivity(league.id, show);
+  const seasonName = new Map((seasons ?? []).map((s) => [s.id, s.name]));
+
+  const w = week ?? [];
+  const stats = [
+    { label: "Board views", value: w.filter((r) => r.kind === "board_view").length },
+    { label: "Visitors", value: new Set(w.filter((r) => r.kind === "board_view" && r.ip).map((r) => r.ip)).size },
+    { label: "Captain sign-ins", value: w.filter((r) => r.kind === "captain_login").length },
+    { label: "Picks", value: w.filter((r) => r.kind === "pick").length },
+  ];
+
+  return (
+    <Page title="Activity" back={{ href: `/${league.slug}/admin`, label: league.name }}>
+      <p className="-mt-2 text-sm text-neutral-500">
+        Who&apos;s been using {league.name}: board views, captain sign-ins, picks, trades, mock drafts and admin actions. Board views count
+        once per visitor every half hour. Kept for {KEEP_DAYS} days.
+      </p>
+      {error && <p className="text-sm text-amber-700">Activity isn&apos;t set up yet. Try again in a minute.</p>}
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Last 7 days</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {stats.map((s) => (
+            <div key={s.label} className="rounded-lg bg-neutral-100 p-3 dark:bg-neutral-900">
+              <div className="text-xs text-neutral-500">{s.label}</div>
+              <div className="text-2xl font-bold">{s.value}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Show">
+        {Object.entries(FILTERS).map(([key, v]) => (
+          <Link
+            key={key}
+            href={key === "all" ? "?" : `?show=${key}`}
+            className={`rounded-full border px-3 py-1 ${
+              key === show
+                ? "border-emerald-500 bg-emerald-50 font-medium dark:bg-emerald-950/40"
+                : "border-neutral-300 dark:border-neutral-700"
+            }`}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </nav>
+      {rows?.length ? (
+        <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+          {rows.map((r) => (
+            <li key={r.id} className="space-y-0.5 py-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>
+                  <span className="font-medium">{r.actor_label ?? (r.actor_type === "public" ? "Visitor" : r.actor_type)}</span>{" "}
+                  <span className="text-neutral-600 dark:text-neutral-300">{(ACTIVITY_KINDS[r.kind] ?? r.kind).toLowerCase()}</span>
+                  {describe(r) && <span className="text-neutral-600 dark:text-neutral-300">: {describe(r)}</span>}
+                </span>
+                <time
+                  dateTime={r.at}
+                  className="text-xs text-neutral-500"
+                  title={new Date(r.at).toLocaleString("en-US", { timeZone: "America/New_York" })}
+                >
+                  {when(r.at)}
+                </time>
+              </div>
+              <div className="text-xs text-neutral-500">
+                {[r.season_id ? seasonName.get(r.season_id) : null, badge(r.actor_type), r.place, device(r.user_agent), r.ip]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        !error && <p className="text-neutral-500">Nothing yet. Activity shows up here as people use the league.</p>
+      )}
+    </Page>
+  );
+}
+
+/** The league's activity (and a clean-out of anything past 90 days) */
+async function loadActivity(leagueId: string, show: string) {
+  const now = Date.now();
+  const db = createAdminClient();
+
+  // Keep it to the last 90 days
+  await db
+    .from("activity_log")
+    .delete()
+    .eq("league_id", leagueId)
+    .lt("at", new Date(now - KEEP_DAYS * 864e5).toISOString());
+
+  const weekAgo = new Date(now - 7 * 864e5).toISOString();
+  const [{ data: week }, { data: seasons }] = await Promise.all([
+    db
+      .from("activity_log")
+      .select("kind, ip, actor_type")
+      .eq("league_id", leagueId)
+      .gte("at", weekAgo)
+      .limit(5000)
+      .returns<Pick<Row, "kind" | "ip" | "actor_type">[]>(),
+    db.from("seasons").select("id, name").eq("league_id", leagueId).returns<{ id: string; name: string }[]>(),
+  ]);
+  const f = FILTERS[show];
+  let q = db.from("activity_log").select("*").eq("league_id", leagueId).order("at", { ascending: false }).limit(300);
+  if (f.kinds) q = q.in("kind", f.kinds);
+  if (f.actor) q = q.eq("actor_type", f.actor);
+  const { data: rows, error } = await q.returns<Row[]>();
+  return { week, seasons, rows, error };
+}
+
+const badge = (t: string) => ({ public: "Public", captain: "Captain", admin: "Admin", guest: "Mock link" })[t] ?? t;
+
+function describe(r: Row) {
+  const d = r.detail ?? {};
+  if (r.kind === "pick") return `${d.player ?? ""}${d.overall ? ` (#${d.overall})` : ""}${d.team ? ` for ${d.team}` : ""}`;
+  if (r.kind === "team_rename") return d.name ? `“${d.name}”` : "back to the default name";
+  if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
+  if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
+  if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
+  return "";
+}
+
+/** "3m ago", "5h ago", or a date */
+function when(at: string) {
+  const mins = Math.round((Date.now() - new Date(at).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 24 * 60) return `${Math.round(mins / 60)}h ago`;
+  return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+}
+
+/** A rough device from the browser's user agent */
+function device(ua: string | null) {
+  if (!ua) return null;
+  const os = /iPhone|iPad/.test(ua)
+    ? "iPhone"
+    : /Android/.test(ua)
+      ? "Android"
+      : /Mac OS X/.test(ua)
+        ? "Mac"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : null;
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /CriOS|Chrome\//.test(ua)
+      ? "Chrome"
+      : /FxiOS|Firefox\//.test(ua)
+        ? "Firefox"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : null;
+  return [browser, os].filter(Boolean).join(" on ") || null;
+}

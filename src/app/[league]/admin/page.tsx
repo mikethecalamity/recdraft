@@ -102,6 +102,9 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
         <Tile href={`/${league.slug}/analytics`} title="Analytics" icon="📊">
           Records, champions and trends from your drafts
         </Tile>
+        <Tile href={`/${league.slug}/admin/activity`} title="Activity" icon="📈">
+          Who&apos;s using the league: views, sign-ins and picks
+        </Tile>
       </div>
       <SeasonsList league={league} seasons={allSeasons} supabase={supabase} />
     </Page>

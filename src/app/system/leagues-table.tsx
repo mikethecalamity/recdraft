@@ -93,6 +93,9 @@ export function LeaguesTable({ rows, accounts }: { rows: LeagueRow[]; accounts: 
                 >
                   Owners
                 </button>
+                <a href={`/${r.slug}/admin/activity`} className="text-violet-700 hover:underline dark:text-violet-400">
+                  Activity
+                </a>
                 <a href={`/${r.slug}/admin`} className="font-medium text-violet-700 hover:underline dark:text-violet-400">
                   Open as admin
                 </a>

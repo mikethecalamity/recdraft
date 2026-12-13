@@ -7,6 +7,7 @@ import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
 import { GuestMock } from "./guest-mock";
+import { logActivity } from "@/lib/activity";
 
 export const metadata = { title: "Mock draft" };
 
@@ -46,6 +47,14 @@ async function Guest({ params }: { params: PageProps<"/m/[token]">["params"] }) 
   // Read-only once the draft starts: just show the mock on the board
   if (season.status !== "setup" || season.archived_at) redirect(`/${league.slug}/${season.slug}?tab=mock`);
 
+  await logActivity({
+    leagueId: league.id,
+    seasonId: season.id,
+    kind: "guest_mock_opened",
+    actorType: "guest",
+    actorLabel: link.name ? `Mock draft link (${link.name})` : "Mock draft link",
+    dedupeMinutes: 30,
+  });
   const editor = await leagueMockEditor(db, await loadSeasonData(db, season), nameSortOf(league));
   return (
     <Page title={`${season.name} mock draft`}>

@@ -6,6 +6,7 @@ import { availablePlayers, buildPickOrder, currentSlot, draftPool, lockedPlayers
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
 import { photoUrl } from "./photos";
 import { getViewer, type Viewer } from "./viewer";
+import { logActivity } from "./activity";
 import { compareSeasons, defaultTeamNamesById, historyTeams, loadSeasonData, playerName, seasonDates } from "./seasons";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
@@ -446,6 +447,19 @@ export async function loadBoard(leagueSlug: string, seasonSlug: string): Promise
     : new Set<string>();
 
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
+  // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
+  {
+    const captainTeam = !viewer.isAdmin && viewer.captainOf[0] ? data.teams.find((t) => t.id === viewer.captainOf[0]) : null;
+    await logActivity({
+      leagueId: league.id,
+      seasonId: season.id,
+      kind: "board_view",
+      actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : viewer.userId ? "public" : "public",
+      actorLabel: viewer.isAdmin ? viewer.email : captainTeam ? (captainTeam.name ?? teamDefaults.get(captainTeam.id) ?? null) : null,
+      userId: viewer.userId,
+      dedupeMinutes: 30,
+    });
+  }
   return {
     league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(season.logo_path) },
     season: {

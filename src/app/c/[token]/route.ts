@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { logActivity } from "@/lib/activity";
 import { captainLoginEmail } from "@/lib/captain-login";
 import { isSiteAdmin } from "@/lib/site-admin";
 import { siteOrigin } from "@/lib/site-url";
@@ -19,17 +20,37 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
   // seasons!teams_season_id_fkey: seasons.champion_team_id is a second link between the two tables
   const { data: link } = await db
     .from("captain_links")
-    .select("team_id, captain_player_id, teams(captain_player_id, seasons!teams_season_id_fkey(slug, archived_at, leagues(slug)))")
+    .select(
+      "team_id, captain_player_id, teams(name, captain_player_id, seasons!teams_season_id_fkey(id, league_id, slug, archived_at, leagues(slug)))",
+    )
     .eq("token", token)
     .maybeSingle<{
       team_id: string;
       captain_player_id: string;
-      teams: { captain_player_id: string; seasons: { slug: string; archived_at: string | null; leagues: { slug: string } } } | null;
+      teams: {
+        name: string | null;
+        captain_player_id: string;
+        seasons: { id: string; league_id: string; slug: string; archived_at: string | null; leagues: { slug: string } };
+      } | null;
     }>();
   const season = link?.teams?.seasons;
   // Unknown, or the team has a different captain now
   if (!link || !season || link.teams!.captain_player_id !== link.captain_player_id) return home;
   const board = NextResponse.redirect(new URL(`/${season.leagues.slug}/${season.slug}`, origin));
+  // Activity log: who opened their captain link, and when
+  const { data: who } = await db
+    .from("players")
+    .select("first_name, last_name")
+    .eq("id", link.captain_player_id)
+    .maybeSingle<{ first_name: string; last_name: string }>();
+  await logActivity({
+    leagueId: season.league_id,
+    seasonId: season.id,
+    kind: "captain_login",
+    actorType: "captain",
+    actorLabel: `${link.teams!.name ?? (who ? `Team ${who.first_name}` : "A team")}${who ? ` (${who.first_name} ${who.last_name})` : ""}`,
+    dedupeMinutes: 5,
+  });
   if (season.archived_at) return board; // archived: just look back
 
   const { data: contact } = await db

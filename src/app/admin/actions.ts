@@ -1,5 +1,7 @@
 "use server";
 
+import { logActivity } from "@/lib/activity";
+
 import { canCreateLeague } from "@/lib/league-creators";
 import { RESERVED_LEAGUE_SLUGS } from "@/lib/reserved";
 import { headers } from "next/headers";
@@ -21,7 +23,24 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (!error) await claimInvites(data.user);
+  if (!error) {
+    await claimInvites(data.user);
+    // Activity log: one entry for each league they run
+    const { data: mine } = await supabase
+      .from("league_admins")
+      .select("league_id")
+      .eq("user_id", data.user.id)
+      .returns<{ league_id: string }[]>();
+    for (const m of mine ?? []) {
+      await logActivity({
+        leagueId: m.league_id,
+        kind: "admin_login",
+        actorType: "admin",
+        actorLabel: data.user.email ?? null,
+        userId: data.user.id,
+      });
+    }
+  }
   if (error) {
     return {
       error: error.message.includes("Email not confirmed")
