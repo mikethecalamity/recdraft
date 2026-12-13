@@ -23,7 +23,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
           className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-center dark:border-neutral-700 dark:bg-neutral-900"
           aria-label="How many places to show"
         />
-        <span className="text-xs text-neutral-500">Ties share a place, so a list can show more.</span>
+        <span className="text-xs text-neutral-500">(Ties share a place, so a list can show more)</span>
       </label>
 
       <Section title="Player records">
