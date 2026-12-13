@@ -126,7 +126,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Mock draft editor: Draft / Arrange pill (Draft fills spots in pick order with a tap; switches to Arrange when full), Undo,
       the Players tab sorts (position, A–Z, Average pick, xRank, Sortable fields); only finished mocks count toward xRank;
       Mock drafts page shows Complete / In progress; mock drafts save themselves (no Save button); Draft mode auto-fills
-      picks with only one possible outcome, like the real draft
+      picks with only one possible outcome, like the real draft; mocks follow every real draft rule (pick limits, positions,
+      package deals move together, no-position players blocked; Draft mode greys out by the real check)
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
       listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { SortData } from "@/lib/sort-data";
-import { buildPickOrder, forcedPicks, initialLockedPicks, shuffleDraftSlotsWithin, type SeasonSetup } from "@/lib/draft";
+import { buildPickOrder, canTeamTake, forcedPicks, initialLockedPicks, shuffleDraftSlotsWithin, type SeasonSetup } from "@/lib/draft";
+import { mockRuleProblem, withPartners } from "@/lib/mock-rules";
 import { withOrder } from "@/lib/mock";
 import type { MockDraft, MockPick } from "@/lib/mock";
 
@@ -129,6 +130,7 @@ export function MockDraftEditor({
   /** The season setup: Draft mode fills in picks with only one possible outcome, like the real draft */
   setup?: SeasonSetup;
 }) {
+  const shapeProp = shape;
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
   const [placement, setPlacement] = useState<Placement | null>(
     initial ? placementFor(initial.order, initial.picks, players, locked) : null,
@@ -204,9 +206,37 @@ export function MockDraftEditor({
   }
   // Players Draft mode placed on its own (only one possible pick), shown once
   const [autoFilled, setAutoFilled] = useState<string[]>([]);
-  /** Draft mode: a pick, then any picks with only one possible outcome (one Undo takes back both) */
-  function draftPick(next: Placement) {
-    if (!setup || !order) return change(next);
+  /** Package-deal partners come along; the real draft's rules apply (positions, deals, no position) */
+  function withRules(next: Placement): Placement | null {
+    if (!setup || !order || !placement) return next;
+    const shape: BoardShape = { ...shapeProp, teamCount: order.length };
+    const nameOf = (id: string) => players[id]?.name ?? "";
+    const teamNames = order.map((id) => teams.find((t) => t.id === id)?.name ?? "");
+    const moved = withPartners(setup, shape, placement, next);
+    if (!moved) {
+      setError("That team doesn't have room for everyone in the package deal.");
+      return null;
+    }
+    const problem =
+      mockRuleProblem(setup, moved, nameOf) ??
+      positionProblem(placement, moved, (id) => players[id]?.note, limits, shapeProp.rounds, teamNames);
+    if (problem) {
+      setError(`Can't go there: ${problem}`);
+      return null;
+    }
+    setError(null);
+    return moved;
+  }
+  /** Arrange: any move, by the rules */
+  function arrange(next: Placement) {
+    const ok = withRules(next);
+    if (ok) change(ok);
+  }
+  /** Draft mode: a pick (with their package-deal partners), then any picks with only one possible outcome (one Undo takes back all) */
+  function draftPick(picked: Placement) {
+    if (!setup || !order) return change(picked);
+    const next = withRules(picked);
+    if (!next) return;
     const ordered = withOrder(setup, order);
     const slots = buildPickOrder(ordered);
     const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
@@ -277,7 +307,23 @@ export function MockDraftEditor({
         .sort((a, b) => overallPick(fullShape, a) - overallPick(fullShape, b))
         .find((s) => !taken.has(spotKey(s))) ?? null)
     : undefined;
-  const cantTake = (id: string) => !!draftSpot && !!check(placement, movePlayer(placement, id, draftSpot, lockedIds));
+  // Draft mode greys out who the team on the clock can't take, by the real draft's own check
+  const orderedSetup = setup ? withOrder(setup, order) : null;
+  const slots = orderedSetup ? buildPickOrder(orderedSetup) : [];
+  const picksNow = orderedSetup
+    ? [
+        ...initialLockedPicks(slots),
+        ...picksFrom(order, placement, locked).map((p) => ({
+          ...p,
+          overall: slots.find((s) => s.teamId === p.teamId && s.round === p.round)?.overall ?? 0,
+        })),
+      ]
+    : [];
+  const cantTake = (id: string) =>
+    !!draftSpot &&
+    (orderedSetup
+      ? !canTeamTake(orderedSetup, picksNow, order[draftSpot.team], id).ok
+      : !!check(placement, movePlayer(placement, id, draftSpot, lockedIds)));
   const tray = sortPlayers(Object.keys(players), players, sort, sortData);
 
   return (
@@ -326,7 +372,7 @@ export function MockDraftEditor({
         teams={order.map(name)}
         players={players}
         placement={placement}
-        onChange={drafting ? draftPick : change}
+        onChange={drafting ? draftPick : arrange}
         // Moves that break a team's position counts snap back
         canMove={check}
         draftSpot={draftSpot}
