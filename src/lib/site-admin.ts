@@ -30,10 +30,37 @@ export const isSiteAdmin = cache(async (user: User | null): Promise<boolean> => 
 
   if (fromSettings.includes(email)) return true;
   // Invited site admins only get their powers once they've given their name and phone number,
-  // and for 24 hours after they last logged in
+  // for 24 hours after they last logged in, and after entering a code since that login
   const row = await siteAdminRow(email);
-  return !!row && !!user && !needsSetup(user, row) && !siteAdminLoginExpired(user.last_sign_in_at, Date.now());
+  if (!row || !user || needsSetup(user, row) || siteAdminLoginExpired(user.last_sign_in_at, Date.now())) return false;
+  return codeEnteredSinceLogin(user);
 });
+
+/** Entered a two-step code since their last login */
+export const codeEnteredSinceLogin = cache(async (user: User): Promise<boolean> => {
+  if (!user.last_sign_in_at) return false;
+  const { data } = await createAdminClient()
+    .from("site_admin_codes")
+    .select("id")
+    .eq("user_id", user.id)
+    .gte("used_at", user.last_sign_in_at)
+    .limit(1);
+  return !!data?.length;
+});
+
+/** Invited, set up and recently logged in, but hasn't entered a code since that login */
+export async function needsSiteAdminCode(user: User): Promise<boolean> {
+  const email = user.email?.toLowerCase();
+  if (!email || settingsSiteAdmins().includes(email)) return false;
+  const row = await siteAdminRow(email);
+  if (!row || needsSetup(user, row) || siteAdminLoginExpired(user.last_sign_in_at, Date.now())) return false;
+  return !(await codeEnteredSinceLogin(user));
+}
+
+/** The invited site admin's phone number (for masking on the code page) */
+export async function siteAdminPhone(email: string): Promise<string | null> {
+  return (await siteAdminRow(email.toLowerCase()))?.phone ?? null;
+}
 
 /** On the site admin list at all (even if they still have to finish setup or log in again): for showing the Site admin link. */
 export async function isListedSiteAdmin(user: User | null): Promise<boolean> {
@@ -69,6 +96,7 @@ export async function requireSiteAdmin(): Promise<User> {
   const user = await requireUser();
   if (!(await isSiteAdmin(user))) {
     if (await pendingSiteAdminSetup(user)) redirect("/system/setup");
+    if (await needsSiteAdminCode(user)) redirect("/system/verify");
     // Set up, but their last login was over 24 hours ago: log in again (their own leagues keep working)
     if (await isListedSiteAdmin(user)) redirect("/admin/login?next=system");
     notFound();

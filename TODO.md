@@ -195,7 +195,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Account page: Sign out, and Delete account (blocked while the only owner of a league; type your name to confirm)
 - [x] Invited site admins (not the founder): name and phone on first visit (/system/setup); site admin access needs a login in the last 24 hours (their own leagues keep working); Site admin log and list show names
 - [x] Log in goes home; /admin/login sends signed-in people home
-- [ ] Site admin two-step login: pick Twilio Verify, email link, authenticator app, or ask Twilio about texted links
+- [x] Site admin two-step login by emailed 6-digit code (invited site admins, after each login; /system/verify)
+- [ ] Site admin codes by text: Twilio Verify ($0.05 per successful code + about 1¢ per text); needs a Verify service in Twilio and its ID in Vercel
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
 - [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos (crop to the circle, paste, HEIC), player pages
