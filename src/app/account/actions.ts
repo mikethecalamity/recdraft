@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/lib/types";
-import { parseAccountName } from "@/lib/account-name";
+import { accountFullName, parseAccountName } from "@/lib/account-name";
+import { typedNameMatches } from "@/lib/accounts";
+import { deleteAccountStatus } from "@/lib/account-deletion";
+import { createAdminClient } from "@/lib/supabase/server";
 
 /** Sets or changes the signed-in user's password. */
 export async function setPassword(_: FormState, formData: FormData): Promise<FormState> {
@@ -45,4 +48,20 @@ export async function saveAccountName(_: FormState, formData: FormData): Promise
   // Sent here to add it before using the admin pages: back to them
   if (formData.get("then") === "admin") redirect("/admin");
   return { message: "Saved." };
+}
+
+/** Deletes the signed-in account after they type their name (or email, if they never gave a name). */
+export async function deleteMyAccount(typed: string): Promise<{ error?: string }> {
+  const user = await requireUser();
+  const expected = accountFullName(user) ?? user.email ?? "";
+  if (!typedNameMatches(typed, expected)) return { error: "Type it exactly as shown." };
+  const status = await deleteAccountStatus(user);
+  if (status.siteAdmin) return { error: "Site admin accounts can't be deleted here." };
+  if (status.soleOwner.length) return { error: "Make someone else an owner of your leagues first." };
+
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" });
+  const { error } = await createAdminClient().auth.admin.deleteUser(user.id);
+  if (error) return { error: "Couldn't delete your account. Try again, or contact us." };
+  redirect("/?deleted=1");
 }

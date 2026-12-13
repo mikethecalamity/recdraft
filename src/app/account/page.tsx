@@ -3,7 +3,10 @@ import { ActionForm, SubmitButton } from "@/components/form";
 import { Card, Field, Input, Page } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { saveAccountName, setPassword } from "./actions";
-import { accountName } from "@/lib/account-name";
+import { deleteAccountStatus } from "@/lib/account-deletion";
+import { DeleteAccount } from "./delete-account";
+import { signOut } from "../admin/actions";
+import { accountFullName, accountName } from "@/lib/account-name";
 import { createClient } from "@/lib/supabase/server";
 import { PasswordInput } from "@/components/password-input";
 
@@ -94,6 +97,17 @@ async function Account({ searchParams }: { searchParams: PageProps<"/account">["
             <SubmitButton>Save password</SubmitButton>
           </div>
         </ActionForm>
+      </Card>
+      <form action={signOut}>
+        <button
+          type="submit"
+          className="w-full rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 sm:w-auto dark:border-neutral-700 dark:hover:bg-neutral-800"
+        >
+          Sign out
+        </button>
+      </form>
+      <Card title="Delete account">
+        <DeleteAccount name={accountFullName(user) ?? user.email ?? ""} {...await deleteAccountStatus(user)} />
       </Card>
     </>
   );

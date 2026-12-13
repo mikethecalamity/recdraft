@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteBlocker } from "./accounts";
+import { deleteBlocker, soleOwnerOf, typedNameMatches } from "./accounts";
 
 const opts = {
   me: "me",
@@ -25,5 +25,23 @@ describe("deleting accounts", () => {
   it("blocks yourself and site admins", () => {
     expect(deleteBlocker({ id: "me", email: "me@x.com" }, opts)).toMatch(/your own/);
     expect(deleteBlocker({ id: "z", email: "Boss@x.com" }, opts)).toMatch(/site admin/);
+  });
+});
+
+describe("deleting your own account", () => {
+  it("finds leagues where you're the only owner", () => {
+    const owners = [
+      { league_id: "a", user_id: "me" },
+      { league_id: "b", user_id: "me" },
+      { league_id: "b", user_id: "you" },
+      { league_id: "c", user_id: "you" },
+    ];
+    expect(soleOwnerOf("me", owners)).toEqual(["a"]);
+    expect(soleOwnerOf("you", owners)).toEqual(["c"]);
+  });
+  it("needs the name typed exactly", () => {
+    expect(typedNameMatches(" Jamie Quillfeather ", "Jamie Quillfeather")).toBe(true);
+    expect(typedNameMatches("jamie quillfeather", "Jamie Quillfeather")).toBe(false);
+    expect(typedNameMatches("", "")).toBe(false);
   });
 });

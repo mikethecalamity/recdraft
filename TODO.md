@@ -191,6 +191,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Trades after the draft: captain proposes N-for-N, other captain accepts, a league admin approves; open trades cancel on lock
 - [x] Trade approval setting: Captain / Captain + Admin (default), on League settings and each season's Draft settings
 - [x] Admins give their first and last name (Account page; admin pages ask until they do); Activity shows names, not team names or emails
+- [x] Home page for signed-in admins: Your leagues card, then Find another league
+- [x] Account page: Sign out, and Delete account (blocked while the only owner of a league; type your name to confirm)
 - [x] Admin accounts, leagues, league settings, positions, player fields, league logo
 - [x] Multiple admins with owners, invites, login links
 - [x] Players: bulk table, CSV import/export (file or paste, before → after preview), photos (crop to the circle, paste, HEIC), player pages

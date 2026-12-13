@@ -17,3 +17,15 @@ export function deleteBlocker(
   if (only.length) return `Only owner of ${only.join(", ")}. Make someone else an owner (or delete the league) first.`;
   return null;
 }
+
+/** Leagues where this account is the only owner (it can't be deleted until someone else is one). */
+export function soleOwnerOf(userId: string, owners: { league_id: string; user_id: string }[]): string[] {
+  const byLeague = new Map<string, string[]>();
+  for (const o of owners) byLeague.set(o.league_id, [...(byLeague.get(o.league_id) ?? []), o.user_id]);
+  return [...byLeague].filter(([, ids]) => ids.length === 1 && ids[0] === userId).map(([id]) => id);
+}
+
+/** "Type your name exactly": spaces at the ends don't count, everything else does. */
+export function typedNameMatches(typed: string, expected: string): boolean {
+  return typed.trim() === expected.trim() && expected.trim() !== "";
+}
