@@ -745,11 +745,13 @@ export async function rearrangeBoard(leagueSlug: string, seasonSlug: string, pla
   redirect(season.status === "drafting" ? `/${league.slug}/${season.slug}` : `/${league.slug}/admin/seasons/${season.slug}`);
 }
 
-/** Private seasons are only visible to league admins. Only before the draft starts. */
+/** Private seasons are only visible to league admins. Before the draft starts, or any time for past seasons. */
 export async function setSeasonPrivate(leagueSlug: string, seasonSlug: string, isPrivate: boolean): Promise<{ error?: string }> {
   const { league, supabase } = await requireLeagueAdmin(leagueSlug);
   const season = await loadSeason(supabase, league.id, seasonSlug);
-  if (season.status !== "setup") return { error: "Only seasons that haven't started drafting can change this." };
+  // Past seasons (archived or imported) can be hidden or shown any time
+  const past = !!season.archived_at || season.is_historical;
+  if (season.status !== "setup" && !past) return { error: "Only seasons that haven't started drafting can change this." };
   // Seasons are only written with the server key (there's no admin update policy on them)
   const { error } = await createAdminClient().from("seasons").update({ is_private: isPrivate }).eq("id", season.id);
   if (error) return { error: "Couldn't save that." };

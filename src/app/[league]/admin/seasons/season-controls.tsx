@@ -233,3 +233,40 @@ export function PrivacyButton({ leagueSlug, seasonSlug, isPrivate }: { leagueSlu
     </span>
   );
 }
+
+/** Past seasons: an eye to show or hide the season on the league's public pages. */
+export function VisibilityToggle({ leagueSlug, seasonSlug, isPrivate }: { leagueSlug: string; seasonSlug: string; isPrivate: boolean }) {
+  const { pending, error, run } = useRun();
+  const label = isPrivate ? "Hidden from the public: tap to show it" : "Shown on public pages: tap to hide it";
+  return (
+    <span className="inline-flex items-center gap-2">
+      {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+      <button
+        type="button"
+        disabled={pending}
+        aria-label={label}
+        aria-pressed={!isPrivate}
+        title={label}
+        onClick={() => run(() => setSeasonPrivate(leagueSlug, seasonSlug, !isPrivate))}
+        className={`rounded-lg p-2 transition hover:bg-neutral-100 disabled:opacity-50 dark:hover:bg-neutral-800 ${
+          isPrivate ? "text-neutral-400" : "text-emerald-600 dark:text-emerald-400"
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          {isPrivate && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+    </span>
+  );
+}

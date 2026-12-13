@@ -4,7 +4,7 @@ import type { requireLeagueAdmin } from "@/lib/auth";
 import type { League, Season } from "@/lib/types";
 import { StatusBadge } from "@/components/status-badge";
 import { PagedList } from "@/components/pager";
-import { ArchiveButton, DeleteSeasonButton, StartDraftButton } from "./season-controls";
+import { ArchiveButton, DeleteSeasonButton, StartDraftButton, VisibilityToggle } from "./season-controls";
 
 type Db = Awaited<ReturnType<typeof requireLeagueAdmin>>["supabase"];
 
@@ -126,12 +126,15 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
             items={past.map((s) =>
               row(
                 s,
-                s.archived_at ? (
-                  <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />
-                ) : (
-                  // Imported seasons: no archive, but they can be deleted (e.g. a bad import)
-                  <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
-                ),
+                <>
+                  <VisibilityToggle leagueSlug={league.slug} seasonSlug={s.slug} isPrivate={s.is_private} />
+                  {s.archived_at ? (
+                    <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />
+                  ) : (
+                    // Imported seasons: no archive, but they can be deleted (e.g. a bad import)
+                    <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
+                  )}
+                </>,
               ),
             )}
           />
