@@ -17,6 +17,8 @@ type Owner = {
   user_id: string | null;
   email?: string | null;
   phone?: string | null;
+  /** Null: a guest who hasn't confirmed their email yet (nothing opens until they do) */
+  verified_at?: string | null;
 };
 
 /** The personal mock behind a link, with its season (open for edits only before the draft starts). */
@@ -25,10 +27,11 @@ export async function personalMockByToken(token: string) {
   const db = createAdminClient();
   const { data: mock } = await db
     .from("personal_mocks")
-    .select("id, season_id, kind, name, user_id, team_order, picks, email, phone")
+    .select("id, season_id, kind, name, user_id, team_order, picks, email, phone, verified_at")
     .eq("token", token)
     .maybeSingle<Owner & { team_order: string[]; picks: MockPick[] }>();
   if (!mock) return null;
+  if (mock.verified_at === null) return null;
   const { data: season } = await db.from("seasons").select("*").eq("id", mock.season_id).maybeSingle<Season>();
   return season ? { db, mock, season } : null;
 }

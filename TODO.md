@@ -135,6 +135,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       captains go to My mock; admins to their own)
 - [x] Others' mocks: Actions menu (Share, Resend link, Promote to official, Mark as trusted, Delete); the official mock can be
       someone's own mock (seasons.official_mock_id, shown live); BVLA's guest-made official moved to Steve's own mock
+- [x] Guests on the board: email first (a player on file is recognised, no name), confirm it by email, then the mock opens
+      and its link is emailed; the board waits and moves on by itself
+- [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
+      decide whether to allow it, merge them, or count only one toward xRank
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
       listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's

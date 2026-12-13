@@ -12,7 +12,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
 import { openMyOwnMock } from "../admin/seasons/actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
@@ -1673,15 +1673,18 @@ export function MockDraftView({ data }: { data: BoardData }) {
 
 /**
  * "Make mock draft" on the board before the draft: captains go to their My mock tab, admins to their
- * own mock (started if needed), guests give a name and get their own (public seasons only).
+ * own mock (started if needed). Guests (public seasons only) give their email (and their name, unless
+ * it's a player's on file), confirm it from their inbox, and then get their own mock.
  */
 function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => void }) {
   const router = useRouter();
-  const [asking, setAsking] = useState(false);
+  const [step, setStep] = useState<"idle" | "email" | "name" | "waiting">("idle");
+  const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [waitKey, setWaitKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  // A guest's mock on this device (they have no email to get the link back)
+  // A guest's mock on this device (the button then says Edit)
   const key = `recdraft:mock:${data.season.id}`;
   const mine = useSyncExternalStore(
     () => () => {},
@@ -1694,42 +1697,102 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
     },
     () => null,
   );
+  // Waiting for them to confirm their email (on any device): check every few seconds
+  useEffect(() => {
+    if (step !== "waiting" || !waitKey) return;
+    const t = setInterval(async () => {
+      const r = await guestMockStatus(waitKey);
+      if (!r.token) return;
+      clearInterval(t);
+      try {
+        window.localStorage.setItem(key, r.token);
+      } catch {}
+      router.push(`/p/${r.token}`);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [step, waitKey, key, router]);
+
   const captain = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !!data.captainMock;
   const admin = data.viewer.isAdmin;
   if (!admin && !captain && data.isPrivate) return null;
   const button =
     "rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40";
+  const field = "w-56 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
 
-  if (asking) {
+  const send = () =>
+    start(async () => {
+      setError(null);
+      const r = await startGuestMock(data.league.slug, data.season.slug, email, step === "name" ? name : undefined);
+      if (r.needName) return setStep("name");
+      if (r.error || !r.waitKey) return setError(r.error ?? "Couldn't start it.");
+      setWaitKey(r.waitKey);
+      setStep("waiting");
+    });
+
+  if (step === "waiting") {
+    return (
+      <div className="ml-auto max-w-md space-y-1 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">
+        <p className="font-medium text-emerald-900 dark:text-emerald-200">
+          <span className="mr-1 inline-block animate-pulse">●</span> Waiting for email verification
+        </p>
+        <p className="text-emerald-900/80 dark:text-emerald-200/80">
+          We sent a link to <span className="font-medium">{email}</span>. Open it on any device, and this page continues on its own.
+        </p>
+        <div className="flex gap-3 pt-1">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={send}
+            className="text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400"
+          >
+            Send it again
+          </button>
+          <button type="button" onClick={() => setStep("email")} className="text-neutral-500 hover:underline">
+            Use a different email
+          </button>
+        </div>
+        {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
+      </div>
+    );
+  }
+  if (step === "email" || step === "name") {
     return (
       <form
         className="flex flex-wrap items-center justify-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          start(async () => {
-            setError(null);
-            const r = await startGuestMock(data.league.slug, data.season.slug, name);
-            if (!r.token) return setError(r.error ?? "Couldn't start it.");
-            try {
-              window.localStorage.setItem(key, r.token);
-            } catch {}
-            router.push(`/p/${r.token}`);
-          });
+          send();
         }}
       >
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          aria-label="Your name"
-          autoFocus
-          maxLength={60}
-          className="w-48 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-base dark:border-neutral-700 dark:bg-neutral-900"
-        />
-        <button type="submit" disabled={pending || name.trim().length < 2} className={button}>
-          {pending ? "Starting…" : "Start"}
+        {step === "email" ? (
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Your email"
+            aria-label="Your email"
+            autoFocus
+            autoCapitalize="none"
+            className={field}
+          />
+        ) : (
+          <>
+            <span className="basis-full text-right text-sm text-neutral-500">And your name, for the league&apos;s admins:</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+              aria-label="Your name"
+              autoFocus
+              maxLength={60}
+              className={field}
+            />
+          </>
+        )}
+        <button type="submit" disabled={pending || (step === "email" ? !email.includes("@") : name.trim().length < 2)} className={button}>
+          {pending ? "Sending…" : "Continue"}
         </button>
-        <button type="button" onClick={() => setAsking(false)} className="px-2 py-1.5 text-sm text-neutral-500 hover:underline">
+        <button type="button" onClick={() => setStep("idle")} className="px-2 py-1.5 text-sm text-neutral-500 hover:underline">
           Cancel
         </button>
         {error && <span className="basis-full text-right text-sm text-red-600 dark:text-red-400">{error}</span>}
@@ -1749,7 +1812,7 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
               if (r?.error) setError(r.error);
             });
           if (mine) return router.push(`/p/${mine}`);
-          setAsking(true);
+          setStep("email");
         }}
         className={button}
       >

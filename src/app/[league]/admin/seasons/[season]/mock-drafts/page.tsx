@@ -56,7 +56,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
   const { data: personal } = ids.length
     ? await db
         .from("personal_mocks")
-        .select("id, season_id, kind, name, user_id, picks, updated_at, token, email, phone, trusted")
+        .select("id, season_id, kind, name, user_id, picks, updated_at, token, email, phone, trusted, verified_at")
         .in("season_id", ids)
         .returns<
           {
@@ -71,6 +71,7 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
             picks: MockPick[];
             updated_at: string | null;
             trusted: boolean;
+            verified_at: string | null;
           }[]
         >()
     : { data: [] };
@@ -217,6 +218,7 @@ function PersonalSection({
     email: string | null;
     phone: string | null;
     trusted: boolean;
+    verified_at: string | null;
   }[];
   status: (picks: MockPick[], at: string | null) => string;
   people: { id: string; name: string; email: boolean; phone: boolean }[];
@@ -259,7 +261,7 @@ function PersonalSection({
                   )}
                 </span>
                 <span className="block text-xs text-neutral-500">
-                  {m.picks.length ? status(m.picks, m.updated_at) : "Invited, no mock draft yet"}
+                  {m.verified_at === null ? "Waiting for email verification" : m.picks.length ? status(m.picks, m.updated_at) : "No picks yet"}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-3 text-sm">

@@ -813,36 +813,99 @@ export async function shareCaptainMock(leagueSlug: string, seasonSlug: string, t
 }
 
 /**
- * A guest starts their own mock draft from the public board: just a name, then their own link
- * (/p/<token>). They show up under "Others" on the admin Mock drafts page.
+ * A guest starts their own mock draft from the public board: their email (a player on file is
+ * recognised, so no name), or email and name. Nothing opens until they confirm the email: we send a
+ * confirmation link, and the waiting page moves on once they've used it (guestMockStatus).
  */
-export async function startGuestMock(leagueSlug: string, seasonSlug: string, rawName: string): Promise<{ token?: string; error?: string }> {
+export async function startGuestMock(
+  leagueSlug: string,
+  seasonSlug: string,
+  rawEmail: string,
+  rawName?: string,
+): Promise<{ waitKey?: string; needName?: boolean; error?: string }> {
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." };
   const { db, league, season, data } = ctx;
   if (league.is_private || season.is_private) return { error: "This season is private." };
   if (season.status !== "setup" || season.archived_at) return { error: "Mock drafts are closed for this season." };
   if (!data.teams.length) return { error: "The captains aren't set yet." };
-  const name = rawName.trim().replace(/\s+/g, " ").slice(0, 60);
-  if (name.length < 2) return { error: "Enter your name." };
-  // A light brake on someone making lots of them
+  const email = rawEmail.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email." };
+
+  // A player in this league with that email: that's who they are
+  const { data: matches } = await db
+    .from("player_contacts")
+    .select("player_id, players!inner(first_name, last_name, league_id)")
+    .ilike("email", email)
+    .eq("players.league_id", league.id)
+    .limit(1)
+    .returns<{ player_id: string; players: { first_name: string; last_name: string } }[]>();
+  const player = matches?.[0];
+  let name = player
+    ? `${player.players.first_name} ${player.players.last_name}`.trim()
+    : (rawName ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!player && name.length < 2) return { needName: true };
+
+  // Their mock from before (same email), or a new one
+  const { data: existing } = await db
+    .from("personal_mocks")
+    .select("id, verify_sent_at")
+    .eq("season_id", season.id)
+    .eq("kind", "guest")
+    .ilike("email", email)
+    .limit(1)
+    .maybeSingle<{ id: string; verify_sent_at: string | null }>();
+  if (existing?.verify_sent_at && Date.now() - new Date(existing.verify_sent_at).getTime() < 60_000) {
+    return { error: "We just sent you an email. Check your inbox (and spam), or try again in a minute." };
+  }
   const { count } = await db
     .from("personal_mocks")
     .select("id", { count: "exact", head: true })
     .eq("season_id", season.id)
-    .eq("kind", "guest")
-    .is("created_by", null)
+    .is("verified_at", null)
     .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
-  if ((count ?? 0) >= 30) return { error: "Lots of people are starting mock drafts right now. Try again in a few minutes." };
-  const token = newToken();
-  const { error } = await db.from("personal_mocks").insert({ season_id: season.id, token, kind: "guest", name });
-  if (error) return { error: "Couldn't start your mock draft." };
-  await logActivity({
-    leagueId: league.id,
-    seasonId: season.id,
-    kind: "own_mock_opened",
-    actorType: "guest",
-    actorLabel: `${name} (own mock draft)`,
+  if (!existing && (count ?? 0) >= 30) return { error: "Lots of people are starting mock drafts right now. Try again in a few minutes." };
+
+  const code = newToken();
+  const waitKey = newToken();
+  const fields = {
+    verify_code: code,
+    wait_key: waitKey,
+    verify_sent_at: new Date().toISOString(),
+    ...(player ? { player_id: player.player_id, name } : {}),
+  };
+  if (existing) {
+    const { error } = await db.from("personal_mocks").update(fields).eq("id", existing.id);
+    if (error) return { error: "Couldn't start your mock draft." };
+  } else {
+    if (!name) name = email;
+    const { error } = await db
+      .from("personal_mocks")
+      .insert({ season_id: season.id, token: newToken(), kind: "guest", name, email, verified_at: null, ...fields });
+    if (error) return { error: "Couldn't start your mock draft." };
+  }
+  const link = `${await linkOrigin()}/verify-mock/${code}`;
+  const first = name.split(" ")[0] || "there";
+  const sent = await sendEmail({
+    from: leagueSender(league),
+    to: email,
+    subject: `Confirm your email: ${league.name} mock draft`,
+    text: `Hi ${first}!\n\nConfirm your email to start your mock draft for the ${league.name} ${season.name} draft:\n\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
+    html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#171717"><p style="font-size:22px;font-weight:800;margin:0 0 24px">${esc(league.name)}</p><h1 style="font-size:20px;margin:0 0 12px">Hi ${esc(first)}! Confirm your email</h1><p style="font-size:15px;line-height:1.5;margin:0 0 24px">Then you can start your mock draft for the ${esc(season.name)} draft.</p><p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:8px">Confirm my email</a></p><p style="font-size:13px;line-height:1.5;color:#737373;margin:0">If you didn't ask for this, you can ignore this email.</p></div>`,
   });
-  return { token };
+  if (sent.error) return { error: "We couldn't send the email. Check the address and try again." };
+  return { waitKey };
 }
+
+/** The waiting page: has this guest confirmed their email yet? Then their mock's link. */
+export async function guestMockStatus(waitKey: string): Promise<{ token?: string }> {
+  if (!/^[A-Za-z0-9]{16,64}$/.test(waitKey)) return {};
+  const { data } = await createAdminClient()
+    .from("personal_mocks")
+    .select("token, verified_at")
+    .eq("wait_key", waitKey)
+    .maybeSingle<{ token: string; verified_at: string | null }>();
+  return data?.verified_at ? { token: data.token } : {};
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
