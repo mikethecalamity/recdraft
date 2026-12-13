@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
 import type { SortData } from "@/lib/sort-data";
@@ -134,6 +134,46 @@ export function MockDraftEditor({
   // Earlier boards, for Undo (this visit only)
   const [history, setHistory] = useState<Placement[]>([]);
   const [sort, setSort] = useState<string>(() => (Object.values(players).some((p) => p.note) ? "position" : "az"));
+
+  // Autosave: every change saves itself a moment later (and when they leave the page), so nothing's lost
+  const currentJson = order && placement ? JSON.stringify({ order, picks: picksFrom(order, placement, locked) }) : null;
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const saveRef = useRef(onSave);
+  const pendingRef = useRef<{ json: string | null; saved: string }>({ json: null, saved: "" });
+  useEffect(() => {
+    saveRef.current = onSave;
+    pendingRef.current = { json: currentJson, saved };
+  });
+  useEffect(() => {
+    if (!currentJson || currentJson === saved) return;
+    const t = setTimeout(async () => {
+      setSaveState("saving");
+      const r = await saveRef.current(JSON.parse(currentJson) as MockDraft);
+      if (r?.error) {
+        setError(r.error);
+        setSaveState("error");
+        return;
+      }
+      setError(null);
+      setSaved(currentJson);
+      setSaveState("saved");
+    }, 600);
+    return () => clearTimeout(t);
+  }, [currentJson, saved]);
+  useEffect(() => {
+    // Leaving or switching away before the timer fires: save right away
+    const flush = () => {
+      const { json, saved: last } = pendingRef.current;
+      if (json && json !== last) void saveRef.current(JSON.parse(json) as MockDraft);
+    };
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, []);
 
   function begin(next: string[], picks: MockPick[] = []) {
     setOrder(next);
@@ -319,22 +359,16 @@ export function MockDraftEditor({
         >
           Clear
         </button>
-        <button
-          type="button"
-          disabled={!changed || pending}
-          onClick={() =>
-            start(async () => {
-              setError(null);
-              const r = await onSave(current);
-              if (r?.error) return setError(r.error);
-              setSaved(JSON.stringify(current));
-              setNotice(savedMessage);
-            })
-          }
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-        >
-          {pending ? "Saving…" : "Save mock draft"}
-        </button>
+        {/* Saves itself: no Save button */}
+        <span role="status" className="text-sm text-neutral-500">
+          {saveState === "error"
+            ? "Not saved. It tries again with your next change."
+            : changed || saveState === "saving"
+              ? "Saving…"
+              : saved
+                ? `✓ ${savedMessage}`
+                : ""}
+        </span>
       </div>
 
       {clearing && (
