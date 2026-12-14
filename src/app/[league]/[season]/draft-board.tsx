@@ -1722,7 +1722,7 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
   if (!admin && !captain && data.isPrivate) return null;
   const button =
     "rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40";
-  const field = "w-56 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-base dark:border-neutral-700 dark:bg-neutral-900";
+  const field = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-950";
 
   const send = () =>
     start(async () => {
@@ -1734,76 +1734,105 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
       setStep("waiting");
     });
 
-  if (step === "waiting") {
-    return (
-      <div className="ml-auto max-w-md space-y-1 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">
-        <p className="font-medium text-emerald-900 dark:text-emerald-200">
-          <span className="mr-1 inline-block animate-pulse">●</span> Waiting for email verification
-        </p>
-        <p className="text-emerald-900/80 dark:text-emerald-200/80">
-          We sent a link to <span className="font-medium">{email}</span>. Open it on any device, and this page continues on its own.
-        </p>
-        <div className="flex gap-3 pt-1">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={send}
-            className="text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400"
-          >
-            Send it again
-          </button>
-          <button type="button" onClick={() => setStep("email")} className="text-neutral-500 hover:underline">
-            Use a different email
-          </button>
+  // Email (and name if needed), then waiting for verification: a pop-up over the greyed-out board
+  const close = () => {
+    setStep("idle");
+    setError(null);
+  };
+  const popup =
+    step === "idle" ? null : (
+      <div
+        className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="w-full max-w-sm space-y-4 rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl dark:bg-neutral-900">
+          {step === "waiting" ? (
+            <>
+              <h2 className="text-lg font-semibold">
+                <span className="mr-2 inline-block animate-pulse text-emerald-600">●</span>Waiting for email verification
+              </h2>
+              <p className="text-sm text-neutral-600 dark:text-neutral-400">
+                We sent a link to <span className="font-medium text-neutral-900 dark:text-neutral-100">{email}</span>. Open it on any
+                device, and your mock draft opens here on its own. We&apos;ll also email you its link so you can come back to it later.
+              </p>
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={send}
+                  className="text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400"
+                >
+                  {pending ? "Sending…" : "Send it again"}
+                </button>
+                <button type="button" onClick={() => setStep("email")} className="text-neutral-500 hover:underline">
+                  Use a different email
+                </button>
+                <button type="button" onClick={close} className="ml-auto text-neutral-500 hover:underline">
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+            >
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold">Make your own mock draft</h2>
+                <p className="text-sm text-neutral-500">
+                  {step === "email"
+                    ? "Enter your email. We'll send a link to confirm it, then your mock draft opens."
+                    : "We don't have that email on file. What's your name? The league admins see it with your mock draft."}
+                </p>
+              </div>
+              {step === "email" ? (
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  aria-label="Your email"
+                  autoFocus
+                  autoCapitalize="none"
+                  className={field}
+                />
+              ) : (
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  aria-label="Your name"
+                  autoFocus
+                  maxLength={60}
+                  className={field}
+                />
+              )}
+              {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={close}
+                  className="rounded-lg px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={pending || (step === "email" ? !email.includes("@") : name.trim().length < 2)}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {pending ? "Sending…" : "Continue"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
-        {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
       </div>
     );
-  }
-  if (step === "email" || step === "name") {
-    return (
-      <form
-        className="flex flex-wrap items-center justify-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        {step === "email" ? (
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Your email"
-            aria-label="Your email"
-            autoFocus
-            autoCapitalize="none"
-            className={field}
-          />
-        ) : (
-          <>
-            <span className="basis-full text-right text-sm text-neutral-500">And your name, for the league&apos;s admins:</span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
-              aria-label="Your name"
-              autoFocus
-              maxLength={60}
-              className={field}
-            />
-          </>
-        )}
-        <button type="submit" disabled={pending || (step === "email" ? !email.includes("@") : name.trim().length < 2)} className={button}>
-          {pending ? "Sending…" : "Continue"}
-        </button>
-        <button type="button" onClick={() => setStep("idle")} className="px-2 py-1.5 text-sm text-neutral-500 hover:underline">
-          Cancel
-        </button>
-        {error && <span className="basis-full text-right text-sm text-red-600 dark:text-red-400">{error}</span>}
-      </form>
-    );
-  }
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <button
@@ -1824,7 +1853,8 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
         {/* Already started (or done): Edit; the browser remembers a guest's */}
         {(captain ? !!data.captainMock?.initial : admin ? data.adminHasMock : !!mine) ? "Edit mock draft" : "Make mock draft"}
       </button>
-      {error && <span className="text-sm text-red-600 dark:text-red-400">{error}</span>}
+      {error && step === "idle" && <span className="text-sm text-red-600 dark:text-red-400">{error}</span>}
+      {popup}
     </div>
   );
 }
