@@ -158,7 +158,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## 3. Go live
 
-- [ ] Let search engines in: set ALLOW_INDEXING=true where the site is hosted (until then every page is noindex)
+- [x] Let search engines in (the ALLOW_INDEXING switch is gone; public pages are indexable)
 
 - [x] Deployed on Vercel at recdraft.app (DNS on Cloudflare, "DNS only"); pushes to main go live in about a
       minute; Supabase Site URL and redirects updated; settings (keys) entered in Vercel

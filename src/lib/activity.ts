@@ -137,7 +137,26 @@ export const ACTIVITY_KINDS: Record<string, string> = {
   captains_edited: "Changed captains",
   roster_edited: "Changed the roster",
   season_visibility: "Changed season visibility",
+  player_added: "Added a player",
+  player_edited: "Edited a player",
+  player_removed: "Removed a player",
+  player_photo: "Changed a player photo",
+  players_imported: "Imported players",
+  players_merged: "Merged players",
+  players_active: "Changed who's active",
+  season_removed: "Deleted a season",
 };
+
+/** Every change to players (the Activity page's Players filter) */
+export const PLAYER_KINDS = [
+  "player_added",
+  "player_edited",
+  "player_removed",
+  "player_photo",
+  "players_imported",
+  "players_merged",
+  "players_active",
+];
 
 /** Every mock draft event (the Activity page's Mock drafts filter) */
 export const MOCK_KINDS = [

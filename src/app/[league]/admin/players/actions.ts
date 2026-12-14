@@ -16,6 +16,8 @@ import {
   type FieldValues,
   type PlayerChanges,
 } from "@/lib/player-import";
+import { logAdminAction } from "@/lib/activity";
+import { diffSettings } from "@/lib/setting-changes";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { CustomField, FormState, Player } from "@/lib/types";
 
@@ -25,6 +27,45 @@ async function leagueFields({ league, supabase }: Admin): Promise<CustomField[]>
   const { data } = await supabase.from("custom_fields").select("*").eq("league_id", league.id).returns<CustomField[]>();
   return data ?? [];
 }
+
+/** A player's details as the Activity page lists them ("Email: a → b") */
+async function playerState({ supabase }: Admin, id: string, fields: CustomField[]): Promise<Record<string, string> | null> {
+  const { data } = await supabase
+    .from("players")
+    .select("first_name, last_name, slug, field_values, player_contacts(email, phone)")
+    .eq("id", id)
+    .maybeSingle<{
+      first_name: string;
+      last_name: string;
+      slug: string;
+      field_values: Record<string, unknown> | null;
+      player_contacts: { email: string | null; phone: string | null } | { email: string | null; phone: string | null }[] | null;
+    }>();
+  if (!data) return null;
+  const c = Array.isArray(data.player_contacts) ? data.player_contacts[0] : data.player_contacts;
+  return stateOf(data.first_name, data.last_name, c?.email ?? null, c?.phone ?? null, data.field_values ?? {}, fields, data.slug);
+}
+
+function stateOf(
+  first: string,
+  last: string,
+  email: string | null,
+  phone: string | null,
+  values: Record<string, unknown>,
+  fields: CustomField[],
+  slug?: string,
+): Record<string, string> {
+  return {
+    "First name": first,
+    "Last name": last,
+    Email: email ?? "",
+    Phone: phone ?? "",
+    ...Object.fromEntries(fields.map((f) => [f.name, values[f.id] === undefined || values[f.id] === null ? "" : String(values[f.id])])),
+    ...(slug !== undefined ? { "Page address": slug } : {}),
+  };
+}
+
+const fullName = (first: string, last: string) => `${first} ${last}`.trim();
 
 async function leaguePlayers({ league, supabase }: Admin): Promise<NamedPlayer[]> {
   const { data } = await supabase.from("players").select("slug, first_name, last_name").eq("league_id", league.id).returns<NamedPlayer[]>();
@@ -96,6 +137,8 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   if (taken) return { error: taken };
 
   const row = { first_name: first, last_name: input.last_name.trim(), field_values: fv.values };
+  const fields = await leagueFields(admin);
+  const before = input.id ? await playerState(admin, input.id, fields) : null;
   let player: Pick<Player, "id" | "slug">;
 
   if (input.id) {
@@ -136,12 +179,24 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
     };
   }
 
+  const name = fullName(first, row.last_name);
+  if (before) {
+    const changes = diffSettings(before, stateOf(first, row.last_name, em.email, phone, fv.values, fields));
+    if (changes.length) await logAdminAction(league, admin.user, "player_edited", { detail: { name, player_id: player.id }, changes });
+  } else {
+    await logAdminAction(league, admin.user, "player_added", { detail: { name, player_id: player.id } });
+  }
   return { id: player.id, slug: player.slug };
 }
 
 export async function deletePlayer(slug: string, id: string): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
-  const { data: player } = await supabase.from("players").select("photo_path").eq("id", id).eq("league_id", league.id).single<Player>();
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
+  const { data: player } = await supabase
+    .from("players")
+    .select("photo_path, first_name, last_name")
+    .eq("id", id)
+    .eq("league_id", league.id)
+    .single<Player>();
   const { error } = await supabase.from("players").delete().eq("id", id).eq("league_id", league.id);
   if (error) {
     return { error: error.code === "23503" ? "This player has been drafted, so they can't be deleted." : "Couldn't delete." };
@@ -150,6 +205,7 @@ export async function deletePlayer(slug: string, id: string): Promise<{ error?: 
     await createAdminClient()
       .storage.from(PHOTO_BUCKET)
       .remove([player.photo_path, sourcePath(player.photo_path)]);
+  if (player) await logAdminAction(league, user, "player_removed", { detail: { name: fullName(player.first_name, player.last_name) } });
   return {};
 }
 
@@ -326,7 +382,19 @@ export async function importPlayers(
     }
   }
 
-  return { added: players.filter((p) => p.isNew).length, updated: players.filter((p) => !p.isNew).length };
+  const added = players.filter((p) => p.isNew);
+  const updated = players.filter((p) => !p.isNew);
+  const named = (p: ImportedPlayer) =>
+    fullName(p.first_name ?? bySlug.get(p.slug)?.first_name ?? "", p.last_name ?? bySlug.get(p.slug)?.last_name ?? "");
+  await logAdminAction(league, admin.user, "players_imported", {
+    detail: {
+      added: added.length,
+      updated: updated.length,
+      names: added.map(named).slice(0, 50),
+      updatedNames: updated.map(named).slice(0, 50),
+    },
+  });
+  return { added: added.length, updated: updated.length };
 }
 
 /** One-time URL the browser uploads a (resized) photo to. */
@@ -361,12 +429,12 @@ export async function setPlayerPhoto(
   crop: { x: number; y: number; size: number } | null = null,
   keepSource = false,
 ): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
   if (path && !path.startsWith(`${league.id}/${playerId}-`)) return { error: "Invalid photo." };
 
   const { data: player } = await supabase
     .from("players")
-    .select("photo_path")
+    .select("photo_path, first_name, last_name")
     .eq("id", playerId)
     .eq("league_id", league.id)
     .single<Player>();
@@ -389,6 +457,12 @@ export async function setPlayerPhoto(
   if (player?.photo_path && player.photo_path !== path) {
     await storage.remove([player.photo_path, sourcePath(player.photo_path)]);
   }
+  if (player) {
+    await logAdminAction(league, user, "player_photo", {
+      detail: { name: fullName(player.first_name, player.last_name), player_id: playerId, removed: !path },
+      dedupeMinutes: 10,
+    });
+  }
   return {};
 }
 
@@ -409,6 +483,7 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
   if ("error" in em) return { error: em.error };
   const taken = await contactTaken(admin, playerId, em.email, String(formData.get("phone") ?? "").trim() || null);
   if (taken) return { error: taken };
+  const before = await playerState(admin, playerId, fields);
 
   const { error } = await supabase
     .from("players")
@@ -430,6 +505,12 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
     };
   }
 
+  const last = String(formData.get("last_name") ?? "").trim();
+  const phoneNow = String(formData.get("phone") ?? "").trim() || null;
+  const changes = before ? diffSettings(before, stateOf(first, last, em.email, phoneNow, fv.values, fields, newSlug)) : [];
+  if (changes.length) {
+    await logAdminAction(league, admin.user, "player_edited", { detail: { name: fullName(first, last), player_id: playerId }, changes });
+  }
   redirect(`/${league.slug}/admin/players/${playerId}`);
 }
 
@@ -438,15 +519,15 @@ export async function updatePlayer(slug: string, playerId: string, _: FormState,
  * history move over, blank info is filled in, and the duplicate is deleted.
  */
 export async function mergePlayers(slug: string, keepId: string, dupeSlug: string): Promise<{ error?: string }> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
   // Both values go into a PostgREST filter: only allow plain ids and slugs
   if (!/^[0-9a-f-]{36}$/.test(keepId) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(dupeSlug)) return { error: "Invalid player." };
   const { data: pair } = await supabase
     .from("players")
-    .select("id, slug, is_active")
+    .select("id, slug, is_active, first_name, last_name")
     .eq("league_id", league.id)
     .or(`id.eq.${keepId},slug.eq.${dupeSlug}`)
-    .returns<Pick<Player, "id" | "slug" | "is_active">[]>();
+    .returns<Pick<Player, "id" | "slug" | "is_active" | "first_name" | "last_name">[]>();
   const keep = pair?.find((p) => p.id === keepId);
   const dupe = pair?.find((p) => p.slug === dupeSlug && p.id !== keepId);
   if (!keep || !dupe) return { error: "Pick another player from this league." };
@@ -457,6 +538,9 @@ export async function mergePlayers(slug: string, keepId: string, dupeSlug: strin
   if (orphanPhoto) await db.storage.from(PHOTO_BUCKET).remove([orphanPhoto as string, sourcePath(orphanPhoto as string)]);
   // Either one active (e.g. an imported placeholder merged into a current player): stays active
   if (dupe.is_active && !keep.is_active) await db.from("players").update({ is_active: true }).eq("id", keep.id);
+  await logAdminAction(league, user, "players_merged", {
+    detail: { name: fullName(keep.first_name, keep.last_name), merged: fullName(dupe.first_name, dupe.last_name), player_id: keep.id },
+  });
   return {};
 }
 
@@ -482,7 +566,7 @@ export async function setPlayersActive(
   ids: string[],
   active: boolean,
 ): Promise<{ error?: string; changed?: string[]; blocked?: { name: string; season: string }[] }> {
-  const { league, supabase } = await requireLeagueAdmin(slug);
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
   if (!ids.length) return { changed: [] };
   if (!ids.every((id) => /^[0-9a-f-]{36}$/.test(id))) return { error: "Invalid player." };
 
@@ -528,8 +612,17 @@ export async function setPlayersActive(
   const blockedIds = new Set(blocked.map((b) => b.id));
   const changed = ids.filter((id) => !blockedIds.has(id));
   if (changed.length) {
-    const { error } = await supabase.from("players").update({ is_active: active }).eq("league_id", league.id).in("id", changed);
+    const { data: done, error } = await supabase
+      .from("players")
+      .update({ is_active: active })
+      .eq("league_id", league.id)
+      .in("id", changed)
+      .select("first_name, last_name")
+      .returns<{ first_name: string; last_name: string }[]>();
     if (error) return { error: "Couldn't update them." };
+    await logAdminAction(league, user, "players_active", {
+      detail: { active, count: changed.length, names: (done ?? []).map((p) => fullName(p.first_name, p.last_name)).slice(0, 50) },
+    });
     refresh();
   }
   return { changed, blocked: blocked.map(({ name, season }) => ({ name, season })) };

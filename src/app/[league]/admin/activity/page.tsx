@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
-import { ACTIVITY_KINDS, MOCK_KINDS } from "@/lib/activity";
+import { ACTIVITY_KINDS, MOCK_KINDS, PLAYER_KINDS } from "@/lib/activity";
 import type { Change } from "@/lib/setting-changes";
 import { actorName, kindLabel, type ActorLookup } from "@/lib/activity-names";
 import { accountFullName } from "@/lib/account-name";
@@ -35,6 +35,7 @@ const WHAT: Record<string, { label: string; kinds?: string[] }> = {
     label: "Draft",
     kinds: ["draft_started", "draft_reset", "draft_locked", "captain_links_sent", "board_link_sent", "board_link_reset"],
   },
+  players: { label: "Players", kinds: PLAYER_KINDS },
   setup: {
     label: "Settings",
     kinds: ["league_settings_saved", "season_settings_saved", "captains_edited", "roster_edited", "season_visibility"],
@@ -278,7 +279,11 @@ function FilterRow({
   return (
     <nav aria-label={label} className="space-y-1">
       <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</div>
-      <div className="grid grid-cols-5 gap-1.5 text-center text-xs sm:text-sm">
+      {/* Rows split evenly (11 → 4, 4, 3), at most 5 across */}
+      <div
+        className="grid gap-1.5 text-center text-xs sm:text-sm"
+        style={{ gridTemplateColumns: `repeat(${evenColumns(Object.keys(options).length)}, minmax(0, 1fr))` }}
+      >
         {Object.entries(options).map(([key, v]) => (
           <Link
             key={key}
@@ -314,6 +319,18 @@ function describe(r: Row) {
   if ((r.kind === "official_mock_set" || r.kind === "official_mock_unset") && typeof d.name === "string") return d.name;
   if (r.kind === "mock_trusted" && typeof d.name === "string") return `${d.name}: ${d.trusted ? "trusted" : "not trusted"}`;
   if (r.kind === "board_link_sent" && typeof d.count === "number") return `to ${d.count} ${d.count === 1 ? "person" : "people"}`;
+  if (["player_added", "player_edited", "player_removed", "player_photo"].includes(r.kind) && typeof d.name === "string") {
+    return r.kind === "player_photo" && d.removed ? `${d.name} (removed)` : d.name;
+  }
+  if (r.kind === "players_merged" && typeof d.name === "string") return `${d.merged} into ${d.name}`;
+  if (r.kind === "players_imported") {
+    const list = (x: unknown) => (Array.isArray(x) && x.length ? `: ${x.join(", ")}` : "");
+    return [d.added ? `${d.added} added${list(d.names)}` : "", d.updated ? `${d.updated} updated${list(d.updatedNames)}` : ""]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (r.kind === "players_active" && Array.isArray(d.names)) return `${d.active ? "Active" : "Inactive"}: ${d.names.join(", ")}`;
+  if (r.kind === "season_removed" && typeof d.name === "string") return d.name;
   if (r.kind === "queue_update") return `${d.count} player${d.count === 1 ? "" : "s"}`;
   return "";
 }
@@ -351,4 +368,10 @@ function device(ua: string | null) {
           ? "Safari"
           : null;
   return [browser, os].filter(Boolean).join(" on ") || null;
+}
+
+/** Columns so wrapped rows come out as even as they can, at most 5 across */
+function evenColumns(n: number) {
+  const rows = Math.ceil(n / 5);
+  return Math.ceil(n / rows);
 }
