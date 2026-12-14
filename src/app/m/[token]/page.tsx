@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { seasonLinkTitle } from "@/lib/titles";
 import { redirect } from "next/navigation";
 import { nameSortOf } from "@/lib/name-sort";
 import { Suspense } from "react";
@@ -9,7 +11,9 @@ import type { League, Season } from "@/lib/types";
 import { GuestMock } from "./guest-mock";
 import { logActivity, mockLinkLabel } from "@/lib/activity";
 
-export const metadata = { title: "Mock draft" };
+export async function generateMetadata({ params }: PageProps<"/m/[token]">): Promise<Metadata> {
+  return seasonLinkTitle({ table: "mock_draft_links", column: "token" }, (await params).token, "Mock draft");
+}
 
 export default function GuestMockPage({ params }: PageProps<"/m/[token]">) {
   return (

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { seasonLinkTitle } from "@/lib/titles";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DraftBoard } from "@/app/[league]/[season]/draft-board";
@@ -6,7 +7,9 @@ import { loadBoard } from "@/lib/board-data";
 import { tabFromPath } from "@/lib/board-tabs";
 import { createAdminClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Draft board", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/b/[token]/[tab]">): Promise<Metadata> {
+  return seasonLinkTitle({ table: "season_share_links", column: "token" }, (await params).token, "Draft board");
+}
 
 /** A private board link opened on a tab: /b/<token>/teams */
 export default function SharedBoardTabPage({ params }: PageProps<"/b/[token]/[tab]">) {

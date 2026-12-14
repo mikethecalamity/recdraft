@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { seasonLinkTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { ReadOnlyMock } from "@/components/read-only-mock";
 import { Page } from "@/components/ui";
@@ -7,7 +8,13 @@ import { loadSeasonData } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, Season } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Mock draft", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/v/[token]">): Promise<Metadata> {
+  const { token } = await params;
+  const personal = await seasonLinkTitle({ table: "personal_mocks", column: "view_token" }, token, "Mock draft");
+  return personal.openGraph || personal.title !== "Mock draft"
+    ? personal
+    : seasonLinkTitle({ table: "mock_drafts", column: "view_token" }, token, "Mock draft");
+}
 
 /** A shared, read-only view of someone's own mock draft (its own link, never the editable one). */
 export default function SharedMockPage({ params }: PageProps<"/v/[token]">) {

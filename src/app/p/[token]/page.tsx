@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { seasonLinkTitle } from "@/lib/titles";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { logActivity } from "@/lib/activity";
@@ -9,7 +10,9 @@ import type { League } from "@/lib/types";
 import { personalMockByToken } from "./actions";
 import { PersonalMock } from "./personal-mock";
 
-export const metadata: Metadata = { title: "My mock draft", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/p/[token]">): Promise<Metadata> {
+  return seasonLinkTitle({ table: "personal_mocks", column: "token" }, (await params).token, "My mock draft");
+}
 
 /** Someone's own private mock draft (invited by an admin, or an admin's own), from their personal link. */
 export default function PersonalMockPage({ params, searchParams }: PageProps<"/p/[token]">) {

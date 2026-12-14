@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { seasonLinkTitle } from "@/lib/titles";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DraftBoard } from "@/app/[league]/[season]/draft-board";
@@ -6,7 +7,9 @@ import { loadBoard } from "@/lib/board-data";
 import { createAdminClient } from "@/lib/supabase/server";
 
 // Private board links stay out of search engines
-export const metadata: Metadata = { title: "Draft board", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: PageProps<"/b/[token]">): Promise<Metadata> {
+  return seasonLinkTitle({ table: "season_share_links", column: "token" }, (await params).token, "Draft board");
+}
 
 /** A season's private board link: anyone with it can watch the board (read-only, like the public board). */
 export default function SharedBoardPage({ params }: PageProps<"/b/[token]">) {
