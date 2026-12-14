@@ -38,19 +38,12 @@ async function Personal({
   if (!found || !league) {
     return (
       <Page title="My mock draft">
-        <p className="text-neutral-500">This mock draft link doesn&apos;t exist any more.</p>
-        {board ? (
-          <a
-            href={`${board}?mock=new`}
-            className="inline-block rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-          >
-            Start a new mock draft
+        <p className="text-neutral-500">
+          This mock draft link doesn&apos;t exist any more.{" "}
+          <a href={board ? `${board}?mock=new` : "/"} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+            {board ? "Start a new mock draft" : "Start a new one from your league\u2019s draft board"}
           </a>
-        ) : (
-          <p className="text-sm text-neutral-500">
-            Start a new one from your league&apos;s draft board, or ask your league admin for a new link.
-          </p>
-        )}
+        </p>
       </Page>
     );
   }
