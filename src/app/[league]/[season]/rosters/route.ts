@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { loadBoard } from "@/lib/board-data";
@@ -43,8 +44,7 @@ export async function GET(request: Request, { params }: RouteContext<"/[league]/
       headers: {
         "Content-Type": type,
         "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${file}.${ext}"`,
-        // Embedded on other sites: kept a few minutes, so trades still show up soon
-        "Cache-Control": as === "embed" ? "public, max-age=300" : "no-store",
+        "Cache-Control": "no-store",
       },
     });
 
@@ -60,5 +60,12 @@ export async function GET(request: Request, { params }: RouteContext<"/[league]/
     pdf.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
     return send(await pdf.save(), "application/pdf", "pdf");
   }
-  return send(png, "image/png", "png", as === "print" || as === "embed");
+  if (as === "embed") {
+    // Same rosters as last time: the browser keeps its copy (304)
+    const etag = `"${createHash("sha1").update(png).digest("base64url")}"`;
+    const headers = { ETag: etag, "Cache-Control": "public, max-age=300", "Content-Type": "image/png" };
+    if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+    return new Response(png as BodyInit, { headers: { ...headers, "Content-Disposition": `inline; filename="${file}.png"` } });
+  }
+  return send(png, "image/png", "png", as === "print");
 }

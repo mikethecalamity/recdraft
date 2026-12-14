@@ -103,7 +103,7 @@ function EmbedCode({ href, onClose }: { href: string; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const origin = window.location.origin;
   const image = `${origin}${href}?as=embed`;
-  const code = `<a href="${origin}${href.replace(/\/rosters$/, "")}"><img src="${image}" alt="Team rosters" style="max-width:100%;height:auto"></a>`;
+  const code = `<a href="${origin}${href.replace(/\/rosters$/, "")}"><img src="${image}" alt="Team rosters" width="800" style="width:100%;max-width:800px;height:auto"></a>`;
   const copy = async (what: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
