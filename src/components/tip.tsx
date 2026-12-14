@@ -5,7 +5,7 @@ import { WithTrophies } from "./trophy";
 
 /**
  * A number with the details behind it: hover (computers) or tap (phones) shows a small list,
- * like the seasons behind "3 times". Dotted underline so people know it opens.
+ * like the seasons behind "3 times".
  */
 export function Tip({ lines, children, align = "right" }: { lines?: string[]; children: ReactNode; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
@@ -23,7 +23,7 @@ export function Tip({ lines, children, align = "right" }: { lines?: string[]; ch
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="cursor-help underline decoration-neutral-400 decoration-dotted underline-offset-4"
+        className="cursor-help"
       >
         {children}
       </button>
