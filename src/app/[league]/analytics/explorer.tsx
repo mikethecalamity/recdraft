@@ -54,6 +54,7 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
     }
     return first;
   }, [data]);
+  const champions = useMemo(() => new Set(data.teams.filter((t) => t.champion).map((t) => `${t.seasonId}:${t.name}`)), [data]);
   const stats = useMemo(() => {
     return computeAnalytics({
       ...data,
@@ -124,8 +125,8 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
           <section className="space-y-3">
             <h2 className="text-xl font-bold">Player trends</h2>
             <p className="-mt-2 text-xs text-neutral-500">
-              Where a player went each season. Higher means picked earlier; amber is a captain, silver a package deal, and a hollow ring
-              their first season.
+              Where a player went each season. Higher means picked earlier. ★ captain, 🔗 package deal, a hollow ring (or ☆) their first
+              season, and a trophy for a title.
             </p>
             <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
               <PlayerTrend
@@ -136,6 +137,7 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
                 active={data.active}
                 links={data.links}
                 debut={debut}
+                champions={champions}
               />
             </div>
           </section>

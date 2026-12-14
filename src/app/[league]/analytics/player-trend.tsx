@@ -3,11 +3,13 @@
 import { useMemo, useState } from "react";
 import { PickerSheet } from "@/components/picker-sheet";
 import { Tip } from "@/components/tip";
+import { Trophy } from "@/components/trophy";
 import type { HistoryRow } from "@/lib/analytics";
 
 /**
  * One player's draft spot over the seasons in range: pick a player, then Round or Pick #.
- * Earlier picks sit higher. Tap or hover a dot: "2024 Spring - R2 (#15)". Amber: captain; silver: package deal.
+ * Earlier picks sit higher. Tap or hover a dot: "2024 Spring - R2 (#15)". ★ captain, 🔗 package deal, a hollow
+ * ring (☆ for a captain) their first season, and a small trophy over seasons they won.
  */
 export function PlayerTrend({
   seasons,
@@ -17,11 +19,14 @@ export function PlayerTrend({
   active,
   links = [],
   debut = {},
+  champions = new Set(),
 }: {
+  /** Winning teams as "seasonId:team name" (a small trophy over the dot) */
+  champions?: Set<string>;
   /** Each player's first season in the league (hollow ring) */
   debut?: Record<string, string>;
   seasons: { id: string; name: string }[];
-  /** Package deals (silver dots) */
+  /** Package deals (🔗) */
   links?: { seasonId: string; a: string; b: string }[];
   history: HistoryRow[];
   names: Record<string, string>;
@@ -40,6 +45,8 @@ export function PlayerTrend({
   const activeSet = useMemo(() => new Set(active), [active]);
   const inDeal = useMemo(() => new Set(links.flatMap((l) => [`${l.seasonId}:${l.a}`, `${l.seasonId}:${l.b}`])), [links]);
   const deal = (h: HistoryRow) => !h.isCaptain && inDeal.has(`${h.seasonId}:${h.playerId}`);
+  const first = (h: HistoryRow) => debut[h.playerId] === h.seasonId;
+  const won = (h: HistoryRow) => !!h.teamName && champions.has(`${h.seasonId}:${h.teamName}`);
   const [chosen, setChosen] = useState<string | null>(null);
   // First active player A–Z, unless someone's been picked (and is still in range)
   const player = chosen && options.some((o) => o.id === chosen) ? chosen : (options.find((o) => activeSet.has(o.id)) ?? options[0])?.id;
@@ -147,24 +154,29 @@ export function PlayerTrend({
                   <Tip
                     align={p.i > seasons.length / 2 ? "right" : "left"}
                     lines={[
-                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}${debut[p.h.playerId] === p.h.seasonId ? " · first season" : ""}`,
+                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}${first(p.h) ? " · first season" : ""}${won(p.h) ? " · 🏆" : ""}`,
                       ...(gapBefore.has(p.i)
                         ? [`(back after ${gapBefore.get(p.i)} season${gapBefore.get(p.i) === 1 ? "" : "s"} off)`]
                         : []),
                     ]}
                   >
-                    {/* First season ever: a hollow ring in the same color */}
-                    <span
-                      className={`block h-3.5 w-3.5 rounded-full shadow ${
-                        debut[p.h.playerId] === p.h.seasonId
-                          ? `border-[3px] bg-white dark:bg-neutral-950 ${
-                              p.h.isCaptain ? "border-amber-500" : deal(p.h) ? "border-neutral-400" : "border-emerald-600"
-                            }`
-                          : `border-2 border-white dark:border-neutral-900 ${
-                              p.h.isCaptain ? "bg-amber-500" : deal(p.h) ? "bg-neutral-400" : "bg-emerald-600"
-                            }`
-                      }`}
-                    />
+                    {/* ★ captain, 🔗 package deal, else a dot (a hollow ring / ☆ for their first season); a small trophy above for a title */}
+                    <span className="relative block">
+                      {won(p.h) && <Trophy className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-[13px]" />}
+                      {p.h.isCaptain ? (
+                        <span className="block text-lg leading-none text-amber-500 drop-shadow">{first(p.h) ? "☆" : "★"}</span>
+                      ) : deal(p.h) ? (
+                        <span className="block text-base leading-none drop-shadow">🔗</span>
+                      ) : (
+                        <span
+                          className={`block h-3.5 w-3.5 rounded-full shadow ${
+                            first(p.h)
+                              ? "border-[3px] border-emerald-600 bg-white dark:bg-neutral-950"
+                              : "border-2 border-white bg-emerald-600 dark:border-neutral-900"
+                          }`}
+                        />
+                      )}
+                    </span>
                   </Tip>
                 </span>
               ))}
