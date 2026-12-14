@@ -101,16 +101,19 @@ export function Page({
   title,
   back,
   actions,
+  wide = false,
   children,
 }: {
   title: string;
+  /** Use the whole screen on desktop (draft boards and mock drafts) */
+  wide?: boolean;
   back?: { href: string; label: string };
   /** Shown at the right end of the title line */
   actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
+    <main className={`mx-auto w-full ${wide ? "max-w-[1800px] sm:px-6" : "max-w-2xl"} space-y-6 px-4 py-8`}>
       {back && (
         <a href={back.href} className="text-sm text-neutral-500 hover:underline">
           ← {back.label}

@@ -58,7 +58,7 @@ async function Shared({ params }: { params: PageProps<"/v/[token]">["params"] })
   }
   const data = await loadSeasonData(db, season);
   return (
-    <Page title={`${mock.kind === "captain" ? "★ " : ""}${mock.name}${mock.kind === "admin" ? " Ⓐ" : ""}: mock draft`}>
+    <Page wide title={`${mock.kind === "captain" ? "★ " : ""}${mock.name}${mock.kind === "admin" ? " Ⓐ" : ""}: mock draft`}>
       <p className="-mt-2 text-sm text-neutral-500">
         {league.name} · {season.name}
       </p>

@@ -101,14 +101,14 @@ async function Mock({
       .filter((p) => p.email || (texting.ready && p.phone))
       .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     return (
-      <Page title="Add mock draft" back={{ href: back, label: season.name }}>
+      <Page wide title="Add mock draft" back={{ href: back, label: season.name }}>
         <WhoMakesIt leagueSlug={league.slug} seasonSlug={season.slug} people={people} texting={texting} selfHref="?mode=self" />
       </Page>
     );
   }
 
   return (
-    <Page title={editor.initial ? "Edit mock draft" : "Add mock draft"} back={{ href: back, label: season.name }}>
+    <Page wide title={editor.initial ? "Edit mock draft" : "Add mock draft"} back={{ href: back, label: season.name }}>
       {share && shareLink && (
         <MockShare
           leagueSlug={league.slug}

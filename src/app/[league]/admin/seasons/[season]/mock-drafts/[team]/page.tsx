@@ -27,7 +27,7 @@ async function CaptainMock({ params }: Pick<PageProps<"/[league]/admin/seasons/[
   const teamName =
     data.teams.find((t) => t.id === team)?.name ?? (personal ? `${personal.name}${personal.kind === "admin" ? " Ⓐ" : ""}` : "This team");
   return (
-    <Page title={`${teamName}'s mock draft`} back={{ href: `/${slug}/admin/seasons/${season}/mock-drafts`, label: "Mock drafts" }}>
+    <Page wide title={`${teamName}'s mock draft`} back={{ href: `/${slug}/admin/seasons/${season}/mock-drafts`, label: "Mock drafts" }}>
       <p className="-mt-2 text-sm text-neutral-500">
         {data.season.name} · {personal ? "their" : "the captain’s"} own practice draft, updated{" "}
         {data.mock ? new Date(data.mock.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}. Tap a player to
