@@ -5,5 +5,9 @@ import type { MetadataRoute } from "next";
  * (Private links like mock drafts and share boards say "noindex" themselves.)
  */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/system", "/account", "/auth", "/*/admin"] }] };
+  const site = (process.env.SITE_URL?.trim().replace(/\/+$/, "") || "https://recdraft.app").replace(/^http:\/\/(?!localhost)/, "https://");
+  return {
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/system", "/account", "/auth", "/*/admin"] }],
+    sitemap: `${site}/sitemap.xml`,
+  };
 }
