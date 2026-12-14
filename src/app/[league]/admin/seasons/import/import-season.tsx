@@ -442,6 +442,8 @@ function ReviewBoard({
       return m ? [[q.name, m.name] as const] : [];
     }),
   );
+  // Package-deal partners (the captain side keeps its ★)
+  const inDeal = new Set(preview.packageDeals.flat());
   const players: Record<string, EditorPlayer> = Object.fromEntries(
     preview.rows.map((r) => [
       r.player,
@@ -450,6 +452,7 @@ function ReviewBoard({
         color: preview.positionColors[r.position],
         note: r.position || undefined,
         locked: r.captain,
+        ...(!r.captain && inDeal.has(r.player) ? { marker: "deal" as const } : {}),
       },
     ]),
   );

@@ -418,7 +418,8 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
       // Position tint over the chip's own (light or dark) background
       style={c ? { backgroundImage: `linear-gradient(${c}2e, ${c}2e)`, borderLeft: `4px solid ${c}` } : undefined}
     >
-      {player.locked && (
+      {/* Captains and package deals (a deal can be shown without being locked, like in an import's review) */}
+      {(player.locked || player.marker === "deal") && (
         <span
           className={`absolute right-1 top-0.5 text-xs ${player.marker === "deal" ? "" : "text-amber-500"}`}
           title={player.marker === "deal" ? "Package deal (stays put)" : "Captain (stays put)"}
@@ -427,7 +428,9 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
         </span>
       )}
       {/* Pick number in the corner once they're on the board (like the live board) */}
-      {!player.locked && pick && <span className="absolute right-1 top-0.5 text-[11px] leading-tight text-neutral-500">#{pick}</span>}
+      {!player.locked && player.marker !== "deal" && pick && (
+        <span className="absolute right-1 top-0.5 text-[11px] leading-tight text-neutral-500">#{pick}</span>
+      )}
       <span className="truncate pr-6 text-sm font-semibold leading-tight">{player.name}</span>
       {player.note && <span className="truncate text-[11px] text-neutral-500">{player.note}</span>}
     </div>
