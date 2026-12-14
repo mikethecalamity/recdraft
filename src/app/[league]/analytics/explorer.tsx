@@ -44,6 +44,16 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
       teams: data.teams.filter((t) => ids.has(t.seasonId)),
     };
   }, [data, lo, hi]);
+  // Each player's first season in the league ever (not just in range): a hollow ring on Player trends
+  const debut = useMemo(() => {
+    const order = new Map(data.seasons.map((s, i) => [s.id, i]));
+    const first: Record<string, string> = {};
+    for (const h of data.history) {
+      const cur = first[h.playerId];
+      if (order.has(h.seasonId) && (cur === undefined || order.get(h.seasonId)! < order.get(cur)!)) first[h.playerId] = h.seasonId;
+    }
+    return first;
+  }, [data]);
   const stats = useMemo(() => {
     return computeAnalytics({
       ...data,
