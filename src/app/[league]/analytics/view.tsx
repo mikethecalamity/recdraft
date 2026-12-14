@@ -1,5 +1,6 @@
 "use client";
 
+import { Tip } from "@/components/tip";
 import { WithTrophies } from "@/components/trophy";
 import { useState, type ReactNode } from "react";
 import { rankTies, topDistinct, type Analytics, type Leader } from "@/lib/analytics";
@@ -7,8 +8,8 @@ import { rankTies, topDistinct, type Analytics, type Leader } from "@/lib/analyt
 /** The analytics boards, with "Show top N" (ties all shown, sharing a rank). */
 export function AnalyticsView({ stats }: { stats: Analytics }) {
   const [n, setN] = useState(5);
-  const board = (title: string, leaders: Leader[], note?: string, empty?: string) => (
-    <Board title={title} note={note} leaders={leaders} n={n} empty={empty} />
+  const board = (title: string, leaders: Leader[], note?: string, empty?: string, withoutDeals?: Leader[]) => (
+    <Board title={title} note={note} leaders={leaders} n={n} empty={empty} withoutDeals={withoutDeals} />
   );
   return (
     <div className="space-y-8">
@@ -76,17 +77,41 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
             <Returning rows={stats.league.returning} />
           </Card>
         )}
-        {board("Best duos", stats.league.duos, "Teammates the most seasons. 🔗 mostly package deals", "No repeat teammates yet")}
-        {board("Winning duos", stats.league.winningDuos, "Won together the most. 🔗 mostly package deals", "No pair has won twice yet")}
+        {board(
+          "Best duos",
+          stats.league.duos,
+          "Teammates the most seasons. 🔗 mostly package deals",
+          "No repeat teammates yet",
+          stats.league.noDeals.duos,
+        )}
+        {board(
+          "Winning duos",
+          stats.league.winningDuos,
+          "Won together the most. 🔗 mostly package deals",
+          "No pair has won twice yet",
+          stats.league.noDeals.winningDuos,
+        )}
         {stats.league.winningTrios.length > 0 &&
-          board("Winning trios", stats.league.winningTrios, "Three teammates who won together more than once")}
+          board(
+            "Winning trios",
+            stats.league.winningTrios,
+            "Three teammates who won together more than once",
+            undefined,
+            stats.league.noDeals.winningTrios,
+          )}
         {stats.league.winningQuartets.length > 0 &&
-          board("Winning quartets", stats.league.winningQuartets, "Four teammates who won together more than once")}
+          board(
+            "Winning quartets",
+            stats.league.winningQuartets,
+            "Four teammates who won together more than once",
+            undefined,
+            stats.league.noDeals.winningQuartets,
+          )}
       </Section>
 
       {stats.positions.averages.length > 0 && (
         <Section title="Positions">
-          <Card title="How early each position goes" note="Average pick: lower means drafted earlier">
+          <Card title="How early each position goes" note="The average overall pick for each position. Shorter bar = taken earlier.">
             <Positions rows={stats.positions.averages} />
           </Card>
           {stats.positions.lift.length > 0 && stats.positions.list.length > 1 && (
@@ -162,7 +187,16 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
             <>
               <span className="font-medium">{leaders.map((l) => l.name).join(", ")}</span>{" "}
               <span className="text-neutral-500">
-                (<WithTrophies text={leaders[0].value} />)
+                (
+                <Tip
+                  align="left"
+                  lines={
+                    leaders.length === 1 ? leaders[0].tip : leaders.flatMap((l) => [`${l.name}:`, ...(l.tip ?? []).map((t) => `  ${t}`)])
+                  }
+                >
+                  <WithTrophies text={leaders[0].value} />
+                </Tip>
+                )
               </span>
             </>
           ) : (
@@ -178,7 +212,9 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
               <span className="w-5 shrink-0 text-right text-xs text-neutral-400">{ranks[leaders.length + i]}</span>
               <span className="min-w-0 flex-1">{l.name}</span>
               <span className="shrink-0 text-neutral-500 tabular-nums">
-                <WithTrophies text={l.value} />
+                <Tip lines={l.tip}>
+                  <WithTrophies text={l.value} />
+                </Tip>
               </span>
             </li>
           ))}
@@ -364,11 +400,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Card({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Card({ title, note, corner, children }: { title: string; note?: string; corner?: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
       <div>
-        <h3 className="font-semibold">{title}</h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold">{title}</h3>
+          {corner}
+        </div>
         {note && <p className="text-xs text-neutral-500">{note}</p>}
       </div>
       {children}
@@ -382,17 +421,37 @@ function Board({
   leaders,
   n,
   empty = "Not enough drafts yet",
+  withoutDeals,
 }: {
   title: string;
   note?: string;
   leaders: Leader[];
   n: number;
   empty?: string;
+  /** The list without package-deal seasons: gets a small "Hide package deals 🔗" switch */
+  withoutDeals?: Leader[];
 }) {
-  const shown = topDistinct(leaders, n);
+  const [hideDeals, setHideDeals] = useState(false);
+  const shown = topDistinct(hideDeals && withoutDeals ? withoutDeals : leaders, n);
   const ranks = rankTies(shown.map((l) => l.score));
   return (
-    <Card title={title} note={note}>
+    <Card
+      title={title}
+      note={note}
+      corner={
+        withoutDeals && (
+          <label className="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-neutral-500">
+            <input
+              type="checkbox"
+              checked={hideDeals}
+              onChange={(e) => setHideDeals(e.target.checked)}
+              className="h-3 w-3 accent-emerald-600"
+            />
+            Hide package deals 🔗
+          </label>
+        )
+      }
+    >
       {shown.length ? (
         // Lots of ties: the list scrolls instead of growing
         <ol className="max-h-72 space-y-1.5 overflow-y-auto pr-1 text-sm">
@@ -415,7 +474,9 @@ function Board({
                 )}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums">
-                <WithTrophies text={l.value} />
+                <Tip lines={l.tip}>
+                  <WithTrophies text={l.value} />
+                </Tip>
               </span>
             </li>
           ))}
@@ -427,7 +488,7 @@ function Board({
   );
 }
 
-function Returning({ rows }: { rows: { season: string; returning: number; new: number }[] }) {
+function Returning({ rows }: { rows: { season: string; returning: number; new: number; newNames: string[] }[] }) {
   const most = Math.max(...rows.map((r) => r.returning + r.new), 1);
   return (
     <div className="space-y-1.5 text-sm">
@@ -439,7 +500,15 @@ function Returning({ rows }: { rows: { season: string; returning: number; new: n
             <span className="bg-sky-400" style={{ width: `${(100 * r.new) / most}%` }} title={`${r.new} new`} />
           </span>
           <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">
-            {r.returning}+{r.new}
+            <Tip
+              lines={
+                r.newNames.length
+                  ? ["New:", ...r.newNames.slice(0, 10), ...(r.newNames.length > 10 ? [`and ${r.newNames.length - 10} more`] : [])]
+                  : ["No new players"]
+              }
+            >
+              {r.returning}+{r.new}
+            </Tip>
           </span>
         </div>
       ))}
@@ -455,7 +524,7 @@ function Returning({ rows }: { rows: { season: string; returning: number; new: n
   );
 }
 
-function Positions({ rows }: { rows: { id: string; name: string; color: string; count: number; average: number }[] }) {
+function Positions({ rows }: { rows: { id: string; name: string; color: string; count: number; average: number; tip: string[] }[] }) {
   const most = Math.max(...rows.map((r) => r.average), 1);
   return (
     <div className="space-y-1.5 text-sm">
@@ -468,7 +537,9 @@ function Positions({ rows }: { rows: { id: string; name: string; color: string; 
           <span className="h-4 flex-1 overflow-hidden rounded bg-neutral-100 dark:bg-neutral-800">
             <span className="block h-full rounded" style={{ width: `${(100 * r.average) / most}%`, backgroundColor: r.color }} />
           </span>
-          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">#{r.average.toFixed(1)}</span>
+          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">
+            <Tip lines={r.tip}>#{r.average.toFixed(1)}</Tip>
+          </span>
         </div>
       ))}
     </div>

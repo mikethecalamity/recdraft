@@ -58,7 +58,7 @@ describe("computeAnalytics", () => {
     expect(data.captains.winningSlots.map((s) => s.value)).toEqual(["1 🏆", "1 🏆"]);
     expect(data.players.longestStreak[0].value).toBe("2 seasons in a row");
     // The first season (all new) is left out
-    expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, new: 0 }]);
+    expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, new: 0, newNames: [] }]);
   });
 });
 

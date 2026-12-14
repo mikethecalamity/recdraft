@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Tip } from "@/components/tip";
 import { Trophy } from "@/components/trophy";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import Link from "next/link";
@@ -161,10 +162,10 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
       ) : (
         <>
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Total label="Seasons drafted" value={totals.seasons} />
+            <Total label="Seasons drafted" value={totals.seasons} tip={stats.totalsTips.seasons} />
             <Total label="Players" value={totals.players} />
             <Total label="Picks made" value={totals.picks} />
-            <Total label="Champions crowned" value={totals.champions} />
+            <Total label="Champions crowned" value={totals.champions} tip={stats.totalsTips.champions} />
           </section>
 
           <AnalyticsView stats={stats} />
@@ -174,10 +175,14 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
   );
 }
 
-function Total({ label, value }: { label: string; value: number }) {
+function Total({ label, value, tip }: { label: string; value: number; tip?: string[] }) {
   return (
     <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-      <p className="text-3xl font-extrabold tabular-nums">{value}</p>
+      <p className="text-3xl font-extrabold tabular-nums">
+        <Tip lines={tip} align="left">
+          {value}
+        </Tip>
+      </p>
       <p className="text-sm text-neutral-500">{label}</p>
     </div>
   );
