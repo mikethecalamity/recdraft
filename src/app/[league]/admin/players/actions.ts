@@ -189,7 +189,32 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   return { id: player.id, slug: player.slug };
 }
 
-export async function deletePlayer(slug: string, id: string): Promise<{ error?: string }> {
+/**
+ * Adding someone who's already in the league (e.g. a player whose info was deleted but who's still in
+ * past drafts): this row's info goes onto that player instead, and they're active again, so the old
+ * drafts stay tied to them.
+ */
+export async function reattachPlayer(slug: string, existingSlug: string, input: PlayerRowInput): Promise<SavePlayerResult> {
+  const admin = await requireLeagueAdmin(slug);
+  const { data: existing } = await admin.supabase
+    .from("players")
+    .select("id")
+    .eq("league_id", admin.league.id)
+    .eq("slug", existingSlug)
+    .maybeSingle<{ id: string }>();
+  if (!existing) return { error: "That player isn't in this league anymore." };
+  const saved = await savePlayerRow(slug, { ...input, id: existing.id });
+  if (saved.error || saved.possibleMatches) return saved;
+  await admin.supabase.from("players").update({ is_active: true }).eq("id", existing.id).eq("league_id", admin.league.id);
+  return saved;
+}
+
+/**
+ * Deletes a player. One who's in a past draft (picks, history, captain) can't leave a hole there, so
+ * only their personal info goes: email, phone, photo and custom fields; their name stays on those
+ * drafts and they're marked inactive. Anyone else is deleted completely.
+ */
+export async function deletePlayer(slug: string, id: string): Promise<{ error?: string; kept?: boolean }> {
   const { league, supabase, user } = await requireLeagueAdmin(slug);
   const { data: player } = await supabase
     .from("players")
@@ -197,16 +222,38 @@ export async function deletePlayer(slug: string, id: string): Promise<{ error?: 
     .eq("id", id)
     .eq("league_id", league.id)
     .single<Player>();
+  if (!player) return { error: "Player not found." };
+  const name = fullName(player.first_name, player.last_name);
+  const removePhoto = async () => {
+    if (player.photo_path) {
+      await createAdminClient()
+        .storage.from(PHOTO_BUCKET)
+        .remove([player.photo_path, sourcePath(player.photo_path)]);
+    }
+  };
   const { error } = await supabase.from("players").delete().eq("id", id).eq("league_id", league.id);
-  if (error) {
-    return { error: error.code === "23503" ? "This player has been drafted, so they can't be deleted." : "Couldn't delete." };
+  if (!error) {
+    await removePhoto();
+    await logAdminAction(league, user, "player_removed", { detail: { name } });
+    return {};
   }
-  if (player?.photo_path)
-    await createAdminClient()
-      .storage.from(PHOTO_BUCKET)
-      .remove([player.photo_path, sourcePath(player.photo_path)]);
-  if (player) await logAdminAction(league, user, "player_removed", { detail: { name: fullName(player.first_name, player.last_name) } });
-  return {};
+  if (error.code !== "23503") return { error: "Couldn't delete." };
+
+  // In a past draft: keep the name there, drop everything personal
+  const db = createAdminClient();
+  let { error: clearError } = await db
+    .from("players")
+    .update({ photo_path: null, photo_crop: null, field_values: {}, is_active: false })
+    .eq("id", id)
+    .eq("league_id", league.id);
+  if (clearError?.code === "PGRST204") {
+    ({ error: clearError } = await db.from("players").update({ photo_path: null, field_values: {}, is_active: false }).eq("id", id));
+  }
+  if (clearError) return { error: "Couldn't remove their info." };
+  await db.from("player_contacts").delete().eq("player_id", id);
+  await removePhoto();
+  await logAdminAction(league, user, "player_removed", { detail: { name, kept: true } });
+  return { kept: true };
 }
 
 export type ImportPreview = {

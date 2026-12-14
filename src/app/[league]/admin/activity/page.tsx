@@ -320,7 +320,9 @@ function describe(r: Row) {
   if (r.kind === "mock_trusted" && typeof d.name === "string") return `${d.name}: ${d.trusted ? "trusted" : "not trusted"}`;
   if (r.kind === "board_link_sent" && typeof d.count === "number") return `to ${d.count} ${d.count === 1 ? "person" : "people"}`;
   if (["player_added", "player_edited", "player_removed", "player_photo"].includes(r.kind) && typeof d.name === "string") {
-    return r.kind === "player_photo" && d.removed ? `${d.name} (removed)` : d.name;
+    if (r.kind === "player_photo" && d.removed) return `${d.name} (removed)`;
+    if (r.kind === "player_removed" && d.kept) return `${d.name} (personal info only; kept in past drafts)`;
+    return d.name;
   }
   if (r.kind === "players_merged" && typeof d.name === "string") return `${d.merged} into ${d.name}`;
   if (r.kind === "players_imported") {

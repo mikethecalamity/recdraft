@@ -7,7 +7,7 @@ import { AddButton, inputClass, TrashButton } from "@/components/autosave";
 import { isContactMatch, type NameMatch } from "@/lib/name-match";
 import { initials, photoUrl } from "@/lib/photos";
 import type { CustomField, PlayerWithContact } from "@/lib/types";
-import { deletePlayer, savePlayerRow, setPlayersActive } from "./actions";
+import { deletePlayer, reattachPlayer, savePlayerRow, setPlayersActive } from "./actions";
 import { uid } from "@/lib/uid";
 
 type Values = {
@@ -147,13 +147,37 @@ export function PlayersTable({
     });
   }
 
+  // "No, it's them": this row's info goes onto the existing player (active again, still in their old drafts)
+  async function reattach(row: Row, existingSlug: string) {
+    update(row.key, { saving: true, error: undefined });
+    const d = row.draft;
+    const result = await reattachPlayer(slug, existingSlug, {
+      first_name: d.first_name,
+      last_name: d.last_name,
+      email: d.email,
+      phone: d.phone,
+      field_values: d.fields,
+    });
+    if (result.error || !result.id) return update(row.key, { saving: false, error: result.error ?? "Couldn't save." });
+    const clean = { ...d, first_name: d.first_name.trim(), last_name: d.last_name.trim(), email: d.email.trim(), phone: d.phone.trim() };
+    setRows((rs) =>
+      rs
+        .filter((r) => r.key !== row.key)
+        .map((r) => (r.id === result.id ? { ...r, saved: clean, draft: clean, active: true, editing: false, error: undefined } : r)),
+    );
+  }
+
   // Gone right away, with an Undo bar; really deleted once the bar goes away
   function destroy(row: Row) {
     const id = row.id!;
     later(id, `Deleted ${`${row.saved.first_name} ${row.saved.last_name}`.trim()}`, async () => {
       const result = await deletePlayer(slug, id);
       if (result.error) return result;
-      remove(row.key);
+      // In a past draft: they stay (name only, inactive) so old drafts keep their name
+      if (result.kept) {
+        const cleared = { ...blank, first_name: row.saved.first_name, last_name: row.saved.last_name };
+        update(row.key, { saved: cleared, draft: cleared, active: false, photo_path: null });
+      } else remove(row.key);
     });
   }
 
@@ -495,6 +519,16 @@ export function PlayersTable({
                   >
                     Yes, add them
                   </button>
+                  {row.matches.map((m) => (
+                    <button
+                      key={m.slug}
+                      type="button"
+                      onClick={() => reattach(row, m.slug)}
+                      className="rounded-lg border border-emerald-600 px-3 py-1 font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                    >
+                      No, it&apos;s {m.name}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => remove(row.key)}
