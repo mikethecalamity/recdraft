@@ -38,6 +38,7 @@ export function BoardEditor({
   trayNote,
   trayDisabled,
   trayHeader,
+  trayColumn,
   aboveTray,
   showUndoToast = true,
 }: {
@@ -58,6 +59,8 @@ export function BoardEditor({
   trayDisabled?: (id: string) => boolean;
   /** Shown next to the Undrafted title (e.g. a sort menu) */
   trayHeader?: React.ReactNode;
+  /** Undrafted players in columns (e.g. one per position), headed by this */
+  trayColumn?: (id: string) => string;
   /** Right above the Undrafted box, at its right edge (e.g. Undo) */
   aboveTray?: React.ReactNode;
   showUndoToast?: boolean;
@@ -245,11 +248,29 @@ export function BoardEditor({
         </div>
         {aboveTray && <div className="mb-2 flex justify-end">{aboveTray}</div>}
         <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
-          {undrafted.map((id) => (
-            <div key={id} className="w-40">
-              {chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}
+          {trayColumn ? (
+            <div className="flex w-full gap-3 overflow-x-auto pb-1">
+              {[...new Set(undrafted.map(trayColumn))].map((col) => {
+                const ids = undrafted.filter((id) => trayColumn(id) === col);
+                return (
+                  <div key={col} className="w-40 shrink-0 space-y-2">
+                    <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                      {col} <span className="font-normal">({ids.length})</span>
+                    </p>
+                    {ids.map((id) => (
+                      <div key={id}>{chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}</div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          ) : (
+            undrafted.map((id) => (
+              <div key={id} className="w-40">
+                {chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}
+              </div>
+            ))
+          )}
         </Tray>
       </div>
       <DragOverlay dropAnimation={null}>

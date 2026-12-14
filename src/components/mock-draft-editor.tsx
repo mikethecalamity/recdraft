@@ -1,5 +1,6 @@
 "use client";
 
+import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
 import { movePlayer, overallPick, positionProblem, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
@@ -58,6 +59,8 @@ function sortPlayers(ids: string[], players: Record<string, EditorPlayer>, sort:
   return [...ids].sort((a, b) => {
     let d = 0;
     if (sort === "position") d = (players[a].note ?? "~").localeCompare(players[b].note ?? "~");
+    else if (sort === "first") d = firstNameKey(players[a].name).localeCompare(firstNameKey(players[b].name));
+    else if (sort === "last") d = lastNameKey(players[a].name).localeCompare(lastNameKey(players[b].name));
     else if (sort === "avg") d = num(data?.avg[a]) - num(data?.avg[b]);
     else if (sort === "xrank") d = num(data?.xrank[a]) - num(data?.xrank[b]);
     else if (field) {
@@ -159,7 +162,10 @@ export function MockDraftEditor({
   );
   // Earlier boards, for Undo (this visit only)
   const [history, setHistory] = useState<Placement[]>([]);
-  const [sort, setSort] = useState<string>(() => (Object.values(players).some((p) => p.note) ? "position" : "az"));
+  const [sort, setSort] = useState<string>(() => {
+    const any = Object.values(players);
+    return any.some((p) => p.note) ? "position" : leagueAz(any[0]?.name ?? "", any[0]?.sortKey);
+  });
 
   // Autosave: every change saves itself a moment later (and when they leave the page), so nothing's lost
   const currentJson = order && placement ? JSON.stringify({ order, picks: picksFrom(order, placement, locked) }) : null;
@@ -414,6 +420,8 @@ export function MockDraftEditor({
         draftSpot={draftSpot}
         trayOrder={tray}
         trayNote={(id) => sortNote(id, sort, sortData)}
+        // By position: a column for each position
+        trayColumn={sort === "position" ? (id) => players[id]?.note ?? "No position" : undefined}
         trayDisabled={drafting ? cantTake : undefined}
         showUndoToast={false}
         // Undo sits by the Undrafted list, where the tapping happens
@@ -435,7 +443,8 @@ export function MockDraftEditor({
             className="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
           >
             {Object.values(players).some((p) => p.note) && <option value="position">By position</option>}
-            <option value="az">A–Z</option>
+            <option value="first">A–Z (first name)</option>
+            <option value="last">A–Z (last name)</option>
             {sortData?.pickHistory && <option value="avg">Average pick</option>}
             {sortData?.pickHistory && <option value="xrank">xRank</option>}
             {sortData?.fields.map((f) => (

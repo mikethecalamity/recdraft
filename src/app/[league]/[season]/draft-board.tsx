@@ -1,5 +1,6 @@
 "use client";
 
+import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
 import { Trophy, WithTrophies } from "@/components/trophy";
@@ -990,7 +991,10 @@ function Players({
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
   // "field:<id>": a custom field marked Sortable
-  const [sort, setSort] = useState<"position" | "az" | "avg" | "xrank" | `field:${string}`>(data.positions.length ? "position" : "az");
+  const [sort, setSort] = useState<"position" | "first" | "last" | "avg" | "xrank" | `field:${string}`>(() => {
+    const any = Object.values(data.players)[0];
+    return data.positions.length ? "position" : leagueAz(any?.name ?? "", any?.sortKey);
+  });
   const sortField = sort.startsWith("field:") ? data.fields.find((f) => f.id === sort.slice(6)) : undefined;
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
@@ -1045,6 +1049,8 @@ function Players({
         (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
         (sort === "xrank" ? (data.xrank[a.id] ?? Infinity) - (data.xrank[b.id] ?? Infinity) : 0) ||
         byField(a, b) ||
+        (sort === "first" ? firstNameKey(a.name).localeCompare(firstNameKey(b.name)) : 0) ||
+        (sort === "last" ? lastNameKey(a.name).localeCompare(lastNameKey(b.name)) : 0) ||
         a.sortKey.localeCompare(b.sortKey),
     );
   // Captains can't pick other captains or package deals, so their list leaves them out
@@ -1235,7 +1241,8 @@ function Players({
           className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
           {data.positions.length > 0 && <option value="position">By position</option>}
-          <option value="az">A–Z</option>
+          <option value="first">A–Z (first name)</option>
+          <option value="last">A–Z (last name)</option>
           {/* Only when some of these players were drafted in an earlier season */}
           {data.pickHistory && <option value="avg">Average pick</option>}
           {data.pickHistory && <option value="xrank">xRank</option>}
