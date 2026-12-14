@@ -7,7 +7,7 @@ import type { HistoryRow } from "@/lib/analytics";
 
 /**
  * One player's draft spot over the seasons in range: pick a player, then Round or Pick #.
- * Earlier picks sit higher. Tap or hover a dot: "2024 Spring - R2 (#15)".
+ * Earlier picks sit higher. Tap or hover a dot: "2024 Spring - R2 (#15)". Amber: captain; silver: package deal.
  */
 export function PlayerTrend({
   seasons,
@@ -15,8 +15,11 @@ export function PlayerTrend({
   names,
   keys,
   active,
+  links = [],
 }: {
   seasons: { id: string; name: string }[];
+  /** Package deals (silver dots) */
+  links?: { seasonId: string; a: string; b: string }[];
   history: HistoryRow[];
   names: Record<string, string>;
   keys: Record<string, string>;
@@ -32,6 +35,8 @@ export function PlayerTrend({
     [history, names, keys],
   );
   const activeSet = useMemo(() => new Set(active), [active]);
+  const inDeal = useMemo(() => new Set(links.flatMap((l) => [`${l.seasonId}:${l.a}`, `${l.seasonId}:${l.b}`])), [links]);
+  const deal = (h: HistoryRow) => !h.isCaptain && inDeal.has(`${h.seasonId}:${h.playerId}`);
   const [chosen, setChosen] = useState<string | null>(null);
   // First active player A–Z, unless someone's been picked (and is still in range)
   const player = chosen && options.some((o) => o.id === chosen) ? chosen : (options.find((o) => activeSet.has(o.id)) ?? options[0])?.id;
@@ -137,12 +142,12 @@ export function PlayerTrend({
                   <Tip
                     align={p.i > seasons.length / 2 ? "right" : "left"}
                     lines={[
-                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : ""}`,
+                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}`,
                     ]}
                   >
                     <span
                       className={`block h-3.5 w-3.5 rounded-full border-2 border-white shadow dark:border-neutral-900 ${
-                        p.h.isCaptain ? "bg-amber-500" : "bg-emerald-600"
+                        p.h.isCaptain ? "bg-amber-500" : deal(p.h) ? "bg-neutral-400" : "bg-emerald-600"
                       }`}
                     />
                   </Tip>

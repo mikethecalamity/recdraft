@@ -113,9 +113,18 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
         afterRounds={
           <section className="space-y-3">
             <h2 className="text-xl font-bold">Player trends</h2>
-            <p className="-mt-2 text-xs text-neutral-500">Where a player went each season. Higher on the chart means picked earlier.</p>
+            <p className="-mt-2 text-xs text-neutral-500">
+              Where a player went each season. Higher means picked earlier; amber is a captain, silver a package deal.
+            </p>
             <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-              <PlayerTrend seasons={inRange.seasons} history={inRange.history} names={data.names} keys={data.keys} active={data.active} />
+              <PlayerTrend
+                seasons={inRange.seasons}
+                history={inRange.history}
+                names={data.names}
+                keys={data.keys}
+                active={data.active}
+                links={data.links}
+              />
             </div>
           </section>
         }
