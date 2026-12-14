@@ -30,7 +30,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
       <Section title="Player records">
         {board("Most seasons", stats.players.mostSeasons)}
         {board("Most championships", stats.players.mostTitles, undefined, "No champions picked yet")}
-        {board("Most consistent draft spot", stats.players.consistent, "Taken in about the same spot every time (3+ drafts)")}
+        {board("Most consistent draft spot", stats.players.consistent, "Taken in about the same spot every season (3+ drafts)")}
         {board("Most #1 overall picks", stats.players.numberOnes, "First player actually drafted, excluding captains and package deals")}
         {board("Longest streak", stats.players.longestStreak)}
         {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}
