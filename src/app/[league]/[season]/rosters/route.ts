@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 
 /**
  * Print rosters: the season's teams (captain on top, players by position, alphabetical, no picks
- * or rounds) as a PNG, GIF or PDF (?as=), or ?as=print to show the image for the print dialog.
+ * or rounds) as a PNG, GIF or PDF (?as=), ?as=print for the print dialog, or ?as=embed for other sites.
  * Anyone who can see the board can get it, once every pick is in.
  */
 export async function GET(request: Request, { params }: RouteContext<"/[league]/[season]/rosters">) {
@@ -43,7 +43,8 @@ export async function GET(request: Request, { params }: RouteContext<"/[league]/
       headers: {
         "Content-Type": type,
         "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${file}.${ext}"`,
-        "Cache-Control": "no-store",
+        // Embedded on other sites: kept a few minutes, so trades still show up soon
+        "Cache-Control": as === "embed" ? "public, max-age=300" : "no-store",
       },
     });
 
@@ -59,5 +60,5 @@ export async function GET(request: Request, { params }: RouteContext<"/[league]/
     pdf.addPage([pw, ph]).drawImage(img, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
     return send(await pdf.save(), "application/pdf", "pdf");
   }
-  return send(png, "image/png", "png", as === "print");
+  return send(png, "image/png", "png", as === "print" || as === "embed");
 }

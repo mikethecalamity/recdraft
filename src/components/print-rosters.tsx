@@ -3,8 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 
 /** "Print rosters ▾": save the team list as a PNG, GIF or PDF, or open the print dialog. */
-export function PrintRosters({ href, className, title }: { href: string; className?: string; title?: string }) {
+export function PrintRosters({
+  href,
+  className,
+  title,
+  embeddable = false,
+}: {
+  href: string;
+  className?: string;
+  title?: string;
+  /** Public seasons: an image other sites can show (it stays up to date) */
+  embeddable?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [embed, setEmbed] = useState(false);
   const [printing, setPrinting] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -66,8 +78,69 @@ export function PrintRosters({ href, className, title }: { href: string; classNa
           <button type="button" role="menuitem" onClick={print} className={`${item} border-t border-neutral-200 dark:border-neutral-800`}>
             Print…
           </button>
+          {embeddable && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setEmbed(true);
+              }}
+              className={item}
+            >
+              Embed…
+            </button>
+          )}
         </span>
       )}
+      {embed && <EmbedCode href={href} onClose={() => setEmbed(false)} />}
+    </span>
+  );
+}
+
+/** The code to put the rosters on another website (it shows the latest rosters) */
+function EmbedCode({ href, onClose }: { href: string; onClose: () => void }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const origin = window.location.origin;
+  const image = `${origin}${href}?as=embed`;
+  const code = `<a href="${origin}${href.replace(/\/rosters$/, "")}"><img src="${image}" alt="Team rosters" style="max-width:100%;height:auto"></a>`;
+  const copy = async (what: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+    } catch {
+      window.prompt("Copy this:", text);
+    }
+  };
+  const box =
+    "block w-full rounded-lg border border-neutral-300 bg-neutral-50 p-2 font-mono text-xs dark:border-neutral-700 dark:bg-neutral-950";
+  const btn =
+    "rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
+  return (
+    <span className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 font-normal sm:items-center" onClick={onClose}>
+      <span
+        role="dialog"
+        aria-label="Embed rosters"
+        onClick={(e) => e.stopPropagation()}
+        className="block w-full max-w-md space-y-3 rounded-2xl bg-white p-5 text-left text-neutral-900 shadow-xl dark:bg-neutral-900 dark:text-neutral-100"
+      >
+        <span className="block text-lg font-bold">Embed the rosters</span>
+        <span className="block text-sm text-neutral-500">
+          Paste this into your league&apos;s website. It shows the rosters as they are now, trades included, and links to the board.
+        </span>
+        <textarea readOnly value={code} rows={4} onFocus={(e) => e.target.select()} className={box} />
+        <span className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => copy("code", code)} className={btn}>
+            {copied === "code" ? "Copied ✓" : "Copy code"}
+          </button>
+          <button type="button" onClick={() => copy("image", image)} className={btn}>
+            {copied === "image" ? "Copied ✓" : "Copy image link"}
+          </button>
+          <button type="button" onClick={onClose} className="ml-auto px-3 py-1.5 text-sm text-neutral-500">
+            Done
+          </button>
+        </span>
+      </span>
     </span>
   );
 }

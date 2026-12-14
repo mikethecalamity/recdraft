@@ -439,6 +439,7 @@ const COLUMN_PX = 176;
 /**
  * Undrafted players top to bottom, then the next column, with a line between columns (a heavier one
  * between groups, like positions). Every column is the same height (the longest), filling the width.
+ * Phones get one long column instead.
  */
 function TrayGrid({ groups, render }: { groups: { label: string | null; ids: string[] }[]; render: (id: string) => React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -451,6 +452,25 @@ function TrayGrid({ groups, render }: { groups: { label: string | null; ids: str
     return () => ro.disconnect();
   }, []);
   const shown = groups.filter((g) => g.ids.length);
+  // Phones: one long column, a heading for each group (positions)
+  if (width > 0 && width < 600) {
+    return (
+      <div ref={ref} className="w-full space-y-4">
+        {shown.map((g) => (
+          <div key={g.label ?? "all"} className="space-y-2">
+            {g.label !== null && (
+              <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                {g.label} <span className="font-normal">({g.ids.length})</span>
+              </p>
+            )}
+            {g.ids.map((id) => (
+              <div key={id}>{render(id)}</div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   const fit = Math.max(1, Math.floor((width || COLUMN_PX * 6) / COLUMN_PX));
   const rows = trayRows(
     shown.map((g) => g.ids.length),

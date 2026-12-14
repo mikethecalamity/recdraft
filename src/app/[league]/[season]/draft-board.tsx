@@ -187,6 +187,7 @@ export function DraftBoard({
                   {(season.dates || season.linkUrl) && " · "}
                   <PrintRosters
                     href={`/${league.slug}/${season.slug}/rosters`}
+                    embeddable={!data.isPrivate}
                     className="text-emerald-700 hover:underline dark:text-emerald-400"
                   />
                 </>

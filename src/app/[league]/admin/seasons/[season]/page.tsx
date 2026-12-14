@@ -173,6 +173,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
         {(season.status === "complete" || season.status === "locked") && (
           <PrintRosters
             href={`/${league.slug}/${season.slug}/rosters`}
+            embeddable={!league.is_private && !season.is_private}
             className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
             title="The teams: captain on top, players by position, no picks or rounds"
           />
