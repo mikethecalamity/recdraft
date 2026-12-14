@@ -249,17 +249,20 @@ export function BoardEditor({
         {aboveTray && <div className="mb-2 flex justify-end">{aboveTray}</div>}
         <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
           {trayColumn ? (
-            <div className="flex w-full gap-3 overflow-x-auto pb-1">
+            // Each position gets width by how many players it has, and fills it with as many columns as fit
+            <div className="flex w-full gap-4 overflow-x-auto pb-1">
               {[...new Set(undrafted.map(trayColumn))].map((col) => {
                 const ids = undrafted.filter((id) => trayColumn(id) === col);
                 return (
-                  <div key={col} className="w-40 shrink-0 space-y-2">
+                  <div key={col} className="min-w-40 space-y-2" style={{ flex: `${ids.length} 1 0` }}>
                     <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
                       {col} <span className="font-normal">({ids.length})</span>
                     </p>
-                    {ids.map((id) => (
-                      <div key={id}>{chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}</div>
-                    ))}
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+                      {ids.map((id) => (
+                        <div key={id}>{chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}</div>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
