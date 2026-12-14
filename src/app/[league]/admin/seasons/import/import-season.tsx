@@ -1,5 +1,7 @@
 "use client";
 
+import { SponsorModeCards } from "../../season-sponsors";
+import type { SponsorsMode } from "@/lib/types";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { MonthYear } from "@/components/month-year";
 import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
@@ -26,6 +28,7 @@ const button =
 
 /** Import a past season's draft: file or paste → preview and questions → settings → import. */
 export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug: string; baseUrl: string; currentYear: number }) {
+  const [sponsorsMode, setSponsorsMode] = useState<SponsorsMode>("league");
   const [csv, setCsv] = useState<string | null>(null);
   const [source, setSource] = useState("");
   const [pasting, setPasting] = useState(false);
@@ -365,6 +368,13 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                   <input type="radio" name="order_mode" value="shuffle" className="accent-emerald-600" />
                   Random
                 </label>
+              </fieldset>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Sponsors</legend>
+                <SponsorModeCards value={sponsorsMode} onChange={setSponsorsMode} />
+                {(sponsorsMode === "add" || sponsorsMode === "own") && (
+                  <p className="text-xs text-neutral-500">Add this season&apos;s own sponsors in its settings after the import.</p>
+                )}
               </fieldset>
               {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
               <div className="flex justify-end border-t border-neutral-200 pt-3 dark:border-neutral-800">

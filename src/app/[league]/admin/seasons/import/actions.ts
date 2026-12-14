@@ -240,9 +240,11 @@ export async function importSeason(
   }
   // Starts with the league's logo; an old season's own logo can be set in its Draft settings
   const db = createAdminClient();
+  const mode = String(formData.get("sponsors_mode") ?? "league");
+  const sponsorsMode = ["none", "league", "add", "own"].includes(mode) ? mode : "league";
   const { data: imported } = await db
     .from("seasons")
-    .update({ logo_path: league.logo_path })
+    .update({ logo_path: league.logo_path, sponsors_mode: sponsorsMode, own_sponsors: sponsorsMode === "own" })
     .eq("league_id", league.id)
     .eq("slug", slug)
     .select("id")

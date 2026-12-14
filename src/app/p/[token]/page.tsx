@@ -42,7 +42,8 @@ async function Personal({
     return (
       <Page title="My mock draft">
         <p className="text-neutral-500">
-          This mock draft link doesn&apos;t exist any more.{" "}
+          This mock draft link doesn&apos;t exist any more.
+          <br />
           <a href={board ? `${board}?mock=new` : "/"} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
             {board ? "Start a new mock draft" : "Start a new one from your league\u2019s draft board"}
           </a>
