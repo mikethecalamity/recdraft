@@ -4,6 +4,7 @@ import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSe
 import { useEffect, useRef, useState } from "react";
 import { movePlayer, occupants, overallPick, spotKey, type BoardShape, type Placement, type Spot } from "@/lib/board-edit";
 import { useUndoToast } from "./undo-toast";
+import { trayRows } from "@/lib/tray-rows";
 
 export interface EditorPlayer {
   name: string;
@@ -248,30 +249,17 @@ export function BoardEditor({
         </div>
         {aboveTray && <div className="mb-2 flex justify-end">{aboveTray}</div>}
         <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
-          {trayColumn ? (
-            // Each position gets width by how many players it has, a line between positions
-            <div className="flex w-full overflow-x-auto pb-1">
-              {[...new Set(undrafted.map(trayColumn))].map((col, i) => {
-                const ids = undrafted.filter((id) => trayColumn(id) === col);
-                return (
-                  <div
-                    key={col}
-                    className={`min-w-40 space-y-2 ${i ? "ml-4 border-l-4 border-neutral-400 pl-4 dark:border-neutral-500" : ""}`}
-                    style={{ flex: `${ids.length} 1 0` }}
-                  >
-                    <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                      {col} <span className="font-normal">({ids.length})</span>
-                    </p>
-                    <TrayColumns ids={ids} render={(id) => chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))} />
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="w-full">
-              <TrayColumns ids={undrafted} render={(id) => chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))} />
-            </div>
-          )}
+          <TrayGrid
+            groups={
+              trayColumn
+                ? [...new Set(undrafted.map(trayColumn))].map((label) => ({
+                    label,
+                    ids: undrafted.filter((id) => trayColumn(id) === label),
+                  }))
+                : [{ label: null, ids: undrafted }]
+            }
+            render={(id) => chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}
+          />
         </Tray>
       </div>
       <DragOverlay dropAnimation={null}>
@@ -446,15 +434,59 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
   );
 }
 
-/** Players top to bottom, then the next column (as many as fit), with a line between columns */
-function TrayColumns({ ids, render }: { ids: string[]; render: (id: string) => React.ReactNode }) {
+const COLUMN_PX = 176;
+
+/**
+ * Undrafted players top to bottom, then the next column, with a line between columns (a heavier one
+ * between groups, like positions). Every column is the same height (the longest), filling the width.
+ */
+function TrayGrid({ groups, render }: { groups: { label: string | null; ids: string[] }[]; render: (id: string) => React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const shown = groups.filter((g) => g.ids.length);
+  const fit = Math.max(1, Math.floor((width || COLUMN_PX * 6) / COLUMN_PX));
+  const rows = trayRows(
+    shown.map((g) => g.ids.length),
+    fit,
+  );
   return (
-    <div className="gap-x-6 [column-rule:3px_solid_rgb(163_163_163/0.55)] [column-width:10rem]">
-      {ids.map((id) => (
-        <div key={id} className="mb-2 break-inside-avoid">
-          {render(id)}
-        </div>
-      ))}
+    <div ref={ref} className="flex w-full overflow-x-auto pb-1">
+      {shown.map((g, gi) => {
+        const cols: string[][] = [];
+        for (let i = 0; i < g.ids.length; i += rows) cols.push(g.ids.slice(i, i + rows));
+        return (
+          <div
+            key={g.label ?? "all"}
+            className={`min-w-0 space-y-2 ${gi ? "ml-3 border-l-4 border-neutral-400 pl-3 dark:border-neutral-500" : ""}`}
+            style={{ flex: `${cols.length} 1 0` }}
+          >
+            {g.label !== null && (
+              <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                {g.label} <span className="font-normal">({g.ids.length})</span>
+              </p>
+            )}
+            <div className="flex">
+              {cols.map((col, ci) => (
+                <div
+                  key={ci}
+                  className={`min-w-40 flex-1 space-y-2 ${ci ? "ml-3 border-l-[3px] border-neutral-400/60 pl-3 dark:border-neutral-600" : ""}`}
+                >
+                  {col.map((id) => (
+                    <div key={id}>{render(id)}</div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
