@@ -233,7 +233,8 @@ function PersonalSection({
         <h3 className="text-sm font-semibold">Others</h3>
         {open && (
           <span className="flex flex-wrap gap-2">
-            <MakeMyOwn leagueSlug={league} seasonSlug={season.slug} has={mocks.some((m) => m.kind === "admin" && m.user_id === mine)} />
+            {/* Only until they have one (their Edit button takes over); back if theirs is deleted */}
+            {!mocks.some((m) => m.kind === "admin" && m.user_id === mine) && <MakeMyOwn leagueSlug={league} seasonSlug={season.slug} />}
           </span>
         )}
       </div>

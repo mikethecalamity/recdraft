@@ -20,7 +20,7 @@ const smallButton =
   "rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800";
 
 /** "Make my own mock" (Ⓐ) for admins */
-export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string; seasonSlug: string; has: boolean }) {
+export function MakeMyOwn({ leagueSlug, seasonSlug }: { leagueSlug: string; seasonSlug: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -36,7 +36,7 @@ export function MakeMyOwn({ leagueSlug, seasonSlug, has }: { leagueSlug: string;
         }
         className={smallButton}
       >
-        Ⓐ {has ? "Open my own mock" : "Make my own mock"}
+        Ⓐ Make mock draft
       </button>
       {error && <span className="text-xs text-red-600">{error}</span>}
     </span>
