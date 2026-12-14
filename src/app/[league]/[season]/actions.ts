@@ -909,3 +909,10 @@ export async function guestMockStatus(waitKey: string): Promise<{ token?: string
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Is a guest's remembered mock (this browser) still there? Deleted ones are forgotten on the board. */
+export async function guestMockExists(token: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return false;
+  const { data } = await createAdminClient().from("personal_mocks").select("id").eq("token", token).maybeSingle<{ id: string }>();
+  return !!data;
+}

@@ -256,7 +256,7 @@ export function BoardEditor({
                 return (
                   <div
                     key={col}
-                    className={`min-w-40 space-y-2 ${i ? "ml-3 border-l-2 border-neutral-300 pl-3 dark:border-neutral-600" : ""}`}
+                    className={`min-w-40 space-y-2 ${i ? "ml-4 border-l-4 border-neutral-400 pl-4 dark:border-neutral-500" : ""}`}
                     style={{ flex: `${ids.length} 1 0` }}
                   >
                     <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
@@ -449,7 +449,7 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
 /** Players top to bottom, then the next column (as many as fit), with a line between columns */
 function TrayColumns({ ids, render }: { ids: string[]; render: (id: string) => React.ReactNode }) {
   return (
-    <div className="gap-x-5 [column-rule:1px_solid_rgb(163_163_163/0.35)] [column-width:10rem]">
+    <div className="gap-x-6 [column-rule:3px_solid_rgb(163_163_163/0.55)] [column-width:10rem]">
       {ids.map((id) => (
         <div key={id} className="mb-2 break-inside-avoid">
           {render(id)}

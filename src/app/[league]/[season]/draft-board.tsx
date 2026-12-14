@@ -14,7 +14,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
 import { openMyOwnMock } from "../admin/seasons/actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
@@ -1691,7 +1691,7 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
   const [pending, start] = useTransition();
   // A guest's mock on this device (the button then says Edit)
   const key = `recdraft:mock:${data.season.id}`;
-  const mine = useSyncExternalStore(
+  const remembered = useSyncExternalStore(
     () => () => {},
     () => {
       try {
@@ -1702,6 +1702,31 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
     },
     () => null,
   );
+  // The remembered mock might have been deleted since: then forget it (the button goes back to Make)
+  const [gone, setGone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!remembered) return;
+    let live = true;
+    guestMockExists(remembered).then((ok) => {
+      if (ok || !live) return;
+      try {
+        window.localStorage.removeItem(key);
+      } catch {}
+      setGone(remembered);
+    });
+    return () => {
+      live = false;
+    };
+  }, [remembered, key]);
+  const mine = remembered && remembered !== gone ? remembered : null;
+  // Arriving from a dead mock link ("Start a new mock draft"): open the pop-up
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mock") !== "new") return;
+    if (data.viewer.isAdmin || data.viewer.captainOf.length) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const t = setTimeout(() => setStep("email"), 0);
+    return () => clearTimeout(t);
+  }, [data.viewer.isAdmin, data.viewer.captainOf.length]);
   // Waiting for them to confirm their email (on any device): check every few seconds
   useEffect(() => {
     if (step !== "waiting" || !waitKey) return;
@@ -1845,7 +1870,7 @@ function MakeMockButton({ data, openMine }: { data: BoardData; openMine: () => v
               const r = await openMyOwnMock(data.league.slug, data.season.slug);
               if (r?.error) setError(r.error);
             });
-          if (mine) return router.push(`/p/${mine}`);
+          if (mine) return router.push(`/p/${mine}?board=/${data.league.slug}/${data.season.slug}`);
           setStep("email");
         }}
         className={button}

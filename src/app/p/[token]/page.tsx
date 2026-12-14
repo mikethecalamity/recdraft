@@ -12,16 +12,25 @@ import { PersonalMock } from "./personal-mock";
 export const metadata: Metadata = { title: "My mock draft", robots: { index: false, follow: false } };
 
 /** Someone's own private mock draft (invited by an admin, or an admin's own), from their personal link. */
-export default function PersonalMockPage({ params }: PageProps<"/p/[token]">) {
+export default function PersonalMockPage({ params, searchParams }: PageProps<"/p/[token]">) {
   return (
     <Suspense fallback={<Page title="My mock draft">Loading…</Page>}>
-      <Personal params={params} />
+      <Personal params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] }) {
+async function Personal({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/p/[token]">["params"];
+  searchParams: PageProps<"/p/[token]">["searchParams"];
+}) {
   const { token } = await params;
+  // The board they came from (the board's Edit mock draft adds it), to start a new one there
+  const from = (await searchParams).board;
+  const board = typeof from === "string" && /^\/[a-z0-9-]+\/[a-z0-9-]+$/.test(from) ? from : null;
   const found = await personalMockByToken(token);
   const { data: league } = found
     ? await found.db.from("leagues").select("*").eq("id", found.season.league_id).maybeSingle<League>()
@@ -29,7 +38,19 @@ async function Personal({ params }: { params: PageProps<"/p/[token]">["params"] 
   if (!found || !league) {
     return (
       <Page title="My mock draft">
-        <p className="text-neutral-500">This link doesn&apos;t work any more. Ask your league admin for a new one.</p>
+        <p className="text-neutral-500">This mock draft link doesn&apos;t exist any more.</p>
+        {board ? (
+          <a
+            href={`${board}?mock=new`}
+            className="inline-block rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            Start a new mock draft
+          </a>
+        ) : (
+          <p className="text-sm text-neutral-500">
+            Start a new one from your league&apos;s draft board, or ask your league admin for a new link.
+          </p>
+        )}
       </Page>
     );
   }
