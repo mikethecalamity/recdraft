@@ -138,6 +138,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Guests on the board: email first (a player on file is recognised, no name), confirm it by email, then the mock opens
       and its link is emailed; the board waits and moves on by itself
 - [x] Print rosters menu (PNG, GIF, PDF, Print…) and team colors picked on the Captains page (used only on the printout)
+- [x] Print latest rosters on the league page; its embed always shows the newest public locked season (by date)
+- [ ] Leagues running more than one season at once: let the latest-rosters embed show the last N seasons (or pick which)
 - [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
       decide whether to allow it, merge them, or count only one toward xRank
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);

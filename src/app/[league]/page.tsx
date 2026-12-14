@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { PrintRosters } from "@/components/print-rosters";
+import { latestLockedSeason } from "@/lib/latest-season";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -38,6 +40,9 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
   // Admins (and site admins) get a way back into managing the league
   const isAdmin = (await supabase.rpc("is_league_admin", { p_league: league.id })).data === true;
   const active = seasons.filter((s) => !s.archived_at && !s.is_historical);
+  // Latest rosters: the newest locked season this viewer can see; the embed only uses public ones
+  const latestLocked = seasons.find((s) => s.status === "locked");
+  const embedLatest = !league.is_private && !!(await latestLockedSeason(league.slug));
   // Most recent first
   const past = seasons
     .filter((s) => s.archived_at || s.is_historical)
@@ -75,6 +80,19 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
         >
           📊 Analytics
         </Link>
+        {latestLocked && (
+          <span className="mr-4 text-sm font-medium">
+            <PrintRosters
+              href={`/${league.slug}/${latestLocked.slug}/rosters`}
+              label="Print latest rosters"
+              embeddable={embedLatest}
+              embedHref={`/${league.slug}/rosters/latest`}
+              boardHref={`/${league.slug}/latest`}
+              className="text-emerald-700 hover:underline dark:text-emerald-400"
+              title="The newest locked season: captain on top, players by position"
+            />
+          </span>
+        )}
         {league.homepage_url && (
           <a
             href={league.homepage_url}

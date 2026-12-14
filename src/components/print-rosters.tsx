@@ -8,12 +8,20 @@ export function PrintRosters({
   className,
   title,
   embeddable = false,
+  boardHref,
+  embedHref,
+  label = "Print rosters",
 }: {
   href: string;
   className?: string;
   title?: string;
-  /** Public seasons: an image other sites can show (it stays up to date) */
+  /** Public seasons: an image other sites can show (it stays up to date); private ones show it greyed out */
   embeddable?: boolean;
+  /** Where clicking the embedded image goes (default: this season's board) */
+  boardHref?: string;
+  /** The embedded image's address (default: this one) */
+  embedHref?: string;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [embed, setEmbed] = useState(false);
@@ -63,7 +71,7 @@ export function PrintRosters({
         onClick={() => setOpen((o) => !o)}
         className={className}
       >
-        {printing ? "Getting it ready…" : "Print rosters ▾"}
+        {printing ? "Getting it ready…" : `${label} ▾`}
       </button>
       {open && (
         <span
@@ -78,32 +86,34 @@ export function PrintRosters({
           <button type="button" role="menuitem" onClick={print} className={`${item} border-t border-neutral-200 dark:border-neutral-800`}>
             Print…
           </button>
-          {embeddable && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                setEmbed(true);
-              }}
-              className={item}
-            >
-              Embed…
-            </button>
-          )}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!embeddable}
+            onClick={() => {
+              setOpen(false);
+              setEmbed(true);
+            }}
+            className={`${item} disabled:cursor-default disabled:text-neutral-400 disabled:hover:bg-transparent`}
+          >
+            Embed…
+            {!embeddable && <span className="block text-xs">Only for public leagues and seasons</span>}
+          </button>
         </span>
       )}
-      {embed && <EmbedCode href={href} onClose={() => setEmbed(false)} />}
+      {embed && (
+        <EmbedCode href={embedHref ?? href} boardHref={boardHref ?? href.replace(/\/rosters$/, "")} onClose={() => setEmbed(false)} />
+      )}
     </span>
   );
 }
 
 /** The code to put the rosters on another website (it shows the latest rosters) */
-function EmbedCode({ href, onClose }: { href: string; onClose: () => void }) {
+function EmbedCode({ href, boardHref, onClose }: { href: string; boardHref: string; onClose: () => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   const origin = window.location.origin;
   const image = `${origin}${href}?as=embed`;
-  const code = `<a href="${origin}${href.replace(/\/rosters$/, "")}"><img src="${image}" alt="Team rosters" width="800" style="width:100%;max-width:800px;height:auto"></a>`;
+  const code = `<a href="${origin}${boardHref}"><img src="${image}" alt="Team rosters" width="800" style="width:100%;max-width:800px;height:auto"></a>`;
   const copy = async (what: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
