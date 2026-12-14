@@ -111,9 +111,6 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
 
       {stats.positions.averages.length > 0 && (
         <Section title="Positions">
-          <Card title="How early each position goes" note="The average overall pick for each position. Shorter bar = taken earlier.">
-            <Positions rows={stats.positions.averages} />
-          </Card>
           {stats.positions.lift.length > 0 && stats.positions.list.length > 1 && (
             <Card
               title="Who goes early, adjusted for roster mix"
@@ -127,6 +124,9 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
               <GoneBy rows={stats.positions.goneBy} />
             </Card>
           )}
+          <Card title="How early each position goes" note="The average overall pick for each position. Shorter bar = taken earlier.">
+            <Positions rows={stats.positions.averages} />
+          </Card>
           {stats.positions.firstLast.rows.length > 0 && (
             <Card title="First and last of each position" note="Average pick where the first and the last one goes">
               <FirstLast rows={stats.positions.firstLast.rows} total={stats.positions.firstLast.picksPerDraft} />
