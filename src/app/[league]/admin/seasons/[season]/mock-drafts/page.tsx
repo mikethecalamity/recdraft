@@ -155,10 +155,10 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
                   <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0">
                       <span className="font-medium">
+                        {name}{" "}
                         <span title="Captain" aria-label="Captain">
                           ★
-                        </span>{" "}
-                        {name}
+                        </span>
                       </span>
                       <span className="block text-xs text-neutral-500">
                         {mock ? status(mock.picks, mock.updated_at) : "No mock draft yet"}
@@ -304,7 +304,7 @@ function PersonalSection({
         <p className="text-sm text-neutral-500">Invite people who aren&apos;t captains to make their own mock draft.</p>
       )}
       {open && <InvitePersonalMock leagueSlug={league} seasonSlug={season.slug} people={people} texting={texting} />}
-      <p className="text-xs text-neutral-500">★ captain · Ⓐ admin</p>
+      <p className="text-xs text-neutral-500">Captain ★ · Admin Ⓐ</p>
     </div>
   );
 }
