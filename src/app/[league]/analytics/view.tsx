@@ -151,7 +151,7 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
               title={`Top ${p.position.name}`}
               note={`Earliest average pick as a ${p.position.name.toLowerCase()} (2+ drafts)`}
               leaders={p.leaders}
-              n={3}
+              n={n}
             />
           ))}
         </Section>

@@ -365,7 +365,10 @@ export function computeAnalytics(input: AnalyticsInput) {
         k,
         plural(s, "season"),
         s,
-        [v.titles ? `${v.titles} 🏆 together` : "", v.deals ? `${v.deals} as a package deal` : ""].filter(Boolean).join(" · ") || undefined,
+        // Every season a package deal: the 🔗 says it, no need to count it
+        [v.titles ? `${v.titles} 🏆 together` : "", v.deals && v.deals !== v.seasons ? `${v.deals} as a package deal` : ""]
+          .filter(Boolean)
+          .join(" · ") || undefined,
         v.deals * 2 > v.seasons,
         togetherTip(v.when),
       ),
@@ -376,7 +379,7 @@ export function computeAnalytics(input: AnalyticsInput) {
         k,
         `${s} 🏆`,
         s,
-        `teammates ${plural(v.seasons, "season")}${v.deals ? ` · ${v.deals} as a package deal` : ""}`,
+        `teammates ${plural(v.seasons, "season")}${v.deals && v.deals !== v.seasons ? ` · ${v.deals} as a package deal` : ""}`,
         v.deals * 2 > v.seasons,
         togetherTip(v.when, true),
       ),
@@ -513,7 +516,7 @@ export function computeAnalytics(input: AnalyticsInput) {
             newest(x.p.picks.filter((h) => h.positionId === pos.id)).map(pickLine),
           ),
         ),
-    ).slice(0, 3);
+    );
     return leaders.length ? [{ position: pos, leaders }] : [];
   });
 

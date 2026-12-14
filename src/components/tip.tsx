@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { WithTrophies } from "./trophy";
 
 /**
  * A number with the details behind it: hover (computers) or tap (phones) shows a small list,
@@ -34,8 +35,8 @@ export function Tip({ lines, children, align = "right" }: { lines?: string[]; ch
       >
         <span className="block max-h-56 space-y-0.5 overflow-y-auto">
           {lines.map((l, i) => (
-            <span key={i} className="block">
-              {l}
+            <span key={i} className="block whitespace-pre">
+              <WithTrophies text={l} />
             </span>
           ))}
         </span>
