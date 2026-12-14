@@ -93,3 +93,19 @@ export async function sharePersonalMock(token: string): Promise<{ link?: string;
   }
   return { link: `${await linkOrigin()}/v/${view}` };
 }
+
+/**
+ * Deletes their mock for good: off the admins' Mock drafts page (and no longer the official one),
+ * and this link and its share link stop working. Returns the board to go back to.
+ */
+export async function deletePersonalMock(token: string): Promise<{ board?: string; error?: string }> {
+  const found = await personalMockByToken(token);
+  if (!found) return { error: "This link no longer works." };
+  const { db, mock, season } = found;
+  if (season.status === "locked" || season.archived_at) return { error: "Mock drafts close when the draft is locked." };
+  await db.from("seasons").update({ official_mock_id: null }).eq("id", season.id).eq("official_mock_id", mock.id);
+  const { error } = await db.from("personal_mocks").delete().eq("id", mock.id);
+  if (error) return { error: "Couldn't delete it." };
+  const { data: league } = await db.from("leagues").select("slug").eq("id", season.league_id).maybeSingle<{ slug: string }>();
+  return { board: league ? `/${league.slug}/${season.slug}` : "/" };
+}

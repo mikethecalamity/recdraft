@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { MockDraftEditor } from "@/components/mock-draft-editor";
 import type { CaptainMockData } from "@/lib/board-data";
-import { clearPersonalMock, savePersonalMock, sharePersonalMock } from "./actions";
+import { deletePersonalMock, savePersonalMock, sharePersonalMock } from "./actions";
 
-/** An invited person's (or admin's) own private mock draft. */
-export function PersonalMock({ token, mock }: { token: string; mock: CaptainMockData }) {
+/** An invited person's (or admin's, or a guest's) own private mock draft. */
+export function PersonalMock({ token, mock, seasonId, admin }: { token: string; mock: CaptainMockData; seasonId: string; admin: boolean }) {
+  const router = useRouter();
   return (
     <div className="space-y-3">
       <p className="rounded-lg bg-violet-50 px-4 py-2 text-sm text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
@@ -23,7 +25,19 @@ export function PersonalMock({ token, mock }: { token: string; mock: CaptainMock
         setup={mock.setup}
         savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => savePersonalMock(token, m.order, m.picks)}
-        onDelete={() => clearPersonalMock(token)}
+        deleteWarning={
+          admin
+            ? "It's gone for good, from Mock drafts and the board."
+            : "It's gone for good: your league admins won't see it anymore, and the link we sent you stops working."
+        }
+        onDelete={async () => {
+          const r = await deletePersonalMock(token);
+          if (r.error) return r;
+          try {
+            window.localStorage.removeItem(`recdraft:mock:${seasonId}`);
+          } catch {}
+          router.push(r.board ?? "/");
+        }}
         onShare={() => sharePersonalMock(token)}
       />
     </div>

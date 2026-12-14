@@ -116,6 +116,7 @@ export function MockDraftEditor({
   initial,
   onSave,
   onDelete,
+  deleteWarning = "It comes off the draft board for everyone.",
   savedMessage = "Saved: it's on the draft board for everyone to see.",
   startFrom,
   sortData,
@@ -133,6 +134,8 @@ export function MockDraftEditor({
   initial: MockDraft | null;
   onSave: (mock: MockDraft) => Promise<{ error?: string } | void>;
   onDelete?: () => Promise<{ error?: string } | void>;
+  /** What Delete warns about (it can't be undone) */
+  deleteWarning?: string;
   /** Shown after saving */
   savedMessage?: string;
   /** e.g. the league's mock, offered as a starting point */
@@ -151,6 +154,7 @@ export function MockDraftEditor({
   );
   const [saved, setSaved] = useState(() => (initial ? JSON.stringify(initial) : ""));
   const [clearing, setClearing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -397,6 +401,37 @@ export function MockDraftEditor({
             );
           })}
         </div>
+        {/* Share, Clear, Delete and the save status, up top */}
+        <div className="flex flex-wrap items-center gap-2">
+          {onDelete && saved && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setDeleting(true)}
+              className="rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
+              Delete
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setClearing(true)}
+            className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Clear
+          </button>
+          {onShare && saved && <ShareMock onShare={onShare} />}
+          {/* Saves itself: no Save button */}
+          <span role="status" className="text-sm text-neutral-500">
+            {saveState === "error"
+              ? "Not saved. It tries again with your next change."
+              : changed || saveState === "saving"
+                ? "Saving…"
+                : saved
+                  ? `✓ ${savedMessage}`
+                  : ""}
+          </span>
+        </div>
       </div>
       <p className="-mt-2 text-sm text-neutral-500">
         {drafting
@@ -464,45 +499,6 @@ export function MockDraftEditor({
       )}
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       {notice && !changed && <p className="text-sm text-emerald-700 dark:text-emerald-400">{notice}</p>}
-      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-        {onDelete && saved && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              confirm("Delete this mock draft? It comes off the draft board for everyone.") &&
-              start(async () => {
-                setError(null);
-                const r = await onDelete();
-                if (r?.error) setError(r.error);
-              })
-            }
-            className="rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
-          >
-            Delete
-          </button>
-        )}
-        <span className="flex-1" />
-        <button
-          type="button"
-          onClick={() => setClearing(true)}
-          className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          Clear
-        </button>
-        {onShare && saved && <ShareMock onShare={onShare} />}
-        {/* Saves itself: no Save button */}
-        <span role="status" className="text-sm text-neutral-500">
-          {saveState === "error"
-            ? "Not saved. It tries again with your next change."
-            : changed || saveState === "saving"
-              ? "Saving…"
-              : saved
-                ? `✓ ${savedMessage}`
-                : ""}
-        </span>
-      </div>
-
       {dealPrompt && (
         <DealRoundPrompt
           partner={players[dealPrompt.partners[0]]?.name ?? ""}
@@ -520,6 +516,45 @@ export function MockDraftEditor({
           onCancel={() => setDealPrompt(null)}
         />
       )}
+      {deleting && onDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          onClick={() => setDeleting(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-label="Delete mock draft"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900"
+          >
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold">Delete this mock draft?</h2>
+              <p className="text-sm text-neutral-500">{deleteWarning}</p>
+              <p className="text-sm font-semibold text-red-600 dark:text-red-400">This cannot be undone.</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    setError(null);
+                    const r = await onDelete();
+                    setDeleting(false);
+                    if (r?.error) setError(r.error);
+                  })
+                }
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {pending ? "Deleting…" : "Delete it"}
+              </button>
+              <button type="button" onClick={() => setDeleting(false)} className="rounded-lg px-4 py-2 text-sm text-neutral-500">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {clearing && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
@@ -532,7 +567,7 @@ export function MockDraftEditor({
             className="w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900"
           >
             <div className="space-y-1">
-              <h2 className="text-lg font-bold">Start over?</h2>
+              <h2 className="text-lg font-bold">Clear this mock draft? Are you sure?</h2>
               <p className="text-sm text-neutral-500">
                 Everyone goes back to Undrafted except captains and package deals. Should the captains stay in the spots they&apos;re in?
               </p>
