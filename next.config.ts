@@ -1,18 +1,11 @@
 import type { NextConfig } from "next";
 
-// Hidden from search engines until launch: set ALLOW_INDEXING=true to let Google in
-const allowIndexing = process.env.ALLOW_INDEXING === "true";
-
 const nextConfig: NextConfig = {
   cacheComponents: true,
   // Which deploy this is, baked into both the pages and /api/version, so open pages
   // can tell when a newer version has gone live (see components/update-watcher)
   env: {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev",
-  },
-  async headers() {
-    // Covers everything (pages, images, files), not just HTML pages
-    return allowIndexing ? [] : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
   },
   // /sms stays the main address (it's the one registered with the carriers); this one also works
   async redirects() {

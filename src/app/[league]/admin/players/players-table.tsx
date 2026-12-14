@@ -24,6 +24,8 @@ type Row = {
   photo_path: string | null;
   /** Only active players can be checked into a season */
   active: boolean;
+  /** When they were added (sorted by the full time; shown as the date) */
+  added?: string;
   /** What's saved */
   saved: Values;
   /** What's in the inputs while editing */
@@ -35,7 +37,7 @@ type Row = {
   matches?: NameMatch[];
 };
 
-type Sort = { by: "first_name" | "last_name"; dir: 1 | -1 };
+type Sort = { by: "first_name" | "last_name" | "added"; dir: 1 | -1 };
 
 const blank: Values = { first_name: "", last_name: "", email: "", phone: "", fields: {} };
 
@@ -47,7 +49,17 @@ function toRow(p: PlayerWithContact): Row {
     phone: p.player_contacts?.phone ?? "",
     fields: Object.fromEntries(Object.entries(p.field_values).map(([k, v]) => [k, String(v)])),
   };
-  return { key: p.id, id: p.id, slug: p.slug, photo_path: p.photo_path, active: p.is_active, saved: values, draft: values, editing: false };
+  return {
+    key: p.id,
+    id: p.id,
+    slug: p.slug,
+    photo_path: p.photo_path,
+    active: p.is_active,
+    added: p.created_at,
+    saved: values,
+    draft: values,
+    editing: false,
+  };
 }
 
 const cell = `${inputClass} w-full min-w-0 py-1.5 text-sm`;
@@ -73,8 +85,9 @@ export function PlayersTable({
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(sortKey) ?? "null") as Sort | null;
+      const ok = saved && ["first_name", "last_name", "added"].includes(saved.by) && (saved.dir === 1 || saved.dir === -1);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring a browser-only setting after hydration
-      if (saved && (saved.by === "first_name" || saved.by === "last_name") && (saved.dir === 1 || saved.dir === -1)) setSort(saved);
+      if (ok) setSort(saved);
     } catch {}
   }, [sortKey]);
   const [status, setStatus] = useState<"active" | "inactive" | "all">("active");
@@ -121,7 +134,15 @@ export function PlayersTable({
       email: d.email.trim(),
       phone: d.phone.trim(),
     };
-    update(row.key, { id: result.id, slug: result.slug, saved: clean, draft: clean, editing: false, saving: false });
+    update(row.key, {
+      id: result.id,
+      slug: result.slug,
+      saved: clean,
+      draft: clean,
+      editing: false,
+      saving: false,
+      added: row.added ?? new Date().toISOString(),
+    });
   }
 
   async function destroy(row: Row) {
@@ -169,17 +190,19 @@ export function PlayersTable({
     active: rows.filter((r) => r.id && r.active && matches(r)).length,
     inactive: rows.filter((r) => r.id && !r.active && matches(r)).length,
   };
-  const other = sort.by === "first_name" ? "last_name" : "first_name";
+  const nameBy = sort.by === "last_name" ? "last_name" : "first_name";
+  const other = nameBy === "first_name" ? "last_name" : "first_name";
   const visible = rows
     .filter((r) => !r.id || r.editing || status === "all" || r.active === (status === "active"))
     .filter((r) => !r.id || r.editing || matches(r))
     .sort((a, b) => {
       if (!a.id || !b.id) return Number(!a.id) - Number(!b.id); // new rows stay at the bottom
-      return (
-        sort.dir *
-        (a.saved[sort.by].localeCompare(b.saved[sort.by], undefined, { sensitivity: "base" }) ||
-          a.saved[other].localeCompare(b.saved[other], undefined, { sensitivity: "base" }))
-      );
+      const byName =
+        a.saved[nameBy].localeCompare(b.saved[nameBy], undefined, { sensitivity: "base" }) ||
+        a.saved[other].localeCompare(b.saved[other], undefined, { sensitivity: "base" });
+      // Added: by the full time (the date alone often ties), then name
+      if (sort.by === "added") return sort.dir * ((a.added ?? "").localeCompare(b.added ?? "") || byName);
+      return sort.dir * byName;
     });
 
   // Fixed widths: the table scrolls sideways on phones instead of squashing cells
@@ -193,7 +216,7 @@ export function PlayersTable({
       else n.add(id);
       return n;
     });
-  const columns = `1.5rem 2.5rem 7.5rem 7.5rem 12rem 8rem ${fields.map((f) => (f.type === "text" ? "9rem" : "6.5rem")).join(" ")} 4.75rem`;
+  const columns = `1.5rem 2.5rem 7.5rem 7.5rem 12rem 8rem ${fields.map((f) => (f.type === "text" ? "9rem" : "6.5rem")).join(" ")} 6.5rem 4.75rem`;
   const sortHeader = (by: Sort["by"], label: string) => (
     <button
       type="button"
@@ -308,6 +331,7 @@ export function PlayersTable({
             {fields.map((f) => (
               <span key={f.id}>{f.name}</span>
             ))}
+            {sortHeader("added", "Added")}
             <span />
           </div>
 
@@ -380,6 +404,7 @@ export function PlayersTable({
                         onChange={(v) => setDraft(row.key, { fields: { ...row.draft.fields, [f.id]: v } })}
                       />
                     ))}
+                    <Text>{addedDate(row.added)}</Text>
                     <span className="flex">
                       <IconButton label="Save" onClick={() => save(row)} disabled={row.saving} tone="save">
                         <path strokeLinecap="round" strokeLinejoin="round" d="m5 12 5 5L20 7" />
@@ -405,6 +430,7 @@ export function PlayersTable({
                     {fields.map((f) => (
                       <Text key={f.id}>{row.saved.fields[f.id]}</Text>
                     ))}
+                    <Text>{addedDate(row.added)}</Text>
                     <span className="flex">
                       <IconButton
                         label={`Edit ${row.saved.first_name}`}
@@ -577,3 +603,7 @@ function Avatar({ row, slug }: { row: Row; slug: string }) {
     </Link>
   );
 }
+
+/** "Apr 12, 2025" (the league's local date) */
+const addedDate = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";

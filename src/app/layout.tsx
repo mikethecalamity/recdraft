@@ -7,8 +7,6 @@ export const metadata: Metadata = {
   // Every page: "RecDraft - <page>"; the home page is just "RecDraft"
   title: { default: "RecDraft", template: "RecDraft - %s" },
   description: "Live draft boards for recreational leagues.",
-  // Hidden from search engines until launch (ALLOW_INDEXING=true lets them in)
-  robots: process.env.ALLOW_INDEXING === "true" ? undefined : { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
