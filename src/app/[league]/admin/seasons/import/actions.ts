@@ -239,6 +239,15 @@ export async function importSeason(
       );
   }
   // Starts with the league's logo; an old season's own logo can be set in its Draft settings
-  await createAdminClient().from("seasons").update({ logo_path: league.logo_path }).eq("league_id", league.id).eq("slug", slug);
+  const db = createAdminClient();
+  const { data: imported } = await db
+    .from("seasons")
+    .update({ logo_path: league.logo_path })
+    .eq("league_id", league.id)
+    .eq("slug", slug)
+    .select("id")
+    .maybeSingle<{ id: string }>();
+  // It arrives locked: keeps the league's sponsors as they are today, like any locked season
+  if (imported) await db.rpc("freeze_season_sponsors", { p_season: imported.id });
   redirect(`/${league.slug}/admin/seasons/${slug}`);
 }
