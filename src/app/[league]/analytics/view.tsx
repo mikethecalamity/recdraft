@@ -437,7 +437,8 @@ function Board({
   return (
     <Card
       title={title}
-      note={note}
+      // Package deals hidden: the 🔗 key isn't needed
+      note={hideDeals ? note?.replace(/\s*🔗 mostly package deals\.?/, "") : note}
       corner={
         withoutDeals && (
           <label className="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-neutral-500">
