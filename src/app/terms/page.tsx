@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 import { LEGAL, operatorName } from "@/lib/legal";
 
-export const metadata = { title: "Terms of Service" };
+export const metadata = { title: "Terms of Service", ...pageMeta("/terms", "The terms for using RecDraft.") };
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 

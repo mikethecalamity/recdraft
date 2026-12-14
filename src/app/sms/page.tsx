@@ -1,8 +1,12 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 
-export const metadata = { title: "Text messages" };
+export const metadata = {
+  title: "Text messages",
+  ...pageMeta("/sms", "How and when RecDraft sends text messages to captains and players, and how to stop them."),
+};
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 

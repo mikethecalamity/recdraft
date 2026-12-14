@@ -1,10 +1,17 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { siteContent } from "@/lib/site-content";
 import { SimpleText } from "@/lib/simple-text";
 
-export const metadata = { title: "About" };
+export const metadata = {
+  title: "About",
+  ...pageMeta(
+    "/about",
+    "Why RecDraft exists and how it works: live draft boards for recreational sports leagues, built for organizers, captains and players.",
+  ),
+};
 
 export default function AboutPage() {
   return (

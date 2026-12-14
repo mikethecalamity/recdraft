@@ -1,9 +1,13 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { LegalSection } from "@/components/legal";
 import { Page } from "@/components/ui";
 import { LEGAL, operatorName } from "@/lib/legal";
 
-export const metadata = { title: "Privacy Policy" };
+export const metadata = {
+  title: "Privacy Policy",
+  ...pageMeta("/privacy", "What RecDraft collects, how it's used, and how players' contact info stays private."),
+};
 
 const link = "text-emerald-700 hover:underline dark:text-emerald-400";
 

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { pageMeta } from "@/lib/seo";
 import { GuideVideo } from "@/components/guide-video";
 import { Page } from "@/components/ui";
 import { GUIDES, guide as findGuide } from "@/lib/guides";
@@ -9,7 +10,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PageProps<"/help/[guide]">) {
   const g = findGuide((await params).guide);
-  return g ? { title: g.title, description: g.description, openGraph: { title: g.title, description: g.description } } : { title: "Help" };
+  return g
+    ? { title: g.title, ...pageMeta(`/help/${g.slug}`, g.description), openGraph: { title: g.title, description: g.description } }
+    : { title: "Help" };
 }
 
 /** One guide video, public: /help/captain */

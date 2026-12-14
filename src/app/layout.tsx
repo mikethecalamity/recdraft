@@ -1,12 +1,17 @@
 import type { Metadata, Viewport } from "next";
 import { UpdateWatcher } from "@/components/update-watcher";
 import { SiteFooter } from "@/components/site-footer";
+import { SITE, SITE_DESCRIPTION } from "@/lib/seo";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  // Every page: "RecDraft - <page>"; the home page is just "RecDraft"
-  title: { default: "RecDraft", template: "RecDraft - %s" },
-  description: "Live draft boards for recreational leagues.",
+  // Every page: "RecDraft - <page>"; the home page has its own full title
+  metadataBase: new URL(SITE),
+  title: { default: "RecDraft: Live draft boards for rec leagues", template: "RecDraft - %s" },
+  description: SITE_DESCRIPTION,
+  applicationName: "RecDraft",
+  openGraph: { siteName: "RecDraft", type: "website", locale: "en_US" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

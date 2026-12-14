@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { Fragment, type ReactNode } from "react";
 import { Page } from "@/components/ui";
 
 export const metadata = {
   title: "FAQ",
-  description: "Common questions about RecDraft: captain links, queues, trades, privacy and more.",
+  ...pageMeta(
+    "/faq",
+    "Common questions about running a rec league draft on RecDraft: captain links, queues, trades, package deals, privacy and more.",
+  ),
 };
 
 type Faq = { q: string; a: ReactNode; text: string };

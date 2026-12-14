@@ -1,11 +1,12 @@
 import { Suspense } from "react";
+import { pageMeta } from "@/lib/seo";
 import { Page } from "@/components/ui";
 import { getUser } from "@/lib/auth";
 import { TOPICS } from "@/lib/contact";
 import { createClient } from "@/lib/supabase/server";
 import { ContactForm } from "./contact-form";
 
-export const metadata = { title: "Contact" };
+export const metadata = { title: "Contact", ...pageMeta("/contact", "Questions, ideas or problems with RecDraft? Send us a message.") };
 
 export default function ContactPage({ searchParams }: PageProps<"/contact">) {
   return (

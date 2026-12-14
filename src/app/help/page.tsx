@@ -1,8 +1,12 @@
 import Link from "next/link";
+import { pageMeta } from "@/lib/seo";
 import { Page } from "@/components/ui";
 import { GUIDES } from "@/lib/guides";
 
-export const metadata = { title: "Help", description: "Short videos that show how RecDraft works." };
+export const metadata = {
+  title: "Help",
+  ...pageMeta("/help", "Short videos that show how RecDraft works, for rec league organizers and captains."),
+};
 
 /** Video guides (more to come). */
 export default function HelpPage() {

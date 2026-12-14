@@ -1,8 +1,12 @@
 import { ActionForm, SubmitButton } from "@/components/form";
+import { pageMeta } from "@/lib/seo";
 import { Field, Input, Page } from "@/components/ui";
 import { sendContactMessage } from "../contact/actions";
 
-export const metadata = { title: "Request access" };
+export const metadata = {
+  title: "Request access",
+  ...pageMeta("/request-access", "Run a rec league? Ask to use RecDraft for your league's draft. It's free."),
+};
 
 /** Invite-only beta: asks to run a league. Lands in the Site admin inbox to approve. */
 export default function RequestAccessPage() {

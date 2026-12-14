@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { GUIDES } from "@/lib/guides";
-
-const SITE = (process.env.SITE_URL?.trim().replace(/\/+$/, "") || "https://recdraft.app").replace(/^http:\/\/(?!localhost)/, "https://");
+import { SITE } from "@/lib/seo";
 
 /**
  * The pages search engines should know about: RecDraft's own public pages and guides.

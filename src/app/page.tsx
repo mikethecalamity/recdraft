@@ -1,4 +1,5 @@
 import { Wordmark } from "@/components/wordmark";
+import { pageMeta, SITE, SITE_DESCRIPTION } from "@/lib/seo";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Beta } from "@/components/beta";
@@ -9,9 +10,27 @@ import { seasonSummary, type SeasonSummary } from "@/lib/league-summary";
 import { photoUrl } from "@/lib/photos";
 import type { League } from "@/lib/types";
 
+export const metadata = {
+  title: { absolute: "RecDraft: Live draft boards for rec leagues" },
+  ...pageMeta("/", SITE_DESCRIPTION),
+};
+
+// For search engines: what RecDraft is (not shown on the page)
+const APP_DATA = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "RecDraft",
+  url: SITE,
+  description: SITE_DESCRIPTION,
+  applicationCategory: "SportsApplication",
+  operatingSystem: "Any (web browser)",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+};
+
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-8 px-4 py-10">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(APP_DATA) }} />
       <header className="space-y-2">
         <h1 className="text-4xl font-extrabold tracking-tight">
           <Wordmark />
