@@ -249,30 +249,28 @@ export function BoardEditor({
         {aboveTray && <div className="mb-2 flex justify-end">{aboveTray}</div>}
         <Tray count={undrafted.length} waiting={!!selected && !!placement[selected]} onTap={() => tapTarget(null)} header={trayHeader}>
           {trayColumn ? (
-            // Each position gets width by how many players it has, and fills it with as many columns as fit
-            <div className="flex w-full gap-4 overflow-x-auto pb-1">
-              {[...new Set(undrafted.map(trayColumn))].map((col) => {
+            // Each position gets width by how many players it has, a line between positions
+            <div className="flex w-full overflow-x-auto pb-1">
+              {[...new Set(undrafted.map(trayColumn))].map((col, i) => {
                 const ids = undrafted.filter((id) => trayColumn(id) === col);
                 return (
-                  <div key={col} className="min-w-40 space-y-2" style={{ flex: `${ids.length} 1 0` }}>
+                  <div
+                    key={col}
+                    className={`min-w-40 space-y-2 ${i ? "ml-3 border-l-2 border-neutral-300 pl-3 dark:border-neutral-600" : ""}`}
+                    style={{ flex: `${ids.length} 1 0` }}
+                  >
                     <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
                       {col} <span className="font-normal">({ids.length})</span>
                     </p>
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
-                      {ids.map((id) => (
-                        <div key={id}>{chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}</div>
-                      ))}
-                    </div>
+                    <TrayColumns ids={ids} render={(id) => chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))} />
                   </div>
                 );
               })}
             </div>
           ) : (
-            undrafted.map((id) => (
-              <div key={id} className="w-40">
-                {chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))}
-              </div>
-            ))
+            <div className="w-full">
+              <TrayColumns ids={undrafted} render={(id) => chip(id, undefined, trayNote?.(id), !!trayDisabled?.(id))} />
+            </div>
           )}
         </Tray>
       </div>
@@ -444,6 +442,19 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
       {!player.locked && pick && <span className="absolute right-1 top-0.5 text-[11px] leading-tight text-neutral-500">#{pick}</span>}
       <span className="truncate pr-6 text-sm font-semibold leading-tight">{player.name}</span>
       {player.note && <span className="truncate text-[11px] text-neutral-500">{player.note}</span>}
+    </div>
+  );
+}
+
+/** Players top to bottom, then the next column (as many as fit), with a line between columns */
+function TrayColumns({ ids, render }: { ids: string[]; render: (id: string) => React.ReactNode }) {
+  return (
+    <div className="gap-x-5 [column-rule:1px_solid_rgb(163_163_163/0.35)] [column-width:10rem]">
+      {ids.map((id) => (
+        <div key={id} className="mb-2 break-inside-avoid">
+          {render(id)}
+        </div>
+      ))}
     </div>
   );
 }
