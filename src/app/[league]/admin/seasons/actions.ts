@@ -891,6 +891,8 @@ export async function deleteSeason(leagueSlug: string, seasonSlug: string, backT
   if (season.archived_at) return { error: "Archived seasons can't be deleted. Unarchive it first." };
   const { error } = await createAdminClient().from("seasons").delete().eq("id", season.id);
   if (error) return { error: "Couldn't delete the season." };
+  const { data: me } = await supabase.auth.getUser();
+  if (me.user) await logAdminAction(league, me.user, "season_removed", { detail: { name: season.name } });
   if (backToLeague) redirect(`/${league.slug}/admin`);
   refresh();
   return {};

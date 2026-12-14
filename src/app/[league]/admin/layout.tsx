@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { TextingBanner } from "@/components/texting-banner";
+import { UndoLaterProvider } from "@/components/undo-later";
 import { requireLeagueAdmin, requireNamedUser } from "@/lib/auth";
 import { viewerIsSiteAdmin } from "@/lib/site-admin";
 
@@ -17,7 +18,7 @@ export default function LeagueAdminLayout({ children, params }: LayoutProps<"/[l
       <Suspense fallback={null}>
         <AdminTextingBanner params={params} />
       </Suspense>
-      {children}
+      <UndoLaterProvider>{children}</UndoLaterProvider>
     </>
   );
 }

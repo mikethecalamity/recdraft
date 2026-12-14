@@ -302,6 +302,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
             <DeleteSeasonButton
               leagueSlug={league.slug}
               seasonSlug={season.slug}
+              seasonId={season.id}
               seasonName={season.name}
               status={season.status}
               backToLeague

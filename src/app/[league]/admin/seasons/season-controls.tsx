@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useUndoLater } from "@/components/undo-later";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { TrashButton } from "@/components/autosave";
@@ -176,34 +178,32 @@ function ArchiveIcon({ open }: { open: boolean }) {
 export function DeleteSeasonButton({
   leagueSlug,
   seasonSlug,
+  seasonId,
   seasonName,
   status,
   backToLeague,
 }: {
   leagueSlug: string;
   seasonSlug: string;
+  seasonId: string;
   seasonName: string;
   status: "setup" | "drafting" | "complete" | "locked";
   backToLeague?: boolean;
 }) {
-  const { pending, error, run } = useRun();
+  const { later } = useUndoLater();
+  const router = useRouter();
   const extra =
     status === "setup" ? "" : status === "locked" ? " Its picks are removed from every player's draft history." : " Every pick is deleted.";
   return (
-    <span className="inline-flex flex-col items-end gap-1">
-      {pending ? (
-        <span className="p-2 text-sm text-neutral-500">Deleting…</span>
-      ) : (
-        <TrashButton
-          label="Delete season"
-          onClick={() =>
-            confirm(`Delete ${seasonName}? Its roster, captains and teams are deleted.${extra} This can't be undone.`) &&
-            run(() => deleteSeason(leagueSlug, seasonSlug, backToLeague))
-          }
-        />
-      )}
-      {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
-    </span>
+    <TrashButton
+      label="Delete season"
+      onClick={() => {
+        if (!confirm(`Delete ${seasonName}? Its roster, captains and teams are deleted.${extra}`)) return;
+        // Hidden right away with an Undo bar; really deleted once the bar goes away
+        later(seasonId, `Deleted ${seasonName}`, () => deleteSeason(leagueSlug, seasonSlug));
+        if (backToLeague) router.push(`/${leagueSlug}/admin`);
+      }}
+    />
   );
 }
 

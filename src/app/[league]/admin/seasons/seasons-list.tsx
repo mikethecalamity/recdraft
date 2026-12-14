@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HideWhilePending } from "@/components/undo-later";
 import { captainContactProblems, loadSeasonData, seasonDates, seasonProblems } from "@/lib/seasons";
 import type { requireLeagueAdmin } from "@/lib/auth";
 import type { League, Season } from "@/lib/types";
@@ -35,18 +36,21 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
 
   const row = (s: Season, actions: React.ReactNode) => (
     // Each season is its own box: hovering it highlights the outline, and the whole box opens the season
-    <li
-      key={s.id}
-      className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-4 transition hover:border-emerald-500 dark:border-neutral-800 dark:hover:border-emerald-500"
-    >
-      <Link href={`/${league.slug}/admin/seasons/${s.slug}`} className="min-w-0 after:absolute after:inset-0 after:rounded-xl">
-        <span className="flex items-center gap-2 font-semibold">
-          {s.name} <StatusBadge season={s} />
-        </span>
-        <span className="block text-sm text-neutral-500">{seasonDates(s) || "No dates set"}</span>
-      </Link>
-      <span className="relative z-10 flex items-center gap-1">{actions}</span>
-    </li>
+    // (hidden while its delete waits on the Undo bar)
+    <HideWhilePending key={s.id} id={s.id}>
+      <li
+        key={s.id}
+        className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-4 transition hover:border-emerald-500 dark:border-neutral-800 dark:hover:border-emerald-500"
+      >
+        <Link href={`/${league.slug}/admin/seasons/${s.slug}`} className="min-w-0 after:absolute after:inset-0 after:rounded-xl">
+          <span className="flex items-center gap-2 font-semibold">
+            {s.name} <StatusBadge season={s} />
+          </span>
+          <span className="block text-sm text-neutral-500">{seasonDates(s) || "No dates set"}</span>
+        </Link>
+        <span className="relative z-10 flex items-center gap-1">{actions}</span>
+      </li>
+    </HideWhilePending>
   );
 
   return (
@@ -99,7 +103,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                   {(s.status === "complete" || s.status === "locked") && (
                     <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived={false} status={s.status} />
                   )}
-                  <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
+                  <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonId={s.id} seasonName={s.name} status={s.status} />
                 </>,
               ),
             )}
@@ -132,7 +136,13 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
                     <ArchiveButton leagueSlug={league.slug} seasonSlug={s.slug} archived status={s.status} />
                   ) : (
                     // Imported seasons: no archive, but they can be deleted (e.g. a bad import)
-                    <DeleteSeasonButton leagueSlug={league.slug} seasonSlug={s.slug} seasonName={s.name} status={s.status} />
+                    <DeleteSeasonButton
+                      leagueSlug={league.slug}
+                      seasonSlug={s.slug}
+                      seasonId={s.id}
+                      seasonName={s.name}
+                      status={s.status}
+                    />
                   )}
                 </>,
               ),

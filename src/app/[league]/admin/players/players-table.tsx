@@ -1,5 +1,6 @@
 "use client";
 
+import { useUndoLater } from "@/components/undo-later";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
@@ -78,6 +79,7 @@ export function PlayersTable({
   nameSort?: "first" | "last";
 }) {
   const [rows, setRows] = useState<Row[]>(() => initial.map(toRow));
+  const { later, pending: deleting } = useUndoLater();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>({ by: nameSort === "last" ? "last_name" : "first_name", dir: 1 });
   // The last sort picked in this browser sticks (e.g. after opening a player and coming back)
@@ -145,11 +147,14 @@ export function PlayersTable({
     });
   }
 
-  async function destroy(row: Row) {
-    if (!confirm(`Delete ${row.saved.first_name} ${row.saved.last_name}? This can't be undone.`)) return;
-    const result = await deletePlayer(slug, row.id!);
-    if (result.error) update(row.key, { error: result.error });
-    else remove(row.key);
+  // Gone right away, with an Undo bar; really deleted once the bar goes away
+  function destroy(row: Row) {
+    const id = row.id!;
+    later(id, `Deleted ${`${row.saved.first_name} ${row.saved.last_name}`.trim()}`, async () => {
+      const result = await deletePlayer(slug, id);
+      if (result.error) return result;
+      remove(row.key);
+    });
   }
 
   function toggleSort(by: Sort["by"]) {
@@ -193,6 +198,7 @@ export function PlayersTable({
   const nameBy = sort.by === "last_name" ? "last_name" : "first_name";
   const other = nameBy === "first_name" ? "last_name" : "first_name";
   const visible = rows
+    .filter((r) => !r.id || !deleting.has(r.id))
     .filter((r) => !r.id || r.editing || status === "all" || r.active === (status === "active"))
     .filter((r) => !r.id || r.editing || matches(r))
     .sort((a, b) => {

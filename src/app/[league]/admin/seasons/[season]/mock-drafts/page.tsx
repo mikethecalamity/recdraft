@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HideWhilePending } from "@/components/undo-later";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
@@ -241,63 +242,65 @@ function PersonalSection({
       {sorted.length > 0 ? (
         <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
           {sorted.map((m) => (
-            <li key={m.id} className="flex items-center justify-between gap-3 py-2">
-              <span className="min-w-0">
-                <span className="font-medium">
-                  {m.name}
-                  {m.kind === "admin" && (
-                    <span title="Admin" aria-label="Admin">
-                      {" "}
-                      Ⓐ
-                    </span>
-                  )}
-                  {season.official_mock_id === m.id && (
-                    <span className="ml-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-300">
-                      Official
-                    </span>
-                  )}
-                  {m.trusted && (
-                    <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Trusted: counts fully toward xRank">
-                      ✔ Trusted
-                    </span>
-                  )}
+            <HideWhilePending key={m.id} id={m.id}>
+              <li className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="font-medium">
+                    {m.name}
+                    {m.kind === "admin" && (
+                      <span title="Admin" aria-label="Admin">
+                        {" "}
+                        Ⓐ
+                      </span>
+                    )}
+                    {season.official_mock_id === m.id && (
+                      <span className="ml-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-300">
+                        Official
+                      </span>
+                    )}
+                    {m.trusted && (
+                      <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Trusted: counts fully toward xRank">
+                        ✔ Trusted
+                      </span>
+                    )}
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    {m.verified_at === null
+                      ? "Waiting for email verification"
+                      : m.picks.length
+                        ? status(m.picks, m.updated_at)
+                        : "No picks yet"}
+                  </span>
                 </span>
-                <span className="block text-xs text-neutral-500">
-                  {m.verified_at === null
-                    ? "Waiting for email verification"
-                    : m.picks.length
-                      ? status(m.picks, m.updated_at)
-                      : "No picks yet"}
+                <span className="flex shrink-0 items-center gap-3 text-sm">
+                  {/* Your own: open it to keep working on it */}
+                  {open && m.kind === "admin" && m.user_id === mine && (
+                    <Link href={`/p/${m.token}`} className="text-emerald-700 hover:underline dark:text-emerald-400">
+                      Edit
+                    </Link>
+                  )}
+                  {m.picks.length > 0 && (
+                    <Link
+                      href={`/${league}/admin/seasons/${season.slug}/mock-drafts/${m.id}`}
+                      className="text-emerald-700 hover:underline dark:text-emerald-400"
+                    >
+                      View
+                    </Link>
+                  )}
+                  <PersonalMockActions
+                    leagueSlug={league}
+                    seasonSlug={season.slug}
+                    id={m.id}
+                    name={m.name}
+                    resendable={m.kind === "guest" && !!(m.email || m.phone)}
+                    open={open}
+                    official={season.official_mock_id === m.id}
+                    trustable={m.kind === "guest"}
+                    trusted={m.trusted}
+                  />
                 </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-3 text-sm">
-                {/* Your own: open it to keep working on it */}
-                {open && m.kind === "admin" && m.user_id === mine && (
-                  <Link href={`/p/${m.token}`} className="text-emerald-700 hover:underline dark:text-emerald-400">
-                    Edit
-                  </Link>
-                )}
-                {m.picks.length > 0 && (
-                  <Link
-                    href={`/${league}/admin/seasons/${season.slug}/mock-drafts/${m.id}`}
-                    className="text-emerald-700 hover:underline dark:text-emerald-400"
-                  >
-                    View
-                  </Link>
-                )}
-                <PersonalMockActions
-                  leagueSlug={league}
-                  seasonSlug={season.slug}
-                  id={m.id}
-                  name={m.name}
-                  resendable={m.kind === "guest" && !!(m.email || m.phone)}
-                  open={open}
-                  official={season.official_mock_id === m.id}
-                  trustable={m.kind === "guest"}
-                  trusted={m.trusted}
-                />
-              </span>
-            </li>
+              </li>
+            </HideWhilePending>
           ))}
         </ul>
       ) : (

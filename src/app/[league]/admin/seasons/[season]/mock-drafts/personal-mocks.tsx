@@ -1,5 +1,6 @@
 "use client";
 
+import { useUndoLater } from "@/components/undo-later";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
@@ -69,6 +70,7 @@ export function PersonalMockActions({
   trusted: boolean;
 }) {
   const [menu, setMenu] = useState(false);
+  const { later } = useUndoLater();
   const [note, setNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
@@ -200,11 +202,16 @@ export function PersonalMockActions({
             type="button"
             role="menuitem"
             className={`${item} text-red-600 dark:text-red-400`}
-            onClick={() =>
-              confirm(
-                `Delete the mock draft by ${name}? Their link stops working.${official ? " It's the official one, so the board won't show an official mock until you pick another." : ""}`,
-              ) && run(async () => (await removePersonalMock(leagueSlug, seasonSlug, id)).error ?? null)
-            }
+            onClick={() => {
+              if (
+                official &&
+                !confirm("It's the official mock draft, so the board won't show an official mock until you pick another. Delete it?")
+              )
+                return;
+              setMenu(false);
+              // Hidden right away with an Undo bar; really deleted (and its link stops working) once the bar goes away
+              later(id, `Deleted the mock draft by ${name}`, () => removePersonalMock(leagueSlug, seasonSlug, id));
+            }}
           >
             Delete
           </button>
