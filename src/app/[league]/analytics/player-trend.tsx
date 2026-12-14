@@ -53,8 +53,9 @@ export function PlayerTrend({
     .filter((h) => col.has(h.seasonId))
     .map((h) => ({ h, i: col.get(h.seasonId)!, v: valueOf(h) }))
     .sort((a, b) => a.i - b.i);
-  // Lines only between back-to-back seasons; a season off leaves a gap
-  const segments = points.slice(1).flatMap((p, k) => (p.i === points[k].i + 1 ? [[points[k], p] as const] : []));
+  // Solid between back-to-back seasons; seasons off are bridged by a quieter dashed line
+  const segments = points.slice(1).map((p, k) => ({ a: points[k], b: p, gap: p.i - points[k].i - 1 }));
+  const gapBefore = new Map(segments.filter((g) => g.gap > 0).map((g) => [g.b.i, g.gap]));
   const ticks = [...new Set([1, Math.round((top + 1) / 2), top])];
 
   return (
@@ -123,15 +124,16 @@ export function PlayerTrend({
                     vectorEffect="non-scaling-stroke"
                   />
                 ))}
-                {segments.map(([a, b]) => (
+                {segments.map(({ a, b, gap }) => (
                   <line
                     key={`${a.i}-${b.i}`}
                     x1={x(a.i)}
                     y1={y(a.v)}
                     x2={x(b.i)}
                     y2={y(b.v)}
-                    className="stroke-emerald-600"
-                    strokeWidth={2.5}
+                    className={gap ? "stroke-neutral-400 dark:stroke-neutral-500" : "stroke-emerald-600"}
+                    strokeWidth={gap ? 1.5 : 2.5}
+                    strokeDasharray={gap ? "4 4" : undefined}
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -143,6 +145,9 @@ export function PlayerTrend({
                     align={p.i > seasons.length / 2 ? "right" : "left"}
                     lines={[
                       `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}`,
+                      ...(gapBefore.has(p.i)
+                        ? [`(back after ${gapBefore.get(p.i)} season${gapBefore.get(p.i) === 1 ? "" : "s"} off)`]
+                        : []),
                     ]}
                   >
                     <span
