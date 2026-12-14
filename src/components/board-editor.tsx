@@ -455,19 +455,21 @@ function TrayGrid({ groups, render }: { groups: { label: string | null; ids: str
   // Phones: one long column, a heading for each group (positions)
   if (width > 0 && width < 600) {
     return (
-      <div ref={ref} className="w-full space-y-4">
-        {shown.map((g) => (
-          <div key={g.label ?? "all"} className="space-y-2">
-            {g.label !== null && (
-              <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                {g.label} <span className="font-normal">({g.ids.length})</span>
-              </p>
-            )}
-            {g.ids.map((id) => (
-              <div key={id}>{render(id)}</div>
-            ))}
-          </div>
-        ))}
+      <div ref={ref} className="w-full">
+        <div className="space-y-4">
+          {shown.map((g) => (
+            <div key={g.label ?? "all"} className="space-y-2">
+              {g.label !== null && (
+                <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                  {g.label} <span className="font-normal">({g.ids.length})</span>
+                </p>
+              )}
+              {g.ids.map((id) => (
+                <div key={id}>{render(id)}</div>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -477,36 +479,38 @@ function TrayGrid({ groups, render }: { groups: { label: string | null; ids: str
     fit,
   );
   return (
-    <div ref={ref} className="flex w-full overflow-x-auto pb-1">
-      {shown.map((g, gi) => {
-        const cols: string[][] = [];
-        for (let i = 0; i < g.ids.length; i += rows) cols.push(g.ids.slice(i, i + rows));
-        return (
-          <div
-            key={g.label ?? "all"}
-            className={`min-w-0 space-y-2 ${gi ? "ml-3 border-l-4 border-neutral-400 pl-3 dark:border-neutral-500" : ""}`}
-            style={{ flex: `${cols.length} 1 0` }}
-          >
-            {g.label !== null && (
-              <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                {g.label} <span className="font-normal">({g.ids.length})</span>
-              </p>
-            )}
-            <div className="flex">
-              {cols.map((col, ci) => (
-                <div
-                  key={ci}
-                  className={`min-w-40 flex-1 space-y-2 ${ci ? "ml-3 border-l-[3px] border-neutral-400/60 pl-3 dark:border-neutral-600" : ""}`}
-                >
-                  {col.map((id) => (
-                    <div key={id}>{render(id)}</div>
-                  ))}
-                </div>
-              ))}
+    <div ref={ref} className="w-full">
+      <div className="flex w-full overflow-x-auto pb-1">
+        {shown.map((g, gi) => {
+          const cols: string[][] = [];
+          for (let i = 0; i < g.ids.length; i += rows) cols.push(g.ids.slice(i, i + rows));
+          return (
+            <div
+              key={g.label ?? "all"}
+              className={`min-w-0 space-y-2 ${gi ? "ml-3 border-l-4 border-neutral-400 pl-3 dark:border-neutral-500" : ""}`}
+              style={{ flex: `${cols.length} 1 0` }}
+            >
+              {g.label !== null && (
+                <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                  {g.label} <span className="font-normal">({g.ids.length})</span>
+                </p>
+              )}
+              <div className="flex">
+                {cols.map((col, ci) => (
+                  <div
+                    key={ci}
+                    className={`min-w-40 flex-1 space-y-2 ${ci ? "ml-3 border-l-[3px] border-neutral-400/60 pl-3 dark:border-neutral-600" : ""}`}
+                  >
+                    {col.map((id) => (
+                      <div key={id}>{render(id)}</div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
