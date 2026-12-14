@@ -40,9 +40,9 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
     supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
     supabase
       .from("players")
-      .select("id, first_name, last_name")
+      .select("id, first_name, last_name, is_active")
       .eq("league_id", league.id)
-      .returns<{ id: string; first_name: string; last_name: string }[]>(),
+      .returns<{ id: string; first_name: string; last_name: string; is_active: boolean }[]>(),
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
   ]);
   const seasons = [...(seasonRows ?? [])].sort(compareSeasons);
@@ -114,6 +114,7 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
     })),
     links: (links ?? []).map((l) => ({ seasonId: l.season_id, a: l.player_id, b: l.partner_id })),
     locked: (lockedPicks ?? []).filter((l) => l.player_id).map((l) => ({ seasonId: l.season_id, playerId: l.player_id! })),
+    active: (players ?? []).filter((p) => p.is_active).map((p) => p.id),
     keys: Object.fromEntries((players ?? []).map((p) => [p.id, nameKey(p.first_name, p.last_name, nameSortOf(league))])),
     names: Object.fromEntries(
       (players ?? []).map((p) => [p.id, `${p.first_name} ${shortLast ? lastInitial(p.last_name) : p.last_name}`.trim()]),

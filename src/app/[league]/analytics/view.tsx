@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { rankTies, topDistinct, type Analytics, type Leader } from "@/lib/analytics";
 
 /** The analytics boards, with "Show top N" (ties all shown, sharing a rank). */
-export function AnalyticsView({ stats }: { stats: Analytics }) {
+export function AnalyticsView({ stats, afterRounds }: { stats: Analytics; afterRounds?: ReactNode }) {
   const [n, setN] = useState(5);
   const board = (title: string, leaders: Leader[], note?: string, empty?: string, withoutDeals?: Leader[]) => (
     <Board title={title} note={note} leaders={leaders} n={n} empty={empty} withoutDeals={withoutDeals} />
@@ -70,6 +70,8 @@ export function AnalyticsView({ stats }: { stats: Analytics }) {
           </div>
         </section>
       )}
+
+      {afterRounds}
 
       <Section title="League">
         {stats.league.returning.length > 0 && (

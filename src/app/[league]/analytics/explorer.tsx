@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { RangeSlider } from "@/components/range-slider";
 import { Tip } from "@/components/tip";
 import { computeAnalytics, type AnalyticsInput } from "@/lib/analytics";
+import { PlayerTrend } from "./player-trend";
 import { AnalyticsView } from "./view";
 
 /** AnalyticsInput without its functions, so it can come from the server */
@@ -13,6 +14,8 @@ export type AnalyticsData = Omit<AnalyticsInput, "playerName" | "sortKey" | "sea
   seasons: { id: string; name: string; slug: string }[];
   names: Record<string, string>;
   keys: Record<string, string>;
+  /** Active players (the trend chart starts on the first of them, A–Z) */
+  active: string[];
 };
 
 /**
@@ -33,17 +36,22 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
   });
   const [lo, hi] = range;
 
-  const stats = useMemo(() => {
+  const inRange = useMemo(() => {
     const ids = new Set(data.seasons.slice(lo, hi + 1).map((s) => s.id));
-    return computeAnalytics({
-      ...data,
+    return {
       seasons: data.seasons.filter((s) => ids.has(s.id)),
       history: data.history.filter((h) => ids.has(h.seasonId)),
       teams: data.teams.filter((t) => ids.has(t.seasonId)),
+    };
+  }, [data, lo, hi]);
+  const stats = useMemo(() => {
+    return computeAnalytics({
+      ...data,
+      ...inRange,
       playerName: (id) => data.names[id] ?? "Unknown player",
       sortKey: (id) => data.keys[id] ?? id,
     });
-  }, [data, lo, hi]);
+  }, [data, inRange]);
 
   // Into the address once a drag ends, so a shared link opens on the same range
   const commit = ([a, b]: [number, number]) => {
@@ -100,7 +108,18 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
         <Total label="Champions crowned" value={totals.champions} tip={stats.totalsTips.champions} />
       </section>
 
-      <AnalyticsView stats={stats} />
+      <AnalyticsView
+        stats={stats}
+        afterRounds={
+          <section className="space-y-3">
+            <h2 className="text-xl font-bold">Player trends</h2>
+            <p className="-mt-2 text-xs text-neutral-500">Where a player went each season. Higher on the chart means picked earlier.</p>
+            <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+              <PlayerTrend seasons={inRange.seasons} history={inRange.history} names={data.names} keys={data.keys} active={data.active} />
+            </div>
+          </section>
+        }
+      />
     </>
   );
 }
