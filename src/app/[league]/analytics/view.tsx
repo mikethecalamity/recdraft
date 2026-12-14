@@ -182,21 +182,19 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
           </span>
           R{round.round}
         </button>
-        <span className="min-w-0 flex-1">
+        {/* Names on the left; the times and % on the right, lined up with the rest of the round below */}
+        <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
           {leaders.length ? (
             <>
-              <span className="font-medium">{leaders.map((l) => l.name).join(", ")}</span>{" "}
-              <span className="text-neutral-500">
-                (
+              <span className="font-medium">{leaders.map((l) => l.name).join(", ")}</span>
+              <span className="shrink-0 text-neutral-500 tabular-nums">
                 <Tip
-                  align="left"
                   lines={
                     leaders.length === 1 ? leaders[0].tip : leaders.flatMap((l) => [`${l.name}:`, ...(l.tip ?? []).map((t) => `  ${t}`)])
                   }
                 >
                   <WithTrophies text={leaders[0].value} />
                 </Tip>
-                )
               </span>
             </>
           ) : (
