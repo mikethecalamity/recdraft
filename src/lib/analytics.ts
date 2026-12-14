@@ -210,10 +210,32 @@ export function computeAnalytics(input: AnalyticsInput) {
       .map((h, i) => ({ p, change: p.picks[i].overall! - h.overall!, from: p.picks[i], to: h }))
       .filter((m) => draftedIndex.get(m.to.seasonId)! === draftedIndex.get(m.from.seasonId)! + 1),
   );
-  const describe = (m: (typeof moves)[number]) =>
+  const describe = (m: { from: HistoryRow; to: HistoryRow }) =>
     `#${m.from.overall} (${seasonName.get(m.from.seasonId)}) → #${m.to.overall} (${seasonName.get(m.to.seasonId)})`;
   const risers = best(moves, (m) => m.change).map(({ r: m, s }) => leader(m.p, `▲ ${s}`, s, describe(m), newest(m.p.picks).map(pickLine)));
   const fallers = best(moves, (m) => -m.change).map(({ r: m, s }) =>
+    leader(m.p, `▼ ${s}`, s, describe(m), newest(m.p.picks).map(pickLine)),
+  );
+
+  // Career: the biggest jump between any earlier season and any later one (not just back-to-back)
+  const careerMove = (p: P, up: boolean) => {
+    let top: { change: number; from: HistoryRow; to: HistoryRow } | null = null;
+    for (let i = 0; i < p.picks.length; i++)
+      for (let j = i + 1; j < p.picks.length; j++) {
+        const change = (p.picks[i].overall! - p.picks[j].overall!) * (up ? 1 : -1);
+        if (change > 0 && (!top || change > top.change)) top = { change, from: p.picks[i], to: p.picks[j] };
+      }
+    return top;
+  };
+  const careerOf = (up: boolean) =>
+    players.flatMap((p) => {
+      const m = careerMove(p, up);
+      return m ? [{ p, ...m }] : [];
+    });
+  const careerRisers = best(careerOf(true), (m) => m.change).map(({ r: m, s }) =>
+    leader(m.p, `▲ ${s}`, s, describe(m), newest(m.p.picks).map(pickLine)),
+  );
+  const careerFallers = best(careerOf(false), (m) => m.change).map(({ r: m, s }) =>
     leader(m.p, `▼ ${s}`, s, describe(m), newest(m.p.picks).map(pickLine)),
   );
 
@@ -542,6 +564,8 @@ export function computeAnalytics(input: AnalyticsInput) {
       mostCaptains: order(mostCaptains),
       risers: order(risers),
       fallers: order(fallers),
+      careerRisers: order(careerRisers),
+      careerFallers: order(careerFallers),
     },
     captains: {
       mostCaptained: order(mostCaptained),

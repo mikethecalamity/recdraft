@@ -34,8 +34,10 @@ export function AnalyticsView({ stats, afterRounds }: { stats: Analytics; afterR
         {board("Most #1 overall picks", stats.players.numberOnes, "First player actually drafted, excluding captains and package deals")}
         {board("Longest streak", stats.players.longestStreak)}
         {board("Played for the most captains", stats.players.mostCaptains, "Different captains who've had them on their team")}
-        {board("Biggest risers", stats.players.risers, "Draft spot, consecutive seasons")}
-        {board("Biggest drops", stats.players.fallers, "Draft spot, consecutive seasons")}
+        {board("Biggest risers (back-to-back seasons)", stats.players.risers)}
+        {board("Biggest drops (back-to-back seasons)", stats.players.fallers)}
+        {board("Biggest risers (career)", stats.players.careerRisers)}
+        {board("Biggest drops (career)", stats.players.careerFallers)}
       </Section>
 
       <Section title="Captains">
