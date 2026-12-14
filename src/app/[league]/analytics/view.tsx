@@ -493,26 +493,29 @@ function Returning({ rows }: { rows: { season: string; returning: number; new: n
   const most = Math.max(...rows.map((r) => r.returning + r.new), 1);
   return (
     <div className="space-y-1.5 text-sm">
-      {rows.map((r) => (
-        <div key={r.season} className="flex items-center gap-2">
-          <span className="w-24 shrink-0 truncate text-xs text-neutral-500">{r.season}</span>
-          <span className="flex h-4 flex-1 overflow-hidden rounded">
-            <span className="bg-emerald-600" style={{ width: `${(100 * r.returning) / most}%` }} title={`${r.returning} returning`} />
-            <span className="bg-sky-400" style={{ width: `${(100 * r.new) / most}%` }} title={`${r.new} new`} />
-          </span>
-          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">
-            <Tip
-              lines={
-                r.newNames.length
-                  ? ["New:", ...r.newNames.slice(0, 10), ...(r.newNames.length > 10 ? [`and ${r.newNames.length - 10} more`] : [])]
-                  : ["No new players"]
-              }
-            >
-              {r.returning}+{r.new}
-            </Tip>
-          </span>
-        </div>
-      ))}
+      {/* Lots of seasons: the bars scroll (like the other boxes), the key stays put at the bottom */}
+      <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+        {rows.map((r) => (
+          <div key={r.season} className="flex items-center gap-2">
+            <span className="w-24 shrink-0 truncate text-xs text-neutral-500">{r.season}</span>
+            <span className="flex h-4 flex-1 overflow-hidden rounded">
+              <span className="bg-emerald-600" style={{ width: `${(100 * r.returning) / most}%` }} title={`${r.returning} returning`} />
+              <span className="bg-sky-400" style={{ width: `${(100 * r.new) / most}%` }} title={`${r.new} new`} />
+            </span>
+            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">
+              <Tip
+                lines={
+                  r.newNames.length
+                    ? ["New:", ...r.newNames.slice(0, 10), ...(r.newNames.length > 10 ? [`and ${r.newNames.length - 10} more`] : [])]
+                    : ["No new players"]
+                }
+              >
+                {r.returning}+{r.new}
+              </Tip>
+            </span>
+          </div>
+        ))}
+      </div>
       <p className="flex gap-4 pt-1 text-xs text-neutral-500">
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> Returning
