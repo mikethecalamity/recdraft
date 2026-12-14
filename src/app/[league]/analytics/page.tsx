@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { Tip } from "@/components/tip";
 import { Trophy } from "@/components/trophy";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { computeAnalytics } from "@/lib/analytics";
-import { AnalyticsView } from "./view";
+import { AnalyticsExplorer, type AnalyticsData } from "./explorer";
 import { compareSeasons, defaultTeamNamesById, lastInitial } from "@/lib/seasons";
 import { getViewer } from "@/lib/viewer";
 import { createClient } from "@/lib/supabase/server";
@@ -95,8 +93,9 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
       (id) => byId.get(id),
     ).forEach((v, k) => defaults.set(k, v));
   }
-  const stats = computeAnalytics({
-    seasons: seasons.map((s) => ({ id: s.id, name: s.name })),
+  const drafted = new Set((history ?? []).map((h) => h.season_id));
+  const data: AnalyticsData = {
+    seasons: seasons.filter((s) => drafted.has(s.id)).map((s) => ({ id: s.id, name: s.name, slug: s.slug })),
     history: (history ?? []).map((h) => ({
       playerId: h.player_id,
       seasonId: h.season_id,
@@ -115,24 +114,18 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
     })),
     links: (links ?? []).map((l) => ({ seasonId: l.season_id, a: l.player_id, b: l.partner_id })),
     locked: (lockedPicks ?? []).filter((l) => l.player_id).map((l) => ({ seasonId: l.season_id, playerId: l.player_id! })),
-    sortKey: (id) => {
-      const p = byId.get(id);
-      return p ? nameKey(p.first_name, p.last_name, nameSortOf(league)) : id;
-    },
-    playerName: (id) => {
-      const p = byId.get(id);
-      return p ? `${p.first_name} ${shortLast ? lastInitial(p.last_name) : p.last_name}`.trim() : "Unknown player";
-    },
+    keys: Object.fromEntries((players ?? []).map((p) => [p.id, nameKey(p.first_name, p.last_name, nameSortOf(league))])),
+    names: Object.fromEntries(
+      (players ?? []).map((p) => [p.id, `${p.first_name} ${shortLast ? lastInitial(p.last_name) : p.last_name}`.trim()]),
+    ),
     positions: league.positions_enabled ? (positions ?? []).map((p) => ({ id: p.id, name: p.name, color: p.color })) : [],
-  });
-  const { totals } = stats;
+  };
   // "(since May 2022)": the first season that has draft history
-  const drafted = new Set((history ?? []).map((h) => h.season_id));
   const first = seasons.find((s) => drafted.has(s.id));
   const since = first?.starts_on
     ? new Date(`${first.starts_on}T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : first?.name;
-  const noTitles = totals.champions === 0;
+  const noTitles = champions.size === 0;
 
   return (
     <>
@@ -155,35 +148,13 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
         </p>
       </header>
 
-      {totals.seasons === 0 ? (
+      {data.seasons.length === 0 ? (
         <p className="rounded-xl border border-neutral-200 p-6 text-neutral-500 dark:border-neutral-800">
           Nothing to show yet. Stats appear once a draft is locked (or a past season is imported).
         </p>
       ) : (
-        <>
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Total label="Seasons drafted" value={totals.seasons} tip={stats.totalsTips.seasons} />
-            <Total label="Players" value={totals.players} />
-            <Total label="Picks made" value={totals.picks} />
-            <Total label="Champions crowned" value={totals.champions} tip={stats.totalsTips.champions} />
-          </section>
-
-          <AnalyticsView stats={stats} />
-        </>
+        <AnalyticsExplorer data={data} />
       )}
     </>
-  );
-}
-
-function Total({ label, value, tip }: { label: string; value: number; tip?: string[] }) {
-  return (
-    <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-      <p className="text-3xl font-extrabold tabular-nums">
-        <Tip lines={tip} align="left">
-          {value}
-        </Tip>
-      </p>
-      <p className="text-sm text-neutral-500">{label}</p>
-    </div>
   );
 }

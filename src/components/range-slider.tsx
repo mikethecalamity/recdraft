@@ -15,6 +15,7 @@ export function RangeSlider({
   onChange,
   onCommit,
   label,
+  tickLabel,
 }: {
   min: number;
   max: number;
@@ -22,6 +23,8 @@ export function RangeSlider({
   onChange: (value: [number, number]) => void;
   onCommit?: (value: [number, number]) => void;
   label: string;
+  /** Names instead of numbers (e.g. seasons): a dot on the track for each, and only the two ends named below */
+  tickLabel?: (n: number) => string;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const current = useRef(value);
@@ -90,7 +93,7 @@ export function RangeSlider({
   }
 
   const ticks = Array.from({ length: max - min + 1 }, (_, i) => min + i);
-  const showAll = ticks.length <= 12;
+  const showAll = !tickLabel && ticks.length <= 12;
 
   return (
     <div className="select-none px-3">
@@ -107,6 +110,17 @@ export function RangeSlider({
           className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-emerald-600"
           style={{ left: `${pct(lo)}%`, width: `${pct(hi) - pct(lo)}%` }}
         />
+        {tickLabel &&
+          ticks.map((n) => (
+            <span
+              key={n}
+              title={tickLabel(n)}
+              className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                n >= lo && n <= hi ? "bg-emerald-600" : "bg-neutral-300 dark:bg-neutral-600"
+              }`}
+              style={{ left: `${pct(n)}%` }}
+            />
+          ))}
         {(["lo", "hi"] as const).map((t) => {
           const v = t === "lo" ? lo : hi;
           return (
@@ -133,10 +147,13 @@ export function RangeSlider({
           .map((n) => (
             <span
               key={n}
-              className={`absolute -translate-x-1/2 ${n >= lo && n <= hi ? "font-medium text-emerald-700 dark:text-emerald-400" : ""}`}
+              // Long names at the ends sit inside the edges
+              className={`absolute whitespace-nowrap ${
+                tickLabel ? (n === min ? "-translate-x-3" : "-translate-x-[calc(100%-0.75rem)]") : "-translate-x-1/2"
+              } ${n >= lo && n <= hi ? "font-medium text-emerald-700 dark:text-emerald-400" : ""}`}
               style={{ left: `${pct(n)}%` }}
             >
-              {n}
+              {tickLabel ? tickLabel(n) : n}
             </span>
           ))}
       </div>
