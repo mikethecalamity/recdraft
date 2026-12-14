@@ -124,7 +124,8 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
           <section className="space-y-3">
             <h2 className="text-xl font-bold">Player trends</h2>
             <p className="-mt-2 text-xs text-neutral-500">
-              Where a player went each season. Higher means picked earlier; amber is a captain, silver a package deal.
+              Where a player went each season. Higher means picked earlier; amber is a captain, silver a package deal, and a hollow ring
+              their first season.
             </p>
             <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
               <PlayerTrend
@@ -134,6 +135,7 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
                 keys={data.keys}
                 active={data.active}
                 links={data.links}
+                debut={debut}
               />
             </div>
           </section>

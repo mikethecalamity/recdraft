@@ -16,7 +16,10 @@ export function PlayerTrend({
   keys,
   active,
   links = [],
+  debut = {},
 }: {
+  /** Each player's first season in the league (hollow ring) */
+  debut?: Record<string, string>;
   seasons: { id: string; name: string }[];
   /** Package deals (silver dots) */
   links?: { seasonId: string; a: string; b: string }[];
@@ -144,15 +147,22 @@ export function PlayerTrend({
                   <Tip
                     align={p.i > seasons.length / 2 ? "right" : "left"}
                     lines={[
-                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}`,
+                      `${seasons[p.i].name} - R${p.h.round ?? "?"}${p.h.overall ? ` (#${p.h.overall})` : ""}${p.h.isCaptain ? " · captain" : deal(p.h) ? " · package deal" : ""}${debut[p.h.playerId] === p.h.seasonId ? " · first season" : ""}`,
                       ...(gapBefore.has(p.i)
                         ? [`(back after ${gapBefore.get(p.i)} season${gapBefore.get(p.i) === 1 ? "" : "s"} off)`]
                         : []),
                     ]}
                   >
+                    {/* First season ever: a hollow ring in the same color */}
                     <span
-                      className={`block h-3.5 w-3.5 rounded-full border-2 border-white shadow dark:border-neutral-900 ${
-                        p.h.isCaptain ? "bg-amber-500" : deal(p.h) ? "bg-neutral-400" : "bg-emerald-600"
+                      className={`block h-3.5 w-3.5 rounded-full shadow ${
+                        debut[p.h.playerId] === p.h.seasonId
+                          ? `border-[3px] bg-white dark:bg-neutral-950 ${
+                              p.h.isCaptain ? "border-amber-500" : deal(p.h) ? "border-neutral-400" : "border-emerald-600"
+                            }`
+                          : `border-2 border-white dark:border-neutral-900 ${
+                              p.h.isCaptain ? "bg-amber-500" : deal(p.h) ? "bg-neutral-400" : "bg-emerald-600"
+                            }`
                       }`}
                     />
                   </Tip>
