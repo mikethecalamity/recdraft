@@ -34,6 +34,7 @@ export function CaptainsEditor({
   teamCount,
   captainOnTeam,
   setupOpen,
+  drafting = false,
   readOnlyReason,
   initial,
   players,
@@ -49,6 +50,8 @@ export function CaptainsEditor({
   captainOnTeam: boolean;
   /** Before the draft starts; afterwards only team names can change */
   setupOpen: boolean;
+  /** Mid-draft: say why captains can't change (not needed once the draft is done) */
+  drafting?: boolean;
   /** Locked or archived: nothing can change */
   readOnlyReason?: string;
   initial: TeamDraft[];
@@ -190,7 +193,7 @@ export function CaptainsEditor({
       {readOnlyReason ? (
         <p className="text-sm text-amber-700 dark:text-amber-400">{readOnlyReason}</p>
       ) : (
-        !setupOpen && (
+        drafting && (
           <p className="text-sm text-amber-700 dark:text-amber-400">
             The draft has started: only team names can change. Reset the draft to change captains.
           </p>
