@@ -403,24 +403,6 @@ export function MockDraftEditor({
         </div>
         {/* Share, Clear, Delete and the save status, up top */}
         <div className="flex flex-wrap items-center gap-2">
-          {onDelete && saved && (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => setDeleting(true)}
-              className="rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            >
-              Delete
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setClearing(true)}
-            className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          >
-            Clear
-          </button>
-          {onShare && saved && <ShareMock onShare={onShare} />}
           {/* Saves itself: no Save button */}
           <span role="status" className="text-sm text-neutral-500">
             {saveState === "error"
@@ -431,6 +413,24 @@ export function MockDraftEditor({
                   ? `✓ ${savedMessage}`
                   : ""}
           </span>
+          {onShare && saved && <ShareMock onShare={onShare} />}
+          <button
+            type="button"
+            onClick={() => setClearing(true)}
+            className="rounded-lg px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Clear
+          </button>
+          {onDelete && saved && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setDeleting(true)}
+              className="rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
       <p className="-mt-2 text-sm text-neutral-500">
