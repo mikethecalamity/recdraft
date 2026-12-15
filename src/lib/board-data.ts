@@ -1,4 +1,5 @@
 import "server-only";
+import { boardFingerprint } from "./board-fingerprint";
 import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
@@ -56,6 +57,8 @@ export interface BoardPlayer {
 }
 
 export interface BoardData {
+  /** Fingerprint of the picks, clock and teams (see boardFingerprint): live boards reload only when it changes */
+  version: string;
   /** logoUrl is the season's logo (behind the board) */
   league: { name: string; slug: string; homepageUrl: string | null; logoUrl: string | null };
   season: {
@@ -579,6 +582,11 @@ export async function loadBoard(
     });
   }
   return {
+    version: boardFingerprint(
+      season,
+      data.picks,
+      data.teams.map((t) => ({ ...t, name: t.custom_name ? t.name : null })),
+    ),
     league: { name: league.name, slug: league.slug, homepageUrl: league.homepage_url, logoUrl: photoUrl(season.logo_path) },
     season: {
       id: season.id,

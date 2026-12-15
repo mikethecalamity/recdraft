@@ -11,6 +11,8 @@ export interface BoardCell {
   /** ★ captain or 🔗 package deal, filled in automatically */
   marker: Marker;
   onClock: boolean;
+  /** On its way to the server (the board shows it right away, faded) */
+  pending?: boolean;
 }
 
 export interface Board {

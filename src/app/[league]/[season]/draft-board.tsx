@@ -9,7 +9,7 @@ import { PickStatsList } from "@/components/pick-stats";
 import { pickStats } from "@/lib/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { BoardCell } from "@/lib/board";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
@@ -56,7 +56,7 @@ function dealTitle(data: BoardData, teamId: string | undefined): string {
 
 /** Public draft board: live grid, team rosters, available players and player cards. */
 export function DraftBoard({
-  data,
+  data: served,
   askToSendLinks = false,
   initialTab,
   basePath,
@@ -68,6 +68,27 @@ export function DraftBoard({
   /** The board's address without a tab (/league/season or /b/<token>): switching tabs updates it, so a copied link opens the same tab */
   basePath?: string;
 }) {
+  // A pick shows on the board the moment it's tapped; the server's answer then takes over (or, if it
+  // fails, the board goes back and says why)
+  const [pendingPick, showPending] = useOptimistic<string | null, string>(null, (_, id) => id);
+  const [, startPick] = useTransition();
+  const [pickError, setPickError] = useState<string | null>(null);
+  const data = useMemo(() => (pendingPick ? withPendingPick(served, pendingPick) : served), [served, pendingPick]);
+  // While this screen's own pick is on its way, live updates about it don't need a reload (its answer brings one)
+  const picking = useRef(false);
+  const draft = (playerId: string) => {
+    setPickError(null);
+    picking.current = true;
+    startPick(async () => {
+      showPending(playerId);
+      try {
+        const r = await makePick(served.league.slug, served.season.slug, playerId);
+        if (r.error) setPickError(r.error);
+      } finally {
+        setTimeout(() => (picking.current = false), 800);
+      }
+    });
+  };
   const { board, players, positions, teams, season, league, preview } = data;
   // Captains: once their team is full, a Summary tab comes first (and opens)
   const myTeam = data.viewer.captainOf[0] ?? null;
@@ -105,7 +126,7 @@ export function DraftBoard({
   // While drafting: a quick "anything changed?" check every few seconds (live updates usually arrive first);
   // otherwise a full reload every 15s (private) or 30s as a safety net
   const drafting = season.status === "drafting";
-  useLiveRefresh(season.id, drafting ? 3_000 : data.poll ? 15_000 : 30_000, drafting);
+  useLiveRefresh(season.id, drafting ? 3_000 : data.poll ? 15_000 : 30_000, drafting, served.version, picking);
   // Live draft: a dot by each team shows whether its captain has the board open
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
@@ -129,6 +150,7 @@ export function DraftBoard({
     canPick,
     teamName: clock ? (teamById.get(clock.teamId)?.name ?? "") : "",
     pickable: new Set(data.pickable),
+    draft,
   };
 
   const last = board?.recent[0];
@@ -268,7 +290,12 @@ export function DraftBoard({
         )}
       </header>
 
-      <ViewerBanner data={data} canPick={canPick} myList={myList} onSendLinks={() => setLinksOpen(true)} />
+      <ViewerBanner data={data} canPick={canPick} myList={myList} draft={draft} onSendLinks={() => setLinksOpen(true)} />
+      {pickError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          {pickError}
+        </p>
+      )}
       {linksOpen && (
         <CaptainLinks
           leagueSlug={league.slug}
@@ -429,7 +456,7 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
         for (const metas of Object.values(channel.presenceState<{ teams?: string[] }>())) {
           for (const m of metas) for (const t of m.teams ?? []) teams.add(t);
         }
-        setOnline(teams);
+        setOnline((prev) => (prev.size === teams.size && [...teams].every((t) => prev.has(t)) ? prev : teams));
       })
       .subscribe(async (status) => {
         if (status === "SUBSCRIBED" && teamsKey) await channel.track({ teams: teamsKey.split(",") });
@@ -441,60 +468,116 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   return live ? online : new Set();
 }
 
-function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean) {
+function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean, version: string, picking: { readonly current: boolean }) {
   const router = useRouter();
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The fingerprint of what's on screen (each render from the server brings a new one)
+  const shown = useRef(version);
   useEffect(() => {
+    shown.current = version;
+  }, [version]);
+  useEffect(() => {
+    let reload: ReturnType<typeof setTimeout> | null = null;
+    let soon: ReturnType<typeof setTimeout> | null = null;
+    let lastRun = 0;
+    let askedFor = "";
+    let askedAt = 0;
+    let failedAt = 0;
     // A pick sets off a burst of changes (the pick, the clock, forced picks): wait a moment so it's one reload,
     // and leave at least 0.7s between reloads so a busy draft doesn't stack them up
-    let lastRun = 0;
     const refresh = () => {
-      if (timer.current) clearTimeout(timer.current);
+      if (reload) clearTimeout(reload);
       const wait = Math.max(250, 700 - (Date.now() - lastRun));
-      timer.current = setTimeout(() => {
+      reload = setTimeout(() => {
         lastRun = Date.now();
         router.refresh();
       }, wait);
     };
+    // While drafting: a tiny "what's the latest?" check, and a reload only if the screen is behind. Most
+    // live updates after a captain's own pick are already on their screen, so this skips those reloads
+    // (and the pick button never waits behind one).
+    const check = async (): Promise<void> => {
+      if (document.visibilityState !== "visible") return;
+      // This screen's own pick is landing: look again once it has
+      if (picking.current) {
+        if (soon) clearTimeout(soon);
+        soon = setTimeout(() => void check(), 500);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/board-version?season=${seasonId}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const { v } = (await res.json()) as { v: string };
+        if (!v || v === shown.current) return;
+        // Already asked for this one: give that reload a few seconds to land
+        if (v === askedFor && Date.now() - askedAt < 6_000) return;
+        askedFor = v;
+        askedAt = Date.now();
+        refresh();
+      } catch {
+        // Can't check right now: reload every so often to be safe
+        if (Date.now() - failedAt > 15_000) {
+          failedAt = Date.now();
+          refresh();
+        }
+      }
+    };
+    const changed = () => {
+      if (!fingerprint) return refresh();
+      if (soon) clearTimeout(soon);
+      soon = setTimeout(() => void check(), 250);
+    };
     const supabase = createClient();
     const channel = supabase
       .channel(`board:${seasonId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, refresh)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, changed)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, changed)
       // Supabase can't filter deletes (undo) by season, so listen to all of them
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "mock_drafts", filter: `season_id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, changed)
+      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, changed)
+      .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, changed)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mock_drafts", filter: `season_id=eq.${seasonId}` }, changed)
       // Trades (only captains and admins receive these)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, changed)
       .subscribe();
-    // Catch up after a phone wakes up or a tab comes back, and check every few seconds as a safety net.
-    // The check is a tiny fingerprint; the whole board only reloads when it changed.
-    let last = "";
-    const check = async () => {
-      if (document.visibilityState !== "visible") return;
-      if (!fingerprint) return refresh();
-      try {
-        const res = await fetch(`/api/board-version?season=${seasonId}`, { cache: "no-store" });
-        const v = res.ok ? ((await res.json()) as { v: string }).v : "";
-        // The check itself failed: reload to be safe
-        if (!res.ok) return refresh();
-        if (last && v && v !== last) refresh();
-        last = v || last;
-      } catch {}
-    };
+    // Catch up after a phone wakes up or a tab comes back, and check every few seconds as a safety net
     if (fingerprint) void check();
-    const onVisible = () => document.visibilityState === "visible" && refresh();
+    const onVisible = () => document.visibilityState === "visible" && changed();
     document.addEventListener("visibilitychange", onVisible);
-    const poll = setInterval(check, everyMs);
+    const poll = setInterval(() => (fingerprint ? void check() : document.visibilityState === "visible" && refresh()), everyMs);
     return () => {
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
-      if (timer.current) clearTimeout(timer.current);
+      if (reload) clearTimeout(reload);
+      if (soon) clearTimeout(soon);
     };
-  }, [seasonId, router, everyMs, fingerprint]);
+  }, [seasonId, router, everyMs, fingerprint, picking]);
+}
+
+/**
+ * The board as it will look once a pick that's on its way to the server lands: the player in the
+ * on-the-clock cell (pulsing until it's confirmed), off the available list, and the next spot on the clock.
+ */
+function withPendingPick(data: BoardData, playerId: string): BoardData {
+  const board = data.board;
+  const slot = board?.onClock;
+  if (!board || !slot || slot.playerId) return data;
+  const filled = { ...slot, playerId, onClock: false, pending: true };
+  const next = board.grid
+    .flat()
+    .filter((c) => c.overall > slot.overall && !c.playerId && !c.marker)
+    .sort((a, b) => a.overall - b.overall)[0];
+  const grid = board.grid.map((row) =>
+    row.map((c) => (c.overall === slot.overall ? filled : next && c.overall === next.overall ? { ...c, onClock: true } : c)),
+  );
+  return {
+    ...data,
+    board: { ...board, grid, onClock: next ? { ...next, onClock: true } : null, made: board.made + 1, recent: [filled, ...board.recent] },
+    currentTeam: { ...data.currentTeam, [playerId]: slot.teamId },
+    available: data.available.filter((id) => id !== playerId),
+    // Nobody picks again until the server says this one is in
+    pickable: [],
+  };
 }
 
 type ColorOf = (playerId: string | null) => string | undefined;
@@ -631,7 +714,7 @@ function Cell({
       onClick={() => onOpen(player.id)}
       className={`relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16 ${
         cell.marker === "captain" ? "ring-2 ring-inset ring-amber-500" : ""
-      }`}
+      } ${cell.pending ? "animate-pulse opacity-70" : ""}`}
       style={color ? { backgroundColor: `${color}2e`, borderLeft: `4px solid ${color}` } : undefined}
     >
       {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number. Captains get a gold ring like the star. */}
@@ -1451,6 +1534,8 @@ type PickContext = {
   teamName: string;
   /** Players that team can legally take */
   pickable: Set<string>;
+  /** Draft this player for the team on the clock (shows on the board right away) */
+  draft: (playerId: string) => void;
 };
 
 /** "You're on the clock", "3 picks until your turn", or admin controls. */
@@ -1458,11 +1543,13 @@ function ViewerBanner({
   data,
   canPick,
   myList,
+  draft,
   onSendLinks,
 }: {
   data: BoardData;
   canPick: boolean;
   myList: MyList | null;
+  draft: (playerId: string) => void;
   onSendLinks: () => void;
 }) {
   const { viewer, board, season, teams } = data;
@@ -1507,14 +1594,7 @@ function ViewerBanner({
 
   // Captain on the clock: their highest-ranked player they can legally take
   const topPick = mine && myList ? myList.ids.find((id) => data.pickable.includes(id)) : undefined;
-  const draftTop = () =>
-    topPick &&
-    confirm(`Draft ${data.players[topPick]?.name}?`) &&
-    start(async () => {
-      setError(null);
-      const r = await makePick(data.league.slug, season.slug, topPick);
-      if (r.error) setError(r.error);
-    });
+  const draftTop = () => topPick && confirm(`Draft ${data.players[topPick]?.name}?`) && draft(topPick);
 
   const undo = () =>
     confirm("Undo the last pick?") &&
@@ -1605,8 +1685,6 @@ function ViewerBanner({
 
 /** In the player card: draft this player (or why they can't be drafted right now). */
 function DraftButton({ player, data, pick, onDone }: { player: BoardPlayer; data: BoardData; pick: PickContext; onDone: () => void }) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
   const allowed = pick.pickable.has(player.id);
   const position = data.positions.find((p) => p.id === player.positionId)?.name;
 
@@ -1618,24 +1696,17 @@ function DraftButton({ player, data, pick, onDone }: { player: BoardPlayer; data
     );
   }
   return (
-    <div className="space-y-1">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            setError(null);
-            const r = await makePick(data.league.slug, data.season.slug, player.id);
-            if (r.error) setError(r.error);
-            else onDone();
-          })
-        }
-        className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-      >
-        {pending ? "Drafting…" : `Draft ${player.firstName} to ${pick.teamName}`}
-      </button>
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-    </div>
+    <button
+      type="button"
+      onClick={() => {
+        // On the board right away; the card closes so they can see it land
+        pick.draft(player.id);
+        onDone();
+      }}
+      className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-base font-bold text-white hover:bg-emerald-700"
+    >
+      {`Draft ${player.firstName} to ${pick.teamName}`}
+    </button>
   );
 }
 
@@ -1720,7 +1791,7 @@ export function MockDraftView({ data }: { data: BoardData }) {
         <PlayerCard
           player={data.players[openPlayer]}
           data={data}
-          pick={{ canPick: false, teamName: "", pickable: new Set() }}
+          pick={{ canPick: false, teamName: "", pickable: new Set(), draft: () => {} }}
           onClose={() => setOpenPlayer(null)}
         />
       )}
