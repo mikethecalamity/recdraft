@@ -1130,6 +1130,28 @@ function Players({
     const any = Object.values(data.players)[0];
     return data.positions.length ? "position" : leagueAz(any?.name ?? "", any?.sortKey);
   });
+  // Remembered on this device (per league), so switching to Board or Teams and back keeps it
+  const sortKey = `recdraft:players-sort:${data.league.slug}`;
+  const sortOk = (v: string | null): v is typeof sort =>
+    !!v &&
+    ((v === "position" && data.positions.length > 0) ||
+      v === "first" ||
+      v === "last" ||
+      ((v === "avg" || v === "xrank") && !!data.pickHistory) ||
+      (v.startsWith("field:") && data.fields.some((f) => f.sortable && f.id === v.slice(6))));
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(sortKey);
+      if (sortOk(saved)) setSort(saved);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the tab opens
+  }, [sortKey]);
+  const chooseSort = (v: typeof sort) => {
+    setSort(v);
+    try {
+      window.localStorage.setItem(sortKey, v);
+    } catch {}
+  };
   const sortField = sort.startsWith("field:") ? data.fields.find((f) => f.id === sort.slice(6)) : undefined;
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
@@ -1371,7 +1393,7 @@ function Players({
         />
         <select
           value={sort}
-          onChange={(e) => setSort(e.target.value as typeof sort)}
+          onChange={(e) => chooseSort(e.target.value as typeof sort)}
           aria-label="Sort players"
           className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
