@@ -171,11 +171,14 @@ export function SoundButton({
   mode,
   choose,
   locked,
+  up = false,
 }: {
   captain: boolean;
   mode: Mode;
   choose: (m: Mode) => void;
   locked: boolean;
+  /** At the bottom of the screen: the menu opens upward */
+  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -215,7 +218,7 @@ export function SoundButton({
       {open && captain && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 text-left shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+          className={`absolute right-0 z-40 w-64 ${up ? "bottom-full mb-1" : "top-full mt-1"} overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 text-left shadow-lg dark:border-neutral-800 dark:bg-neutral-900`}
         >
           {options.map(([m, title, hint]) => (
             <button

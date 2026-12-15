@@ -234,12 +234,6 @@ export function DraftBoard({
         )}
         {board && !preview && (
           <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
-            {/* Sound on/off, off to the side of who's on the clock */}
-            {season.status === "drafting" && (
-              <div className="float-right ml-3 hidden sm:block">
-                <SoundButton captain={captainView} {...sound} />
-              </div>
-            )}
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
@@ -402,6 +396,12 @@ export function DraftBoard({
         </footer>
       )}
 
+      {/* Computers while the draft is live: the sound bell floats in the bottom-right corner */}
+      {season.status === "drafting" && !preview && (
+        <div className="fixed bottom-4 right-4 z-40 hidden rounded-full bg-white shadow-lg sm:block dark:bg-neutral-900">
+          <SoundButton captain={captainView} {...sound} up />
+        </div>
+      )}
       <SponsorStrip sponsors={data.sponsors} />
 
       {openPlayer && players[openPlayer] && (
