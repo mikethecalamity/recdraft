@@ -56,26 +56,30 @@ export function bigReveal() {
   tone(c, G5, 0.18, 0.45, "triangle", 0.1);
 }
 
-/** A captain's turn: a gentle two-note "your turn" (soft, slow swell, low and quiet) */
+/** A captain's turn: a gentle two-note chime with a light woody marimba tap on each note */
 export function chime() {
   const c = audio();
   if (!c) return;
-  const soft = (f: number, start: number) => {
+  const note = (f: number, start: number) => {
+    // The soft swell
     const o = c.createOscillator();
     const g = c.createGain();
     const t = c.currentTime + 0.02 + start;
     o.type = "sine";
     o.frequency.setValueAtTime(f, t);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.09, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.06);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
     o.connect(g);
     g.connect(c.destination);
     o.start(t);
     o.stop(t + 1.5);
+    // The marimba tap
+    tone(c, f, start, 0.45, "sine", 0.14);
+    tone(c, f * 4, start, 0.08, "sine", 0.028);
   };
-  soft(523.25, 0);
-  soft(659.25, 0.22);
+  note(523.25, 0);
+  note(659.25, 0.22);
 }
 
 export function pop() {
