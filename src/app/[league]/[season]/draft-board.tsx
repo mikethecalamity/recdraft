@@ -211,7 +211,17 @@ export function DraftBoard({
         {/* Phones: timer in the top-right corner next to the season name; wider screens: top middle */}
         <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end sm:col-start-auto sm:row-start-auto sm:justify-self-center">
           {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
-          {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
+          {/* Phones while the draft is live: the sound bell takes the guide button's corner */}
+          {season.status === "drafting" && !preview && (
+            <div className="sm:hidden">
+              <SoundButton captain={captainView} {...sound} />
+            </div>
+          )}
+          {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && (
+            <span className={season.status === "drafting" ? "hidden sm:inline-flex" : ""}>
+              <CaptainGuideLink />
+            </span>
+          )}
           <DraftClock data={data} />
         </div>
         {preview && (
@@ -226,7 +236,7 @@ export function DraftBoard({
           <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
             {/* Sound on/off, off to the side of who's on the clock */}
             {season.status === "drafting" && (
-              <div className="float-right ml-3">
+              <div className="float-right ml-3 hidden sm:block">
                 <SoundButton captain={captainView} {...sound} />
               </div>
             )}

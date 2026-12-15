@@ -54,12 +54,26 @@ export function bigReveal() {
   [C5, E5, G5, C6].forEach((f) => tone(c, f, 0.38, 1.1, "triangle", 0.14));
 }
 
-/** A captain's turn: two soft notes up */
+/** A captain's turn: a gentle two-note "your turn" (soft, slow swell, low and quiet) */
 export function chime() {
   const c = audio();
   if (!c) return;
-  tone(c, 880, 0, 0.6, "sine", 0.35);
-  tone(c, 1318.5, 0.12, 0.9, "sine", 0.3);
+  const soft = (f: number, start: number) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const t = c.currentTime + 0.02 + start;
+    o.type = "sine";
+    o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(g);
+    g.connect(c.destination);
+    o.start(t);
+    o.stop(t + 1.5);
+  };
+  soft(523.25, 0);
+  soft(659.25, 0.22);
 }
 
 export function pop() {
