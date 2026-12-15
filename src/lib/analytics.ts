@@ -278,18 +278,31 @@ export function computeAnalytics(input: AnalyticsInput) {
       seasons: [...cur.seasons, h],
     });
   }
-  const favorites: Leader[] = best([...pairs.entries()], ([, v]) => (v.n >= 2 ? v.n : 0)).map(({ r: [key, v], s }) => {
-    const [c, p] = key.split("|");
-    return {
-      name: `${playerName(c)} → ${playerName(p)}`,
-      key: `${keyOf(c)} ${keyOf(p)}`,
-      value: plural(s, "time"),
-      detail: v.deals ? `${v.deals} as a package deal` : undefined,
-      chain: v.deals * 2 > v.n,
-      score: s,
-      tip: newest(v.seasons).map((h) => `${sn(h.seasonId)} · round ${h.round ?? "?"}${isDeal(h.seasonId, c, p) ? " 🔗" : ""}${trophy(h)}`),
-    };
-  });
+  // hideDeals: seasons they were a package deal don't count ("Hide package deals")
+  const favoritesOf = (hideDeals: boolean): Leader[] =>
+    best(
+      [...pairs.entries()].map(([key, v]) => {
+        const [c, p] = key.split("|");
+        const seasons = hideDeals ? v.seasons.filter((h) => !isDeal(h.seasonId, c, p)) : v.seasons;
+        return [key, { n: seasons.length, deals: hideDeals ? 0 : v.deals, seasons }] as const;
+      }),
+      ([, v]) => (v.n >= 2 ? v.n : 0),
+    ).map(({ r: [key, v], s }) => {
+      const [c, p] = key.split("|");
+      return {
+        name: `${playerName(c)} → ${playerName(p)}`,
+        key: `${keyOf(c)} ${keyOf(p)}`,
+        value: plural(s, "time"),
+        // Every time a package deal: the 🔗 says it
+        detail: v.deals && v.deals !== v.n ? `${v.deals} as a package deal` : undefined,
+        chain: v.deals * 2 > v.n,
+        score: s,
+        tip: newest(v.seasons).map(
+          (h) => `${sn(h.seasonId)} · round ${h.round ?? "?"}${isDeal(h.seasonId, c, p) ? " 🔗" : ""}${trophy(h)}`,
+        ),
+      };
+    });
+  const favorites = favoritesOf(false);
 
   // Which draft slot (round 1 order) the champion picked from
   const slotWins = new Map<number, TeamRow[]>();
@@ -571,6 +584,7 @@ export function computeAnalytics(input: AnalyticsInput) {
       mostCaptained: order(mostCaptained),
       captainTitles: order(captainTitles),
       favorites: order(favorites),
+      favoritesNoDeals: order(favoritesOf(true)),
       winningSlots: order(winningSlots),
     },
     rounds,

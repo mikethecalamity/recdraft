@@ -48,6 +48,7 @@ export function AnalyticsView({ stats, afterRounds }: { stats: Analytics; afterR
           stats.captains.favorites,
           "Captain → the player they had most. 🔗 mostly package deals",
           "No repeat picks yet",
+          stats.captains.favoritesNoDeals,
         )}
         <Board
           title="Winning draft spot"
