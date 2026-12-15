@@ -7,11 +7,7 @@ export async function boardVersion(seasonId: string): Promise<string> {
   if (!/^[0-9a-f-]{36}$/i.test(seasonId)) return "";
   const db = createAdminClient();
   const [{ data: season }, { data: picks }, { data: teams }] = await Promise.all([
-    db
-      .from("seasons")
-      .select("status, clock_deadline, clock_paused_ms, pending_deal, archived_at, pick_seconds")
-      .eq("id", seasonId)
-      .maybeSingle<Parameters<typeof boardFingerprint>[0]>(),
+    db.from("seasons").select("*").eq("id", seasonId).maybeSingle<Parameters<typeof boardFingerprint>[0]>(),
     db
       .from("picks")
       .select("overall, player_id, current_team_id")

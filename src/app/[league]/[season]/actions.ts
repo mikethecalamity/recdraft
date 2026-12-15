@@ -111,7 +111,8 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   }
   if (season.pending_deal) return { error: "Waiting for the admin to place a package deal." };
   // Paused (stopped at 0:00 after an undo doesn't count)
-  if (!viewer.isAdmin && season.clock_paused_ms) return { error: "The draft is paused. Try again once it resumes." };
+  if (!viewer.isAdmin && (season.clock_paused_ms || season.picks_paused))
+    return { error: "The draft is paused. Try again once it resumes." };
 
   const check = validatePick(data.setup, order, picks, slot.teamId, playerId);
   if (!check.ok) return { error: check.error };
@@ -689,6 +690,20 @@ export async function startClock(leagueSlug: string, seasonSlug: string): Promis
     .from("seasons")
     .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null })
     .eq("id", season.id);
+  refresh();
+  return {};
+}
+
+/** Pause or resume picks when there's no pick timer: captains can't pick while paused (admins still can). */
+export async function pausePicks(leagueSlug: string, seasonSlug: string, pause: boolean): Promise<Result> {
+  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  if (!ctx) return { error: "Season not found." };
+  const { db, league, season, data } = ctx;
+  if (season.status !== "drafting") return { error: "The draft isn't running." };
+  const viewer = await getViewer(league.id, data.teams);
+  if (!viewer.isAdmin) return { error: "Only league admins can pause the draft." };
+  const { error } = await db.from("seasons").update({ picks_paused: pause }).eq("id", season.id);
+  if (error) return { error: error.code === "PGRST204" ? "Almost ready: try again in a minute." : "Couldn't change it." };
   refresh();
   return {};
 }

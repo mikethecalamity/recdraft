@@ -115,6 +115,8 @@ export interface Season extends DraftSettingsRow {
   /** Pick timer length (30, 60, 90, 120, 180 or 300) */
   pick_seconds: number;
   /** Running timer: when the current pick's time is up */
+  /** Picks paused by an admin with no pick timer running (captains wait) */
+  picks_paused?: boolean;
   clock_deadline: string | null;
   /** Paused timer: time left */
   clock_paused_ms: number | null;

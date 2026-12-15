@@ -144,7 +144,7 @@ export function DraftBoard({
   // Picking: the captain on the clock, or any admin, can draft from the board
   const clock = !preview && season.status === "drafting" ? board?.onClock : null;
   // While the timer is paused only admins can pick
-  const paused = !!data.clock.pausedMs;
+  const paused = !!data.clock.pausedMs || data.clock.held;
   const canPick = !!clock && !data.pendingDeal && (data.viewer.isAdmin || (!paused && data.viewer.captainOf.includes(clock.teamId)));
   const pick: PickContext = {
     canPick,
@@ -1605,7 +1605,7 @@ function ViewerBanner({
   const clock = board?.onClock;
   const onClock = clock && viewer.captainOf.includes(clock.teamId);
   // Paused: captains wait (admins can still pick for them)
-  const paused = !!onClock && !!data.clock.pausedMs && !viewer.isAdmin;
+  const paused = !!onClock && (!!data.clock.pausedMs || data.clock.held) && !viewer.isAdmin;
   const mine = onClock && !paused;
   const order = board ? board.grid.flat().sort((a, b) => a.overall - b.overall) : [];
   const next = clock

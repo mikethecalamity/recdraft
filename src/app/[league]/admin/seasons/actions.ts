@@ -279,6 +279,8 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
       ...(filled.complete ? { status: "complete" as const } : {}),
     })
     .eq("id", season.id);
+  // A fresh draft isn't paused (separately, so this can't hold up the rest)
+  await createAdminClient().from("seasons").update({ picks_paused: false }).eq("id", season.id);
   // Just started: go to the board, which offers to send captains their login links
   const { data: me } = await supabase.auth.getUser();
   await logActivity({

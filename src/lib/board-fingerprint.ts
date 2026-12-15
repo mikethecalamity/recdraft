@@ -11,13 +11,22 @@ export function boardFingerprint(
     pending_deal: unknown;
     archived_at: string | null;
     pick_seconds: number | null;
+    picks_paused?: boolean | null;
   } | null,
   picks: { overall: number; player_id: string; current_team_id: string | null }[],
   /** name: the team's own name, or null when it uses the default ("Team Sam") */
   teams: { id: string; name: string | null; captain_player_id: string; draft_slot: number | null }[],
 ): string {
   const text = JSON.stringify([
-    season && [season.status, season.clock_deadline, season.clock_paused_ms, season.pending_deal, season.archived_at, season.pick_seconds],
+    season && [
+      season.status,
+      season.clock_deadline,
+      season.clock_paused_ms,
+      season.pending_deal,
+      season.archived_at,
+      season.pick_seconds,
+      !!season.picks_paused,
+    ],
     [...picks].sort((a, b) => a.overall - b.overall).map((p) => [p.overall, p.player_id, p.current_team_id]),
     [...teams]
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))

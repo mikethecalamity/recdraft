@@ -103,7 +103,8 @@ export interface BoardData {
   /** A captain's own private mock draft (before the draft only) */
   captainMock: CaptainMockData | null;
   /** Pick timer: off until an admin starts it */
-  clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number };
+  /** held: an admin paused picks with no timer running */
+  clock: { pickSeconds: number; deadline: string | null; pausedMs: number | null; serverNow: number; held: boolean };
   /** The season is private (admins, its captains and people with its board link can see it) */
   isPrivate: boolean;
   /** Some of this season's players were drafted in an earlier season (Average pick and xRank show only then) */
@@ -643,7 +644,13 @@ export async function loadBoard(
       .reverse()
       .map((s) => ({ id: s.id, name: s.name })),
     // Server time, so every screen counts down the same even if a phone's clock is off
-    clock: { pickSeconds: season.pick_seconds, deadline: season.clock_deadline, pausedMs: season.clock_paused_ms, serverNow: Date.now() },
+    clock: {
+      pickSeconds: season.pick_seconds,
+      deadline: season.clock_deadline,
+      pausedMs: season.clock_paused_ms,
+      serverNow: Date.now(),
+      held: !!season.picks_paused,
+    },
   };
 }
 

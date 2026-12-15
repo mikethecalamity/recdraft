@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { BoardData } from "@/lib/board-data";
 import { formatClock, PICK_SECONDS, pickSecondsLabel, TIMER_OFF } from "@/lib/clock";
-import { pauseClock, setPickSeconds, startClock } from "./actions";
+import { pauseClock, pausePicks, setPickSeconds, startClock } from "./actions";
 
 /** Time left on the current pick, ticking. null = the timer hasn't been started. */
 function useRemaining(clock: BoardData["clock"]): number | null {
@@ -38,7 +38,35 @@ export function DraftClock({ data }: { data: BoardData }) {
       const r = await fn();
       if (r.error) setError(r.error);
     });
-  if (season.status !== "drafting" || clock.pickSeconds === TIMER_OFF) return null;
+  if (season.status !== "drafting") return null;
+  // No pick timer: admins can still pause picks (captains wait), everyone sees when it's paused
+  if (clock.pickSeconds === TIMER_OFF) {
+    if (!viewer.isAdmin) {
+      return clock.held ? (
+        <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+          ⏸ Paused
+        </span>
+      ) : null;
+    }
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => run(() => pausePicks(data.league.slug, season.slug, !clock.held))}
+          className={`rounded-xl px-4 py-2 text-sm font-bold shadow disabled:opacity-50 ${
+            clock.held
+              ? "bg-emerald-600 text-white hover:bg-emerald-700"
+              : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          }`}
+        >
+          {clock.held ? "▶ Resume picks" : "⏸ Pause picks"}
+        </button>
+        {clock.held && <span className="text-xs text-neutral-500">Captains can&apos;t pick until you resume</span>}
+        {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+      </div>
+    );
+  }
   const l = data.league.slug;
   const s = season.slug;
 
