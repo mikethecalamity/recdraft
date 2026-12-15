@@ -50,8 +50,10 @@ const C5 = 523.25,
 export function bigReveal() {
   const c = audio();
   if (!c) return;
-  [C5, E5, G5, C6].forEach((f, i) => tone(c, f, i * 0.09, 0.3, "triangle", 0.25));
-  [C5, E5, G5, C6].forEach((f) => tone(c, f, 0.38, 1.1, "triangle", 0.14));
+  // A quick climb up the chord, then the top note rings (about 0.7s)
+  [C5, E5, G5].forEach((f, i) => tone(c, f, i * 0.06, 0.2, "triangle", 0.25));
+  tone(c, C6, 0.18, 0.5, "triangle", 0.28);
+  tone(c, G5, 0.18, 0.45, "triangle", 0.1);
 }
 
 /** A captain's turn: a gentle two-note "your turn" (soft, slow swell, low and quiet) */

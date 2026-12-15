@@ -1,4 +1,5 @@
 import { textingStatus } from "@/lib/sms";
+import { contactRules } from "@/lib/contact-rules";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
@@ -48,6 +49,7 @@ async function Mock({
         supabase,
         data.teams.map((t) => t.captain_player_id),
         data.players,
+        contactRules(league),
       )),
     ];
     if (problems.length) {

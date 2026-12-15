@@ -29,6 +29,11 @@ export interface League extends DraftSettingsRow {
   show_photos?: boolean;
   /** After lock, captains see every player's contact info on the board (false: only their own team's). Missing before its migration runs. */
   captains_see_all_contacts?: boolean;
+  /** Contact info needed (League settings → Contact info); phone on, email off by default */
+  require_player_phone?: boolean;
+  require_player_email?: boolean;
+  require_captain_phone?: boolean;
+  require_captain_email?: boolean;
   /** Full last names on public pages (false: "Bob R." for anyone who isn't an admin or captain). Missing before its migration runs. */
   public_last_names?: boolean;
   /** When (and by whom) the league's creator confirmed people texted through RecDraft agreed to it. Missing before its migration runs. */

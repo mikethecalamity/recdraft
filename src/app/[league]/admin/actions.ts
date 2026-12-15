@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { logAdminAction } from "@/lib/activity";
 import { diffSettings } from "@/lib/setting-changes";
-import { leagueSettingsView, privacyView } from "@/lib/settings-view";
+import { leagueSettingsView, contactRulesView, privacyView } from "@/lib/settings-view";
 import { PHOTO_BUCKET } from "@/lib/photos";
 import { createAdminClient } from "@/lib/supabase/server";
 import { parseTradeApproval } from "@/lib/trade-approval";
@@ -62,6 +62,26 @@ export async function saveLeagueSettings(slug: string, _: FormState, formData: F
     changes: diffSettings(leagueSettingsView(league), leagueSettingsView(after)),
   });
   return { message: "Saved. New seasons start with these settings." };
+}
+
+/** The Contact info card: what players need to be checked in, and captains before the draft */
+export async function saveContactSettings(slug: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { league, supabase, user } = await requireLeagueAdmin(slug);
+  const values = {
+    require_player_phone: formData.get("require_player_phone") === "on",
+    require_player_email: formData.get("require_player_email") === "on",
+    require_captain_phone: formData.get("require_captain_phone") === "on",
+    require_captain_email: formData.get("require_captain_email") === "on",
+  };
+  const { error } = await supabase.from("leagues").update(values).eq("id", league.id);
+  if (error?.code === "PGRST204") return { error: "Almost ready: try again in a minute." };
+  if (error) return { error: "Couldn't save settings." };
+  refresh();
+  await logAdminAction(league, user, "league_settings_saved", {
+    dedupeMinutes: 10,
+    changes: diffSettings(contactRulesView(league), contactRulesView({ ...league, ...values })),
+  });
+  return { message: "Saved." };
 }
 
 /** The Privacy card: photos on boards, last names in public, and whose contact info captains see after lock. */

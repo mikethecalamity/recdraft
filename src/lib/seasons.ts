@@ -1,4 +1,5 @@
 import "server-only";
+import { contactRules, missingContact, needsText, type ContactRules } from "./contact-rules";
 import { notFound } from "next/navigation";
 import { defaultTeamNames, validateSeasonSetup, type SeasonSetup } from "./draft";
 import type { requireLeagueAdmin } from "./auth";
@@ -223,15 +224,21 @@ export async function historyTeams(supabase: Db, seasonIds: string[]): Promise<M
  * Captains need a phone number: their login link goes out by text (or email, if they have one).
  * Returns a message per captain who's missing one (pass the captains' player ids).
  */
-export async function captainContactProblems(supabase: Db, captainIds: string[], players: Map<string, Player>): Promise<string[]> {
+export async function captainContactProblems(
+  supabase: Db,
+  captainIds: string[],
+  players: Map<string, Player>,
+  rules: ContactRules = contactRules({}),
+): Promise<string[]> {
   if (!captainIds.length) return [];
   const { data } = await supabase
     .from("player_contacts")
     .select("player_id, phone, email")
     .in("player_id", captainIds)
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
-  const ok = new Set((data ?? []).filter((c) => c.phone?.trim()).map((c) => c.player_id));
-  return captainIds
-    .filter((id) => !ok.has(id))
-    .map((id) => `Captain ${playerName(players.get(id))} needs a phone number (Players page) to get their login link.`);
+  const byId = new Map((data ?? []).map((c) => [c.player_id, c]));
+  return captainIds.flatMap((id) => {
+    const missing = missingContact(rules, "captain", byId.get(id));
+    return missing.length ? [`Captain ${playerName(players.get(id))} needs ${needsText(missing)} (Players page).`] : [];
+  });
 }

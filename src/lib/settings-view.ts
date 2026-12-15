@@ -1,4 +1,5 @@
 import { pickSecondsLabel } from "./clock";
+import { contactRules } from "./contact-rules";
 import { monthLabel, onOff } from "./setting-changes";
 import { TRADE_APPROVAL_OPTIONS, tradeApprovalOf } from "./trade-approval";
 import type { DraftSettingsRow, League, Season } from "./types";
@@ -28,6 +29,16 @@ export function leagueSettingsView(l: League): Record<string, string> {
     "Default sort": l.name_sort === "last" ? "Last name" : "First name",
     ...draftRules(l),
     "Trade approval": tradeLabel(l),
+  };
+}
+
+export function contactRulesView(l: League): Record<string, string> {
+  const r = contactRules(l);
+  return {
+    "Players need a phone number": onOff(r.playerPhone),
+    "Players need an email": onOff(r.playerEmail),
+    "Captains need a phone number": onOff(r.captainPhone),
+    "Captains need an email": onOff(r.captainEmail),
   };
 }
 

@@ -8,7 +8,8 @@ import { AutoSaveForm } from "@/components/form";
 import { Card, ComingSoon, Field, Input, Page, Switch } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
-import { saveLeagueSettings, savePrivacySettings } from "../actions";
+import { saveContactSettings, saveLeagueSettings, savePrivacySettings } from "../actions";
+import { contactRules } from "@/lib/contact-rules";
 import { FieldsEditor } from "../fields-editor";
 import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
@@ -45,6 +46,7 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
         <LogoEditor slug={league.slug} logoPath={league.logo_path} />
       </Card>
       <LeagueSettings league={league} />
+      <ContactSettings league={league} />
       <PrivacySettings league={league} />
       {league.positions_enabled && (
         <Card title="Positions">
@@ -63,6 +65,35 @@ async function LeagueAdmin({ params }: { params: PageProps<"/[league]/admin/sett
         <SponsorsEditor slug={league.slug} initial={sponsors.map(toSponsor)} />
       </Card>
     </Page>
+  );
+}
+
+/** What contact info players need to be checked in, and captains before the draft starts */
+function ContactSettings({ league }: { league: League }) {
+  const r = contactRules(league);
+  return (
+    <Card title="Contact info">
+      <AutoSaveForm action={saveContactSettings.bind(null, league.slug)} className="space-y-5">
+        <div className="space-y-3">
+          <p className="text-sm font-medium">Players need, to be checked into a season</p>
+          <Switch name="require_player_phone" label="A phone number" defaultChecked={r.playerPhone} />
+          <Switch name="require_player_email" label="An email" defaultChecked={r.playerEmail} />
+        </div>
+        <div className="space-y-3">
+          <p className="text-sm font-medium">Captains need, before the draft starts</p>
+          <Switch
+            name="require_captain_phone"
+            label="A phone number"
+            hint="Captains get their login link by text."
+            defaultChecked={r.captainPhone}
+          />
+          <Switch name="require_captain_email" label="An email" hint="Or by email." defaultChecked={r.captainEmail} />
+        </div>
+        <p className="text-xs text-neutral-500">
+          Anyone can be added to the Players list without these. With both off for captains, share their login link with Copy link.
+        </p>
+      </AutoSaveForm>
+    </Card>
   );
 }
 

@@ -39,7 +39,7 @@ export function FillRoster({
         r.error
           ? { error: r.error }
           : {
-              message: `Filled from ${season.name}: ${r.count} players checked in.${r.skipped ? ` ${r.skipped} skipped (no phone or email on file).` : ""}${r.inactive ? ` ${r.inactive} inactive left out.` : ""}`,
+              message: `Filled from ${season.name}: ${r.count} players checked in.${r.skipped ? ` ${r.skipped} skipped (missing contact info the league needs).` : ""}${r.inactive ? ` ${r.inactive} inactive left out.` : ""}`,
             },
       );
     });

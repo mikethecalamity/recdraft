@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { contactRules, missingContact, needsText } from "@/lib/contact-rules";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
@@ -43,8 +44,10 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       .in("player_id", [...data.players.keys()])
       .returns<{ player_id: string; phone: string | null; email: string | null }[]>(),
   ]);
-  // Checking in needs a phone number (email is optional)
-  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim()).map((c) => c.player_id));
+  // Checking in needs the contact info the league asks for (Contact info in League settings)
+  const rules = contactRules(league);
+  const contactOf = new Map((contacts ?? []).map((c) => [c.player_id, c]));
+  const missingFor = (id: string) => missingContact(rules, "player", contactOf.get(id));
   const sortedOthers = [...(otherSeasons ?? [])].sort(compareSeasons);
   const order = new Map(sortedOthers.map((s, i) => [s.id, i]));
   // "Last season": the latest one that starts before this one (or the latest at all if this one has no start)
@@ -92,7 +95,8 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
       included: inSeason.has(p.id),
       positionId: inSeason.has(p.id) ? (inSeason.get(p.id) ?? null) : (lastPosition.get(p.id)?.position ?? null),
       // Captains on their own team and package-deal partners must stay checked in
-      needsContact: reachable.has(p.id) ? undefined : `/${league.slug}/admin/players/${p.id}`,
+      needsContact: missingFor(p.id).length ? `/${league.slug}/admin/players/${p.id}` : undefined,
+      needsWhat: missingFor(p.id).length ? `Needs ${needsText(missingFor(p.id))}` : undefined,
       lockedReason: captains.has(p.id) && season.captain_on_team ? "Captain" : undefined,
     }))
     .sort((a, b) => Number(b.included) - Number(a.included) || a.sortKey.localeCompare(b.sortKey));

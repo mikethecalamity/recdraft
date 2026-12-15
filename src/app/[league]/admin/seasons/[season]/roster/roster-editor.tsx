@@ -36,8 +36,10 @@ export interface RosterPlayer {
   included: boolean;
   /** Captain (on own team) or package-deal partner: can't be unchecked here */
   lockedReason?: string;
-  /** Player page, when they have no phone number and can't be checked in */
+  /** Player page, when they're missing contact info the league needs and can't be checked in */
   needsContact?: string;
+  /** "Needs a phone number", "Needs an email"… */
+  needsWhat?: string;
   /** Marked inactive (only listed because they're already checked in) */
   inactive?: boolean;
 }
@@ -350,7 +352,7 @@ export function RosterEditor({
                 )}
                 {r.needsContact && !r.included && (
                   <a href={r.needsContact} className="shrink-0 text-xs text-amber-700 hover:underline dark:text-amber-400">
-                    Needs a phone number
+                    {r.needsWhat ?? "Needs a phone number"}
                   </a>
                 )}
                 {positionsEnabled && (

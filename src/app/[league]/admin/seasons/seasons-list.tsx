@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { contactRules } from "@/lib/contact-rules";
 import { HideWhilePending } from "@/components/undo-later";
 import { captainContactProblems, loadSeasonData, seasonDates, seasonProblems } from "@/lib/seasons";
 import type { requireLeagueAdmin } from "@/lib/auth";
@@ -28,6 +29,7 @@ export async function SeasonsList({ league, seasons, supabase }: { league: Leagu
             supabase,
             data.teams.map((t) => t.captain_player_id),
             data.players,
+            contactRules(league),
           );
           return [s.id, [...seasonProblems(data), ...contacts]] as const;
         }),

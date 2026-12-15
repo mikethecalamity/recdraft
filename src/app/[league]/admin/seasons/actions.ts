@@ -1,5 +1,6 @@
 "use server";
 
+import { contactRules, missingContact, needsText, type ContactRules } from "@/lib/contact-rules";
 import { TEAM_COLORS } from "@/lib/roster-sheet";
 import { newToken } from "@/lib/token";
 import { accountFullName } from "@/lib/account-name";
@@ -247,6 +248,7 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
       supabase,
       data.teams.map((t) => t.captain_player_id),
       data.players,
+      contactRules(league),
     )),
   ];
   if (problems.length) return { error: problems[0] };
@@ -367,9 +369,8 @@ export async function setRosterPlayer(
   if (!player.is_active && !onRoster.data) return { error: "They're inactive. Mark them active on the Players page first." };
 
   const { data: contact } = await db.from("player_contacts").select("phone, email").eq("player_id", playerId).maybeSingle();
-  if (!contact?.phone?.trim()) {
-    return { error: "Add their phone number on the Players page before checking them in." };
-  }
+  const missing = missingContact(contactRules(league), "player", contact);
+  if (missing.length) return { error: `Add ${needsText(missing)} on the Players page before checking them in.` };
 
   if (positionId) {
     const { data: pos } = await db.from("positions").select("id").eq("id", positionId).eq("league_id", league.id).maybeSingle();
@@ -389,6 +390,7 @@ type Ctx = {
   status: string;
   captainOnTeam: boolean;
   archived: boolean;
+  contactRules: ContactRules;
 };
 
 async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
@@ -402,6 +404,7 @@ async function seasonCtx(leagueSlug: string, seasonSlug: string): Promise<Ctx> {
     status: s.status,
     captainOnTeam: s.captain_on_team,
     archived: !!s.archived_at,
+    contactRules: contactRules(league),
   };
 }
 
@@ -578,11 +581,10 @@ export async function saveTeam(
   if (!roundOk(input.captainRound, ctx.rounds)) return { error: `Round must be 1–${ctx.rounds}.` };
   // Captains who play are season players: they come from the roster. Coaches can be anyone.
   if (!renameOnly) {
-    const missing = await captainContactProblems(createAdminClient(), [player.id], new Map());
+    const { data: c } = await createAdminClient().from("player_contacts").select("phone, email").eq("player_id", player.id).maybeSingle();
+    const missing = missingContact(ctx.contactRules, "captain", c);
     if (missing.length)
-      return {
-        error: `Add a phone number for ${player.first_name} on the Players page first: captains get their login link by text (or email, if they have one).`,
-      };
+      return { error: `Add ${needsText(missing)} for ${player.first_name} on the Players page first (this league needs it for captains).` };
   }
   if (!renameOnly && ctx.captainOnTeam && !(await onRoster(ctx.seasonId, player.id))) {
     return { error: "Check them into the Roster first (captains play on their team this season)." };
@@ -812,7 +814,7 @@ export async function fillRoster(
     .returns<{ player_id: string; position_id: string | null }[]>();
   if (!source?.length) return { error: "That season has no players checked in." };
 
-  // Only players with a phone number can be checked in
+  // Only players with the contact info the league needs can be checked in
   const { data: contacts } = await db
     .from("player_contacts")
     .select("player_id, phone, email")
@@ -821,7 +823,9 @@ export async function fillRoster(
       source.map((r) => r.player_id),
     )
     .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
-  const reachable = new Set((contacts ?? []).filter((c) => c.phone?.trim()).map((c) => c.player_id));
+  const rules = contactRules(league);
+  const byPlayer = new Map((contacts ?? []).map((c) => [c.player_id, c]));
+  const reachable = new Set(source.map((r) => r.player_id).filter((id) => !missingContact(rules, "player", byPlayer.get(id)).length));
   // Inactive players stay behind (unless they're this season's captain or package deal)
   const { data: inactiveRows } = await db
     .from("players")
