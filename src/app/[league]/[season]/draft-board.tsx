@@ -15,7 +15,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { boardVersion, guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
 import { openMyOwnMock } from "../admin/seasons/actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
@@ -102,7 +102,10 @@ export function DraftBoard({
   const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
 
   // Private seasons don't send live updates to non-admins: check every few seconds while drafting
-  useLiveRefresh(season.id, data.poll ? (season.status === "drafting" ? 4_000 : 15_000) : 30_000);
+  // While drafting: a quick "anything changed?" check every few seconds (live updates usually arrive first);
+  // otherwise a full reload every 15s (private) or 30s as a safety net
+  const drafting = season.status === "drafting";
+  useLiveRefresh(season.id, drafting ? 5_000 : data.poll ? 15_000 : 30_000, drafting);
   // Live draft: a dot by each team shows whether its captain has the board open
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
@@ -423,13 +426,20 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   return live ? online : new Set();
 }
 
-function useLiveRefresh(seasonId: string, everyMs: number) {
+function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean) {
   const router = useRouter();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
+    // A pick sets off a burst of changes (the pick, the clock, forced picks): wait a moment so it's one reload,
+    // and leave at least 0.7s between reloads so a busy draft doesn't stack them up
+    let lastRun = 0;
     const refresh = () => {
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => router.refresh(), 250);
+      const wait = Math.max(250, 700 - (Date.now() - lastRun));
+      timer.current = setTimeout(() => {
+        lastRun = Date.now();
+        router.refresh();
+      }, wait);
     };
     const supabase = createClient();
     const channel = supabase
@@ -444,17 +454,29 @@ function useLiveRefresh(seasonId: string, everyMs: number) {
       // Trades (only captains and admins receive these)
       .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, refresh)
       .subscribe();
-    // Catch up after a phone wakes up or a tab comes back, and every 30s as a safety net
+    // Catch up after a phone wakes up or a tab comes back, and check every few seconds as a safety net.
+    // The check is a tiny fingerprint; the whole board only reloads when it changed.
+    let last = "";
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      if (!fingerprint) return refresh();
+      try {
+        const v = await boardVersion(seasonId);
+        if (last && v && v !== last) refresh();
+        last = v || last;
+      } catch {}
+    };
+    if (fingerprint) void check();
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
-    const poll = setInterval(() => document.visibilityState === "visible" && refresh(), everyMs);
+    const poll = setInterval(check, everyMs);
     return () => {
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [seasonId, router, everyMs]);
+  }, [seasonId, router, everyMs, fingerprint]);
 }
 
 type ColorOf = (playerId: string | null) => string | undefined;

@@ -21,25 +21,30 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
   if (!user) return { userId: null, email: null, isAdmin: false, captainOf: [] };
 
   const supabase = await createClient();
-  const { data: admin } = await supabase
-    .from("league_admins")
-    .select("user_id, player_id")
-    .eq("league_id", leagueId)
-    .eq("user_id", user.id)
-    .maybeSingle<{ user_id: string; player_id: string | null }>();
+  const email = user.email?.toLowerCase() ?? null;
+  // Admin check and captain match together (one trip, not two)
+  const [{ data: admin }, { data: contacts }] = await Promise.all([
+    supabase
+      .from("league_admins")
+      .select("user_id, player_id")
+      .eq("league_id", leagueId)
+      .eq("user_id", user.id)
+      .maybeSingle<{ user_id: string; player_id: string | null }>(),
+    email && teams.length
+      ? // Contact info is private, so read it with the server key
+        createAdminClient()
+          .from("player_contacts")
+          .select("player_id, email")
+          .in(
+            "player_id",
+            teams.map((t) => t.captain_player_id),
+          )
+          .returns<{ player_id: string; email: string | null }[]>()
+      : Promise.resolve({ data: [] as { player_id: string; email: string | null }[] }),
+  ]);
 
   let captainOf: string[] = [];
-  const email = user.email?.toLowerCase() ?? null;
   if (email && teams.length) {
-    // Contact info is private, so read it with the server key
-    const { data: contacts } = await createAdminClient()
-      .from("player_contacts")
-      .select("player_id, email")
-      .in(
-        "player_id",
-        teams.map((t) => t.captain_player_id),
-      )
-      .returns<{ player_id: string; email: string | null }[]>();
     const emailOf = new Map((contacts ?? []).map((c) => [c.player_id, c.email]));
     // Their email, or the stand-in login of a captain with none
     captainOf = teams.filter((t) => captainLoginEmail(t.captain_player_id, emailOf.get(t.captain_player_id)) === email).map((t) => t.id);
@@ -50,8 +55,10 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
     captainOf = teams.filter((t) => t.captain_player_id === admin.player_id).map((t) => t.id);
   }
 
+  // League admins don't need the site-admin check
+  if (admin) return { userId: user.id, email, isAdmin: true, captainOf };
   const { isSiteAdmin } = await import("./site-admin");
-  return { userId: user.id, email, isAdmin: !!admin || (await isSiteAdmin(user)), captainOf };
+  return { userId: user.id, email, isAdmin: await isSiteAdmin(user), captainOf };
 }
 
 export interface CaptainDraft {

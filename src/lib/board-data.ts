@@ -189,10 +189,15 @@ export async function loadBoard(
 ): Promise<BoardData> {
   // Look the season up with the server key, then decide who may see it
   const admin = createAdminClient();
-  const { data: league } = await admin.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
-  if (!league) notFound();
-  const { data: season } = await admin.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).maybeSingle<Season>();
-  if (!season) notFound();
+  // League and season in one trip (live drafts refresh this a lot)
+  const { data: row } = await admin
+    .from("seasons")
+    .select("*, leagues!inner(*)")
+    .eq("slug", seasonSlug)
+    .eq("leagues.slug", leagueSlug)
+    .maybeSingle<Season & { leagues: League }>();
+  if (!row) notFound();
+  const { leagues: league, ...season } = row;
 
   // Private league or season: admins, this season's captains, and anyone with its board link
   const hidden = league.is_private || season.is_private;
@@ -216,27 +221,86 @@ export async function loadBoard(
     for (const [id, p] of data.players) data.players.set(id, { ...p, last_name: lastInitial(p.last_name) });
     data.roster = data.roster.map((r) => (r.display_name ? { ...r, display_name: shortName(r.display_name) } : r));
   }
-  const [{ data: fields }, { data: seasons }] = await Promise.all([
-    supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
-    supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
-  ]);
+  // Start the lookups that don't depend on anything below now; each is awaited where it's used
+  const officialP = data.teams.length ? loadOfficialMock(season) : Promise.resolve(null);
+  const captainP = viewer.captainOf.length ? loadCaptainData(viewer.captainOf, data) : Promise.resolve(null);
+  const tradesP =
+    viewer.isAdmin || viewer.captainOf.length
+      ? createAdminClient()
+          .from("trades")
+          .select("id, status, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
+          .eq("season_id", season.id)
+          .order("created_at", { ascending: false })
+          .returns<
+            {
+              id: string;
+              status: TradeView["status"];
+              from_team_id: string;
+              to_team_id: string;
+              created_at: string;
+              trade_players: { player_id: string; from_team_id: string }[];
+            }[]
+          >()
+      : null;
+  const approvedP = createAdminClient()
+    .from("trades")
+    .select("id, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
+    .eq("season_id", season.id)
+    .eq("status", "approved")
+    .order("created_at")
+    .returns<
+      {
+        id: string;
+        from_team_id: string;
+        to_team_id: string;
+        created_at: string;
+        trade_players: { player_id: string; from_team_id: string }[];
+      }[]
+    >();
+  const textingP = viewer.isAdmin ? textingStatus() : Promise.resolve(null);
+  const captainContactsP = viewer.isAdmin
+    ? createAdminClient()
+        .from("player_contacts")
+        .select("player_id, phone, email")
+        .in(
+          "player_id",
+          data.teams.map((t) => t.captain_player_id),
+        )
+        .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
+    : null;
+  const sponsorsP = loadSponsors(supabase, league.id, season);
 
   const rosterIds = new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)]);
   const ids = [...rosterIds];
-  const { data: links } = ids.length
-    ? await supabase
-        .from("season_links")
-        .select("season_id, player_id, partner_id")
-        .in("player_id", ids)
-        .returns<{ season_id: string; player_id: string; partner_id: string }[]>()
-    : { data: [] };
-  const { data: history } = rosterIds.size
-    ? await supabase
-        .from("draft_history")
-        .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
-        .in("player_id", [...rosterIds])
-        .returns<
-          {
+  // Everything that only needs the season's data, in one round of trips
+  const [{ data: fields }, { data: seasons }, { data: links }, { data: history }] = await Promise.all([
+    supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
+    supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
+    ids.length
+      ? supabase
+          .from("season_links")
+          .select("season_id, player_id, partner_id")
+          .in("player_id", ids)
+          .returns<{ season_id: string; player_id: string; partner_id: string }[]>()
+      : Promise.resolve({ data: [] as { season_id: string; player_id: string; partner_id: string }[] }),
+    ids.length
+      ? supabase
+          .from("draft_history")
+          .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
+          .in("player_id", ids)
+          .returns<
+            {
+              player_id: string;
+              season_id: string;
+              round: number | null;
+              overall: number | null;
+              position_id: string | null;
+              team_name: string | null;
+              is_captain: boolean;
+            }[]
+          >()
+      : Promise.resolve({
+          data: [] as {
             player_id: string;
             season_id: string;
             round: number | null;
@@ -244,9 +308,9 @@ export async function loadBoard(
             position_id: string | null;
             team_name: string | null;
             is_captain: boolean;
-          }[]
-        >()
-    : { data: [] };
+          }[],
+        }),
+  ]);
   const teamInfo = await historyTeams(supabase, [...new Set((history ?? []).map((h) => h.season_id))]);
   const seasonOrder = [...(seasons ?? [])].sort(compareSeasons);
   const seasonIndex = new Map(seasonOrder.map((s, i) => [s.id, i]));
@@ -321,7 +385,7 @@ export async function loadBoard(
     board = { ...shape, grid: shape.grid.map((row) => row.map((c) => ({ ...c, playerId: null, marker: null }))) };
   }
   // The official mock (a promoted personal mock, or the season's own); private details stay server-side
-  const mockRow = data.teams.length ? await loadOfficialMock(season) : null;
+  const mockRow = await officialP;
   let mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;
@@ -375,24 +439,10 @@ export async function loadBoard(
       }
     : null;
 
-  const captain = viewer.captainOf.length ? await loadCaptainData(viewer.captainOf, data) : null;
+  const captain = await captainP;
   let trades: TradeView[] | null = null;
-  if (viewer.isAdmin || viewer.captainOf.length) {
-    const { data: rows } = await createAdminClient()
-      .from("trades")
-      .select("id, status, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
-      .eq("season_id", season.id)
-      .order("created_at", { ascending: false })
-      .returns<
-        {
-          id: string;
-          status: TradeView["status"];
-          from_team_id: string;
-          to_team_id: string;
-          created_at: string;
-          trade_players: { player_id: string; from_team_id: string }[];
-        }[]
-      >();
+  if (tradesP) {
+    const { data: rows } = await tradesP;
     trades = (rows ?? []).map((t) => ({
       id: t.id,
       status: t.status,
@@ -404,21 +454,7 @@ export async function loadBoard(
     }));
   }
   // Approved trades for everyone (the trades table itself is only for captains and admins)
-  const { data: approved } = await createAdminClient()
-    .from("trades")
-    .select("id, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
-    .eq("season_id", season.id)
-    .eq("status", "approved")
-    .order("created_at")
-    .returns<
-      {
-        id: string;
-        from_team_id: string;
-        to_team_id: string;
-        created_at: string;
-        trade_players: { player_id: string; from_team_id: string }[];
-      }[]
-    >();
+  const { data: approved } = await approvedP;
   const pickOf = new Map(data.picks.map((p) => [p.player_id, p.overall]));
   const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
   const tradeHistory: TradeSummary[] = (approved ?? []).map((t) => {
@@ -460,16 +496,9 @@ export async function loadBoard(
 
   let captainContacts: BoardData["captainContacts"] = null;
   // Admins: whether Send captain links can text (Twilio campaign approved)
-  const texting = viewer.isAdmin ? await textingStatus() : null;
-  if (viewer.isAdmin) {
-    const { data: rows } = await createAdminClient()
-      .from("player_contacts")
-      .select("player_id, phone, email")
-      .in(
-        "player_id",
-        data.teams.map((t) => t.captain_player_id),
-      )
-      .returns<{ player_id: string; phone: string | null; email: string | null }[]>();
+  const texting = await textingP;
+  if (captainContactsP) {
+    const { data: rows } = await captainContactsP;
     const byPlayer = new Map((rows ?? []).map((r) => [r.player_id, r]));
     captainContacts = [...data.teams]
       .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99))
@@ -598,7 +627,7 @@ export async function loadBoard(
     poll: hidden && !viewer.isAdmin,
     viaShareLink,
     pendingDeal,
-    sponsors: (await loadSponsors(supabase, league.id, season)).map(toSponsor),
+    sponsors: (await sponsorsP).map(toSponsor),
     tradeHistory,
     contacts,
     earlierSeasons: seasonOrder
