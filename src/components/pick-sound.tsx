@@ -90,13 +90,14 @@ export function pop() {
 export function usePickSound({
   captain,
   lastPick,
-  mine,
+  myPicks = 0,
   myTurn = false,
   live,
 }: {
   captain: boolean;
   lastPick: number;
-  mine: boolean;
+  /** How many picks this captain's team has: going up means their pick went in (even if auto-filled picks land after it) */
+  myPicks?: number;
   /** Captains: it's their pick now (a chime when that starts) */
   myTurn?: boolean;
   live: boolean;
@@ -133,12 +134,13 @@ export function usePickSound({
     return () => window.removeEventListener("pointerdown", unlock);
   }, []);
 
-  const seen = useRef(lastPick);
+  const seen = useRef({ lastPick, myPicks });
   useEffect(() => {
     const before = seen.current;
-    seen.current = lastPick;
-    if (!live || lastPick <= before || mode === "off") return;
-    const play = mine ? pop : mode === "all" ? bigReveal : null;
+    seen.current = { lastPick, myPicks };
+    if (!live || lastPick <= before.lastPick || mode === "off") return;
+    // Their own pick: the pop, even when other picks (like the draft's last forced ones) landed right after it
+    const play = myPicks > before.myPicks ? pop : mode === "all" ? bigReveal : null;
     if (!play) return;
     const c = audio();
     if (!c || c.state !== "running") {
@@ -147,7 +149,7 @@ export function usePickSound({
       return () => clearTimeout(t);
     }
     play();
-  }, [lastPick, mine, live, mode]);
+  }, [lastPick, myPicks, live, mode]);
 
   // Captains: a chime when their turn comes up (not on load, and only once per turn)
   const wasMyTurn = useRef(myTurn);

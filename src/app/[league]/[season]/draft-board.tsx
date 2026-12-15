@@ -137,7 +137,7 @@ export function DraftBoard({
   const sound = usePickSound({
     captain: captainView,
     lastPick: last?.overall ?? 0,
-    mine: !!last && data.viewer.captainOf.includes(last.teamId),
+    myPicks: board?.recent.filter((c) => data.viewer.captainOf.includes(c.teamId)).length ?? 0,
     myTurn: !!clock && data.viewer.captainOf.includes(clock.teamId),
     live: !preview && (season.status === "drafting" || season.status === "complete"),
   });
