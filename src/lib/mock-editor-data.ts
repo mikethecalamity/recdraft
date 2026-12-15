@@ -52,7 +52,8 @@ export function editorData(data: SeasonData, sort: NameSort, row: { team_order: 
           color: pos?.color,
           note: pos?.name,
           locked: lockedIds.has(id),
-          marker: captains.has(id) ? ("captain" as const) : ("deal" as const),
+          // Only players who stay put get a ★ or 🔗 (everyone else: none)
+          ...(lockedIds.has(id) ? { marker: captains.has(id) ? ("captain" as const) : ("deal" as const) } : {}),
         },
       ];
     }),

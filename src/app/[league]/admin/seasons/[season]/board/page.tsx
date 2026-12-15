@@ -41,7 +41,12 @@ async function Edit({ params }: { params: PageProps<"/[league]/admin/seasons/[se
   const players = Object.fromEntries(
     Object.keys(placement).map((id) => {
       const pos = season.positions_enabled ? positions.get(positionOf.get(id) ?? "") : undefined;
-      const marker = data.teams.some((t) => t.captain_player_id === id) ? ("captain" as const) : ("deal" as const);
+      // Only players who stay put get a ★ or 🔗
+      const marker = !lockedPlayers.has(id)
+        ? undefined
+        : data.teams.some((t) => t.captain_player_id === id)
+          ? ("captain" as const)
+          : ("deal" as const);
       const p = data.players.get(id);
       const sortKey = nameKey(p?.first_name ?? "", p?.last_name ?? "", nameSortOf(league));
       return [id, { name: playerName(p), sortKey, color: pos?.color, note: pos?.name, locked: lockedPlayers.has(id), marker }];
