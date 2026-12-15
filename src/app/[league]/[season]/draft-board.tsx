@@ -1,5 +1,6 @@
 "use client";
 
+import { SoundButton, usePickSound } from "@/components/pick-sound";
 import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
@@ -128,6 +129,14 @@ export function DraftBoard({
   };
 
   const last = board?.recent[0];
+  // Draft-night sounds: a fanfare per pick on the board; captains hear a pop for their own
+  const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
+  const sound = usePickSound({
+    captain: captainView,
+    lastPick: last?.overall ?? 0,
+    mine: !!last && data.viewer.captainOf.includes(last.teamId),
+    live: !preview && (season.status === "drafting" || season.status === "complete"),
+  });
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
 
   return (
@@ -200,6 +209,7 @@ export function DraftBoard({
           {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
           {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
           <DraftClock data={data} />
+          {season.status === "drafting" && !preview && <SoundButton captain={captainView} {...sound} />}
         </div>
         {preview && (
           <div className="col-span-2 text-sm text-neutral-500 sm:col-span-1 sm:justify-self-end sm:text-right">

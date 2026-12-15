@@ -143,6 +143,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Old seasons keep their sponsors: league sponsors are copied into a season when it's locked or archived (logos already copy at creation)
 - [x] Undo bar for deleting players, seasons and Others mock drafts (the delete runs after ~6 seconds)
 - [ ] Undo bar for the other deletes too (captains, package deals, sponsors, admins, positions, custom fields)
+- [x] Draft-night sounds: Big reveal per pick on the board, a pop for a captain's own pick, bell button (captains: Off / My picks / All picks)
 - [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
       decide whether to allow it, merge them, or count only one toward xRank
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);

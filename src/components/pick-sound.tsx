@@ -1,0 +1,195 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * Draft-night sounds, made in the browser (no files):
+ * - Big reveal (four notes up into a held chord) on the board for each pick
+ * - Pop for a captain's own pick
+ *
+ * The board (public, admins): Sound on / off, on by default.
+ * Captain links: Off / My picks (default: just their pop) / All picks (big reveal for everyone else's too).
+ * Browsers only play sound after the page is tapped once, so until then a small hint says so.
+ */
+
+type Mode = "off" | "mine" | "all";
+const KEY = { board: "recdraft:sound:board", captain: "recdraft:sound:captain" };
+
+let ctx: AudioContext | null = null;
+function audio() {
+  if (!ctx) {
+    const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!A) return null;
+    ctx = new A();
+  }
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+  return ctx;
+}
+
+function tone(c: AudioContext, f: number, start: number, dur: number, type: OscillatorType, vol: number) {
+  const o = c.createOscillator();
+  const g = c.createGain();
+  const t = c.currentTime + 0.02 + start;
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(c.destination);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+  return { o, t };
+}
+
+const C5 = 523.25,
+  E5 = 659.25,
+  G5 = 783.99,
+  C6 = 1046.5;
+
+export function bigReveal() {
+  const c = audio();
+  if (!c) return;
+  [C5, E5, G5, C6].forEach((f, i) => tone(c, f, i * 0.09, 0.3, "triangle", 0.25));
+  [C5, E5, G5, C6].forEach((f) => tone(c, f, 0.38, 1.1, "triangle", 0.14));
+}
+
+export function pop() {
+  const c = audio();
+  if (!c) return;
+  const { o, t } = tone(c, 600, 0, 0.14, "sine", 0.5);
+  o.frequency.exponentialRampToValueAtTime(1200, t + 0.08);
+}
+
+/**
+ * Plays the right sound when a new pick lands (not on the first load, not for an undo), and gives
+ * the button its state. `lastPick` is the newest pick's number; `mine` says whether it's this captain's.
+ */
+export function usePickSound({ captain, lastPick, mine, live }: { captain: boolean; lastPick: number; mine: boolean; live: boolean }) {
+  const key = captain ? KEY.captain : KEY.board;
+  const fallback: Mode = captain ? "mine" : "all";
+  const [mode, setMode] = useState<Mode>(fallback);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(key) as Mode | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring a browser-only setting after hydration
+      if (saved === "off" || saved === "all" || (captain && saved === "mine")) setMode(saved);
+    } catch {}
+  }, [key, captain]);
+  const choose = (m: Mode) => {
+    setMode(m);
+    try {
+      window.localStorage.setItem(key, m);
+    } catch {}
+    if (m !== "off") {
+      audio();
+      setLocked(false);
+    }
+  };
+
+  // Browsers need one tap before any sound: unlock on the first one
+  useEffect(() => {
+    const unlock = () => {
+      audio();
+      setLocked(false);
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
+  const seen = useRef(lastPick);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = lastPick;
+    if (!live || lastPick <= before || mode === "off") return;
+    const play = mine ? pop : mode === "all" ? bigReveal : null;
+    if (!play) return;
+    const c = audio();
+    if (!c || c.state !== "running") {
+      // Sound isn't allowed until a tap: show the hint (after this render)
+      const t = setTimeout(() => setLocked(true), 0);
+      return () => clearTimeout(t);
+    }
+    play();
+  }, [lastPick, mine, live, mode]);
+
+  return { mode, choose, locked };
+}
+
+/** The sound button (top of the board): a bell, with a small menu on captain links */
+export function SoundButton({
+  captain,
+  mode,
+  choose,
+  locked,
+}: {
+  captain: boolean;
+  mode: Mode;
+  choose: (m: Mode) => void;
+  locked: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const on = mode !== "off";
+  const label = !on ? "Sound off" : captain ? (mode === "mine" ? "Sound: my picks" : "Sound: all picks") : "Sound on";
+  const options: [Mode, string, string][] = [
+    ["off", "Off", "No sounds"],
+    ["mine", "My picks", "A pop when your pick goes in"],
+    ["all", "All picks", "Plus a fanfare for everyone else's picks"],
+  ];
+  return (
+    <div ref={ref} className="relative flex items-center gap-2">
+      {locked && on && (
+        <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900 sm:inline dark:bg-amber-900/40 dark:text-amber-200">
+          Tap anywhere to turn on sound
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup={captain ? "menu" : undefined}
+        aria-expanded={captain ? open : undefined}
+        onClick={() => (captain ? setOpen((o) => !o) : choose(on ? "off" : "all"))}
+        className={`flex h-9 w-9 items-center justify-center rounded-full border text-base ${
+          on ? "border-emerald-600 text-emerald-700 dark:text-emerald-400" : "border-neutral-300 text-neutral-400 dark:border-neutral-700"
+        } ${locked && on ? "animate-pulse" : ""}`}
+      >
+        {on ? "🔔" : "🔕"}
+      </button>
+      {open && captain && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1 w-64 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 text-left shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          {options.map(([m, title, hint]) => (
+            <button
+              key={m}
+              type="button"
+              role="menuitemradio"
+              aria-checked={mode === m}
+              onClick={() => {
+                choose(m);
+                setOpen(false);
+              }}
+              className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            >
+              <span className="w-4 text-emerald-600">{mode === m ? "✓" : ""}</span>
+              <span>
+                <span className="block font-medium">{title}</span>
+                <span className="block text-xs text-neutral-500">{hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
