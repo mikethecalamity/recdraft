@@ -10,15 +10,69 @@ import { signOut } from "../admin/actions";
 import { accountFullName, accountName } from "@/lib/account-name";
 import { createClient } from "@/lib/supabase/server";
 import { PasswordInput } from "@/components/password-input";
+import { captainAccount } from "@/lib/captain-account";
 
 export const metadata = { title: "Account" };
 
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
+    <Suspense
+      fallback={
+        <Page title="Account">
+          <p className="text-neutral-500">Loading…</p>
+        </Page>
+      }
+    >
+      <AccountFor searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+/** Captains (signed in by their link, no password) get a plain "who you're logged in as"; admins the full page */
+async function AccountFor({ searchParams }: { searchParams: PageProps<"/account">["searchParams"] }) {
+  const user = await requireUser();
+  const captain = await captainAccount(user);
+  if (captain) {
+    return (
+      <Page title="Account" back={captain.boards[0] ? { href: captain.boards[0].href, label: "Draft board" } : undefined}>
+        <Card title="You're logged in as">
+          <div className="space-y-1">
+            <p className="text-lg font-semibold">{captain.name}</p>
+            <p className="text-sm text-neutral-500">{captain.email ?? "No email on file"}</p>
+          </div>
+          <p className="text-sm text-neutral-500">
+            You&apos;re signed in through your captain link, so there&apos;s no password to manage. To change your name or contact info, ask
+            your league admin.
+          </p>
+          {captain.boards.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Captain of</p>
+              <ul className="space-y-1 text-sm">
+                {captain.boards.map((b) => (
+                  <li key={b.href}>
+                    <a href={b.href} className="text-emerald-700 hover:underline dark:text-emerald-400">
+                      {b.label} →
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Card>
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="w-full rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-100 sm:w-auto dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Sign out
+          </button>
+        </form>
+      </Page>
+    );
+  }
+  return (
     <Page title="Account" back={{ href: "/admin", label: "Your leagues" }}>
-      <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
-        <Account searchParams={searchParams} />
-      </Suspense>
+      <Account searchParams={searchParams} />
     </Page>
   );
 }
