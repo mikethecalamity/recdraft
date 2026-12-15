@@ -1,5 +1,6 @@
 "use server";
 
+import { after as runAfter } from "next/server";
 import { newToken } from "@/lib/token";
 import { tradeApprovalOf } from "@/lib/trade-approval";
 import { tooSimilarTeamName } from "@/lib/team-names";
@@ -66,10 +67,15 @@ const playerName = (data: Awaited<ReturnType<typeof loadSeasonData>>, id: string
 async function loadForPick(leagueSlug: string, seasonSlug: string) {
   // Writes go through the server key after the checks below
   const db = createAdminClient();
-  const { data: league } = await db.from("leagues").select("*").eq("slug", leagueSlug).maybeSingle<League>();
-  if (!league) return null;
-  const { data: season } = await db.from("seasons").select("*").eq("league_id", league.id).eq("slug", seasonSlug).maybeSingle<Season>();
-  if (!season) return null;
+  // League and season in one trip (picks need to be quick)
+  const { data: row } = await db
+    .from("seasons")
+    .select("*, leagues!inner(*)")
+    .eq("slug", seasonSlug)
+    .eq("leagues.slug", leagueSlug)
+    .maybeSingle<Season & { leagues: League }>();
+  if (!row) return null;
+  const { leagues: league, ...season } = row;
   const data = await loadSeasonData(db, season);
   const picks = data.picks.map((p) => ({
     overall: p.overall,
@@ -130,7 +136,9 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   const drafted = new Set(picks.map((p) => p.playerId));
   const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
   let after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
-  await prunePriorityLists(db, data, after, slot.teamId, [playerId, ...partners]);
+  // Tidying priority lists can wait until the captain has their answer (lists skip drafted players anyway)
+  const prune = after;
+  runAfter(() => prunePriorityLists(db, data, prune, slot.teamId, [playerId, ...partners]));
 
   // Partners that fill exactly the team's other open spots: nothing to choose, so place them now
   const made = new Set(after.map((p) => p.overall));
@@ -178,7 +186,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     await resetClock(db, season);
   }
   refresh();
-  await logBoard(ctx, viewer, "pick", { player: playerName(data, playerId), overall: slot.overall }, slot.teamId);
+  runAfter(() => logBoard(ctx, viewer, "pick", { player: playerName(data, playerId), overall: slot.overall }, slot.teamId));
   return {};
 }
 

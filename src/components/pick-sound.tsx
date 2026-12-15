@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 /**
  * Draft-night sounds, made in the browser (no files):
  * - Big reveal (four notes up into a held chord) on the board for each pick
- * - Pop for a captain's own pick
+ * - Pop for a captain's own pick, and a chime when it becomes their turn
  *
  * The board (public, admins): Sound on / off, on by default.
  * Captain links: Off / My picks (default: just their pop) / All picks (big reveal for everyone else's too).
@@ -54,6 +54,14 @@ export function bigReveal() {
   [C5, E5, G5, C6].forEach((f) => tone(c, f, 0.38, 1.1, "triangle", 0.14));
 }
 
+/** A captain's turn: two soft notes up */
+export function chime() {
+  const c = audio();
+  if (!c) return;
+  tone(c, 880, 0, 0.6, "sine", 0.35);
+  tone(c, 1318.5, 0.12, 0.9, "sine", 0.3);
+}
+
 export function pop() {
   const c = audio();
   if (!c) return;
@@ -65,7 +73,20 @@ export function pop() {
  * Plays the right sound when a new pick lands (not on the first load, not for an undo), and gives
  * the button its state. `lastPick` is the newest pick's number; `mine` says whether it's this captain's.
  */
-export function usePickSound({ captain, lastPick, mine, live }: { captain: boolean; lastPick: number; mine: boolean; live: boolean }) {
+export function usePickSound({
+  captain,
+  lastPick,
+  mine,
+  myTurn = false,
+  live,
+}: {
+  captain: boolean;
+  lastPick: number;
+  mine: boolean;
+  /** Captains: it's their pick now (a chime when that starts) */
+  myTurn?: boolean;
+  live: boolean;
+}) {
   const key = captain ? KEY.captain : KEY.board;
   const fallback: Mode = captain ? "mine" : "all";
   const [mode, setMode] = useState<Mode>(fallback);
@@ -114,6 +135,17 @@ export function usePickSound({ captain, lastPick, mine, live }: { captain: boole
     play();
   }, [lastPick, mine, live, mode]);
 
+  // Captains: a chime when their turn comes up (not on load, and only once per turn)
+  const wasMyTurn = useRef(myTurn);
+  useEffect(() => {
+    const before = wasMyTurn.current;
+    wasMyTurn.current = myTurn;
+    if (!captain || !live || !myTurn || before || mode === "off") return;
+    const c = audio();
+    // After their own pop (a team picking twice in a row, like at a snake turn)
+    if (c?.state === "running") setTimeout(chime, 350);
+  }, [captain, myTurn, live, mode]);
+
   return { mode, choose, locked };
 }
 
@@ -141,7 +173,7 @@ export function SoundButton({
   const label = !on ? "Sound off" : captain ? (mode === "mine" ? "Sound: my picks" : "Sound: all picks") : "Sound on";
   const options: [Mode, string, string][] = [
     ["off", "Off", "No sounds"],
-    ["mine", "My picks", "A pop when your pick goes in"],
+    ["mine", "My picks", "A chime when it's your turn and a pop when your pick goes in"],
     ["all", "All picks", "Plus a fanfare for everyone else's picks"],
   ];
   return (

@@ -135,6 +135,7 @@ export function DraftBoard({
     captain: captainView,
     lastPick: last?.overall ?? 0,
     mine: !!last && data.viewer.captainOf.includes(last.teamId),
+    myTurn: !!clock && data.viewer.captainOf.includes(clock.teamId),
     live: !preview && (season.status === "drafting" || season.status === "complete"),
   });
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
