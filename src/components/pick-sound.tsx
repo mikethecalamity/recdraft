@@ -190,11 +190,11 @@ export function SoundButton({
         aria-haspopup={captain ? "menu" : undefined}
         aria-expanded={captain ? open : undefined}
         onClick={() => (captain ? setOpen((o) => !o) : choose(on ? "off" : "all"))}
-        className={`flex h-9 w-9 items-center justify-center rounded-full border text-base ${
+        className={`flex h-9 w-9 items-center justify-center rounded-full border ${
           on ? "border-emerald-600 text-emerald-700 dark:text-emerald-400" : "border-neutral-300 text-neutral-400 dark:border-neutral-700"
         } ${locked && on ? "animate-pulse" : ""}`}
       >
-        {on ? "🔔" : "🔕"}
+        <Bell off={!on} />
       </button>
       {open && captain && (
         <div
@@ -223,5 +223,34 @@ export function SoundButton({
         </div>
       )}
     </div>
+  );
+}
+
+/** A hollow outline bell (crossed out when off), drawn like the trophy */
+function Bell({ off }: { off: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className="h-[18px] w-[18px]"
+    >
+      {off ? (
+        <>
+          <path d="M9.346 5.353c.21 -.129 .428 -.246 .654 -.353a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3m-1 3h-13a4 4 0 0 0 2 -3v-3a6.996 6.996 0 0 1 1.273 -3.707" />
+          <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+          <path d="M3 3l18 18" />
+        </>
+      ) : (
+        <>
+          <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+          <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+        </>
+      )}
+    </svg>
   );
 }

@@ -15,7 +15,7 @@ import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { boardVersion, guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
 import { openMyOwnMock } from "../admin/seasons/actions";
 import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
@@ -105,7 +105,7 @@ export function DraftBoard({
   // While drafting: a quick "anything changed?" check every few seconds (live updates usually arrive first);
   // otherwise a full reload every 15s (private) or 30s as a safety net
   const drafting = season.status === "drafting";
-  useLiveRefresh(season.id, drafting ? 5_000 : data.poll ? 15_000 : 30_000, drafting);
+  useLiveRefresh(season.id, drafting ? 3_000 : data.poll ? 15_000 : 30_000, drafting);
   // Live draft: a dot by each team shows whether its captain has the board open
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
@@ -213,7 +213,6 @@ export function DraftBoard({
           {/* Captains: the guide video is always a tap away (even after "Don't show this again") */}
           {data.viewer.captainOf.length > 0 && !data.viewer.isAdmin && !season.archived && <CaptainGuideLink />}
           <DraftClock data={data} />
-          {season.status === "drafting" && !preview && <SoundButton captain={captainView} {...sound} />}
         </div>
         {preview && (
           <div className="col-span-2 text-sm text-neutral-500 sm:col-span-1 sm:justify-self-end sm:text-right">
@@ -225,6 +224,12 @@ export function DraftBoard({
         )}
         {board && !preview && (
           <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
+            {/* Sound on/off, off to the side of who's on the clock */}
+            {season.status === "drafting" && (
+              <div className="float-right ml-3">
+                <SoundButton captain={captainView} {...sound} />
+              </div>
+            )}
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
@@ -461,7 +466,10 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean)
       if (document.visibilityState !== "visible") return;
       if (!fingerprint) return refresh();
       try {
-        const v = await boardVersion(seasonId);
+        const res = await fetch(`/api/board-version?season=${seasonId}`, { cache: "no-store" });
+        const v = res.ok ? ((await res.json()) as { v: string }).v : "";
+        // The check itself failed: reload to be safe
+        if (!res.ok) return refresh();
         if (last && v && v !== last) refresh();
         last = v || last;
       } catch {}
