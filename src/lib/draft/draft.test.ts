@@ -17,6 +17,7 @@ import {
   shuffleDraftSlots,
   slugify,
   smsGroupLink,
+  stalePick,
   teamRoster,
   uniqueSlug,
   validatePick,
@@ -119,6 +120,22 @@ describe("pick order", () => {
     const order = buildPickOrder(volleyball());
     const picks = initialLockedPicks(order);
     expect(currentSlot(order, picks)).toMatchObject({ overall: 3, teamId: "t3" });
+  });
+
+  it("turns down a tap for a pick someone else just made, instead of sliding it onto the next pick", () => {
+    const order = buildPickOrder(volleyball());
+    const picks = initialLockedPicks(order);
+    // Both screens show pick #3 on the clock
+    expect(stalePick(3, currentSlot(order, picks))).toBe(false);
+    // The first tap lands; the second tap still says #3, but #4 is now on the clock for another team
+    picks.push({ overall: 3, round: 1, teamId: "t3", playerId: "h1" });
+    const next = currentSlot(order, picks)!;
+    expect(next.overall).toBeGreaterThan(3);
+    expect(stalePick(3, next)).toBe(true);
+    // Draft over: an old tap is stale too
+    expect(stalePick(3, null)).toBe(true);
+    // Older screens that don't send a pick number still work
+    expect(stalePick(undefined, next)).toBe(false);
   });
 
   it("without captains on teams, nothing is locked except package deals", () => {

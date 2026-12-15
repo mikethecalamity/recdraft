@@ -17,6 +17,8 @@ import {
   dealGroup,
   lastUndoablePick,
   openRounds,
+  STALE_PICK,
+  stalePick,
   validatePick,
   validateTrade,
 } from "@/lib/draft";
@@ -95,13 +97,18 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
  * or for any league admin. The draft engine checks turn and position limits,
  * and the database's unique constraints stop two picks landing at once.
  */
-export async function makePick(leagueSlug: string, seasonSlug: string, playerId: string): Promise<Result> {
+export async function makePick(leagueSlug: string, seasonSlug: string, playerId: string, sawOverall?: number | null): Promise<Result> {
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." };
   const { db, league, season, data, picks, order } = ctx;
   if (season.status !== "drafting") return { error: "The draft isn't running." };
 
   const slot = currentSlot(order, picks);
+  // The screen was showing an earlier pick that's since been made: don't let the tap land on the next one
+  if (stalePick(sawOverall, slot)) {
+    refresh();
+    return { error: STALE_PICK };
+  }
   if (!slot) return { error: "The draft is complete." };
 
   const viewer = await getViewer(league.id, data.teams);
@@ -129,7 +136,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   if (error) {
     refresh();
     return {
-      error: error.code === "23505" ? "That pick was just made by someone else. The board has been updated." : "Couldn't save the pick.",
+      error: error.code === "23505" ? STALE_PICK : "Couldn't save the pick.",
     };
   }
 

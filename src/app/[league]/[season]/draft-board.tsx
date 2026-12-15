@@ -77,12 +77,14 @@ export function DraftBoard({
   // While this screen's own pick is on its way, live updates about it don't need a reload (its answer brings one)
   const picking = useRef(false);
   const draft = (playerId: string) => {
+    // The pick this screen is showing; the server turns the tap down if that pick has just been made
+    const saw = served.board?.onClock?.overall ?? null;
     setPickError(null);
     picking.current = true;
     startPick(async () => {
       showPending(playerId);
       try {
-        const r = await makePick(served.league.slug, served.season.slug, playerId);
+        const r = await makePick(served.league.slug, served.season.slug, playerId, saw);
         if (r.error) setPickError(r.error);
       } finally {
         setTimeout(() => (picking.current = false), 800);

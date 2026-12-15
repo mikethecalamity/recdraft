@@ -112,6 +112,18 @@ function canTeamTakeOne(setup: SeasonSetup, picks: Pick[], teamId: Id, playerId:
   return { ok: true };
 }
 
+export const STALE_PICK = "That pick was just made. The board has been updated.";
+
+/**
+ * A tap is for the pick the screen was showing. If that pick is no longer the one on the clock
+ * (someone else just made it), the tap must not slide onto the next pick. Old screens that don't
+ * send a number are let through.
+ */
+export function stalePick(sawOverall: number | null | undefined, slot: Slot | null): boolean {
+  if (sawOverall == null) return false;
+  return !slot || slot.overall !== sawOverall;
+}
+
 /** Validate a live pick: right team on the clock, and the player is allowed. */
 export function validatePick(setup: SeasonSetup, order: Slot[], picks: Pick[], teamId: Id, playerId: Id): Result & { slot?: Slot } {
   const slot = currentSlot(order, picks);
