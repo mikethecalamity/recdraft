@@ -338,6 +338,27 @@ describe("auto-fill when there's only one possible pick", () => {
     ]);
   });
 
+  it("waits for the team's turn before placing the only player that fits it", () => {
+    // Linear, 4 rounds: t1 fills its hitters, leaving s1 as the only setter and t1 the only team that can take one
+    const setup = { ...tiny(4, { c1: H, c2: S, s1: S, h1: H, h2: H, h3: H, h4: H, h5: H }, { [H]: 3, [S]: 1 }) };
+    setup.settings = { ...setup.settings, format: "linear" as typeof setup.settings.format };
+    const order = buildPickOrder(setup);
+    const picks = [
+      ...initialLockedPicks(order),
+      { overall: 3, round: 2, teamId: "t1", playerId: "h1" },
+      { overall: 4, round: 2, teamId: "t2", playerId: "h2" },
+      { overall: 5, round: 3, teamId: "t1", playerId: "h3" },
+    ];
+    // t2 is on the clock with a real choice (h4 or h5): s1 isn't placed on t1 yet
+    expect(forcedPicks(setup, order, picks)).toEqual([]);
+    // Once t2 picks, it's t1's turn: now s1 goes in, and t2's last spot gets the last hitter
+    const next = [...picks, { overall: 6, round: 3, teamId: "t2", playerId: "h4" }];
+    expect(forcedPicks(setup, order, next).map((p) => [p.overall, p.playerId])).toEqual([
+      [7, "s1"],
+      [8, "h5"],
+    ]);
+  });
+
   it("leaves real choices alone", () => {
     // t1 could take the pair or a single: nothing forced
     const setup = tiny(3, { c1: H, c2: H, a: H, b: H, x: H, y: H }, {}, [["a", "b"]]);
@@ -534,6 +555,11 @@ describe("defaultTeamNames", () => {
     ).toEqual(["Team NateM", "Team NateG", "Team Sam"]);
   });
   it("uses the whole last name when initials match too", () => {
-    expect(defaultTeamNames([{ first: "nate", last: "Mensch" }, { first: "Nate ", last: "Miller" }])).toEqual(["Team nateMensch", "Team NateMiller"]);
+    expect(
+      defaultTeamNames([
+        { first: "nate", last: "Mensch" },
+        { first: "Nate ", last: "Miller" },
+      ]),
+    ).toEqual(["Team nateMensch", "Team NateMiller"]);
   });
 });

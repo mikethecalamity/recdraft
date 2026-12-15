@@ -201,7 +201,8 @@ function nextForced(setup: SeasonSetup, order: Slot[], picks: Pick[]): Pick[] {
     if (partners.length === rest.length) return [pickAt(slot, first), ...partners.map((id, i) => pickAt(rest[i], id))];
   }
 
-  // 2. Everyone gets drafted, and a player or group fits only one team, exactly
+  // 2. Everyone gets drafted, and a player or group fits only one team, exactly. Placed only once it's
+  // that team's turn (not the moment it's certain), so the board fills in order
   if (setup.settings.countMode !== "exact") return [];
   const seen = new Set<Id>();
   for (const id of pool) {
@@ -209,7 +210,7 @@ function nextForced(setup: SeasonSetup, order: Slot[], picks: Pick[]): Pick[] {
     const group = undraftedGroup(id);
     group.forEach((x) => seen.add(x));
     const teams = setup.teams.filter((t) => canTeamTake(setup, picks, t.id, id).ok);
-    if (teams.length !== 1) continue;
+    if (teams.length !== 1 || teams[0].id !== slot.teamId) continue;
     const open = openSlots(order, picks, teams[0].id);
     if (open.length === group.length) return group.map((x, i) => pickAt(open[i], x));
   }
