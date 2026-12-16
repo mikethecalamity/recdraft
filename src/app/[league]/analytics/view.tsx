@@ -492,8 +492,14 @@ function Board({
   );
 }
 
-function Returning({ rows }: { rows: { season: string; returning: number; new: number; newNames: string[] }[] }) {
-  const most = Math.max(...rows.map((r) => r.returning + r.new), 1);
+function Returning({
+  rows,
+}: {
+  rows: { season: string; returning: number; back?: number; new: number; backNames?: string[]; newNames: string[] }[];
+}) {
+  const most = Math.max(...rows.map((r) => r.returning + (r.back ?? 0) + r.new), 1);
+  const list = (label: string, names: string[]) =>
+    names.length ? [label, ...names.slice(0, 10), ...(names.length > 10 ? [`and ${names.length - 10} more`] : [])] : [];
   return (
     <div className="space-y-1.5 text-sm">
       {/* Lots of seasons: the bars scroll (like the other boxes), the key stays put at the bottom */}
@@ -503,17 +509,22 @@ function Returning({ rows }: { rows: { season: string; returning: number; new: n
             <span className="w-24 shrink-0 truncate text-xs text-neutral-500">{r.season}</span>
             <span className="flex h-4 flex-1 overflow-hidden rounded">
               <span className="bg-emerald-600" style={{ width: `${(100 * r.returning) / most}%` }} title={`${r.returning} returning`} />
+              <span
+                className="bg-teal-400"
+                style={{ width: `${(100 * (r.back ?? 0)) / most}%` }}
+                title={`${r.back ?? 0} back after a break`}
+              />
               <span className="bg-sky-400" style={{ width: `${(100 * r.new) / most}%` }} title={`${r.new} new`} />
             </span>
-            <span className="w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500">
+            <span className="w-20 shrink-0 text-right text-xs tabular-nums text-neutral-500">
               <Tip
                 lines={
-                  r.newNames.length
-                    ? ["New:", ...r.newNames.slice(0, 10), ...(r.newNames.length > 10 ? [`and ${r.newNames.length - 10} more`] : [])]
-                    : ["No new players"]
+                  r.newNames.length || r.backNames?.length
+                    ? [...list("Back after a break:", r.backNames ?? []), ...list("New:", r.newNames)]
+                    : ["Everyone played the season before"]
                 }
               >
-                {r.returning}+{r.new}
+                {r.returning}+{r.back ?? 0}+{r.new}
               </Tip>
             </span>
           </div>
@@ -522,6 +533,9 @@ function Returning({ rows }: { rows: { season: string; returning: number; new: n
       <p className="flex gap-4 pt-1 text-xs text-neutral-500">
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-emerald-600" /> Returning
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-teal-400" /> Back after a break
         </span>
         <span className="flex items-center gap-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" /> New

@@ -44,6 +44,29 @@ const data = computeAnalytics({
 });
 
 describe("computeAnalytics", () => {
+  it("splits returning players: back from the season before, back after a break, and new", () => {
+    const three = computeAnalytics({
+      seasons: [
+        { id: "s1", name: "2025 Fall" },
+        { id: "s2", name: "2026 Spring" },
+        { id: "s3", name: "2026 Fall" },
+      ],
+      history: [
+        h("a", "s1", null, "Team Ann", true),
+        h("c", "s1", 1, "Team Ann"),
+        h("a", "s2", null, "Team Ann", true),
+        h("a", "s3", null, "Team Ann", true),
+        h("c", "s3", 1, "Team Ann"),
+        h("d", "s3", 2, "Team Ann"),
+      ],
+      teams: [t("s1", "Team Ann", "a", 1), t("s2", "Team Ann", "a", 1), t("s3", "Team Ann", "a", 1)],
+      links: [],
+      playerName: (id) => names[id],
+      positions: [],
+    });
+    expect(three.league.returning[1]).toEqual({ season: "2026 Fall", returning: 1, back: 1, new: 1, backNames: ["Cy"], newNames: ["Di"] });
+  });
+
   it("counts seasons, titles and captain titles", () => {
     expect(data.totals).toEqual({ seasons: 2, players: 4, picks: 4, champions: 2 });
     expect(data.players.mostTitles.map((l) => l.name)).toEqual(["Ann", "Cy"]);
@@ -58,7 +81,7 @@ describe("computeAnalytics", () => {
     expect(data.captains.winningSlots.map((s) => s.value)).toEqual(["1 🏆", "1 🏆"]);
     expect(data.players.longestStreak[0].value).toBe("2 seasons in a row");
     // The first season (all new) is left out
-    expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, new: 0, newNames: [] }]);
+    expect(data.league.returning).toEqual([{ season: "2026 Spring", returning: 4, back: 0, new: 0, backNames: [], newNames: [] }]);
   });
 });
 

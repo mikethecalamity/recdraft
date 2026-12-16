@@ -343,15 +343,30 @@ export function computeAnalytics(input: AnalyticsInput) {
   });
 
   // ---- League
+  // Returning: played the season before. Back: played in the league before, but not the season before. New: first season.
   const seen = new Set<string>();
+  let previous = new Set<string>();
+  const sorted = (ids: string[]) =>
+    ids
+      .map((id) => ({ name: playerName(id), key: keyOf(id) }))
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((x) => x.name);
   const returning = draftedSeasons
     .map((s) => {
       const ids = [...new Set(rows.filter((h) => h.seasonId === s.id).map((h) => h.playerId))];
-      const back = ids.filter((id) => seen.has(id)).length;
-      const fresh = ids.filter((id) => !seen.has(id)).map((id) => ({ name: playerName(id), key: keyOf(id) }));
+      const again = ids.filter((id) => previous.has(id));
+      const back = ids.filter((id) => seen.has(id) && !previous.has(id));
+      const fresh = ids.filter((id) => !seen.has(id));
       ids.forEach((id) => seen.add(id));
-      const names = fresh.sort((a, b) => a.key.localeCompare(b.key)).map((x) => x.name);
-      return { season: s.name, returning: back, new: ids.length - back, newNames: names };
+      previous = new Set(ids);
+      return {
+        season: s.name,
+        returning: again.length,
+        back: back.length,
+        new: fresh.length,
+        backNames: sorted(back),
+        newNames: sorted(fresh),
+      };
     })
     // The first season is all new players by definition
     .slice(1);
