@@ -25,8 +25,9 @@ import {
   playerName,
   seasonDates,
   shortName,
+  type SeasonData,
 } from "./seasons";
-import { createAdminClient, createClient, createPublicClient } from "./supabase/server";
+import { createAdminClient, createPublicClient } from "./supabase/server";
 import { captainsSee, forCaptain, type ContactShown } from "./contact-rules";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
@@ -193,96 +194,123 @@ export interface CaptainData {
 const NOBODY: Viewer = { userId: null, email: null, isAdmin: false, captainOf: [] };
 
 /**
- * Everything the public board shows. Uses the anonymous client, so contact info is never included.
- * opts.captainMockOf: admins only, show that team's captain mock draft in place of the league's (Mock drafts page)
+ * How a board is seen, apart from personal extras: read as an admin (server key) or as a visitor
+ * (row-level security), and with full last names or "Bob R." (league privacy). Everyone with the same
+ * look gets the same shared board.
+ */
+interface Look {
+  source: "admin" | "anon";
+  fullNames: boolean;
+}
+
+/** What personalize needs from building the shared board (plain data, so it can be cached) */
+interface Inside {
+  league: League;
+  season: Season;
+  hidden: boolean;
+  setup: SeasonSetup;
+  teams: SeasonData["teams"];
+  picks: SeasonData["picks"];
+  deals: SeasonData["deals"];
+  roster: SeasonData["roster"];
+  /** Player id → full name */
+  names: Record<string, string>;
+}
+
+interface Shared {
+  data: BoardData;
+  inside: Inside;
+}
+
+/**
+ * Everything the board shows, for whoever is looking. Uses the anonymous client for the public, so
+ * contact info is never included. opts.captainMockOf: admins only, show that team's captain mock
+ * draft in place of the league's (Mock drafts page)
  *
- * Visitors who aren't signed in (the projector, spectators: most screens on draft night) all get the same
- * board, so it's built once per change and shared (see publicBoard). Admins and captains get their own.
+ * The board is built in two parts: what everyone who sees it the same way shares (built once per
+ * change and cached, see sharedBoard) and each person's private extras (personalize). So a live draft
+ * builds a handful of boards per pick, not one per screen.
  */
 export async function loadBoard(
   leagueSlug: string,
   seasonSlug: string,
   opts: { captainMockOf?: string; shareKey?: string } = {},
 ): Promise<BoardData> {
-  if (!opts.captainMockOf && !opts.shareKey && !(await getSignedIn())) {
-    const { data: row } = await createAdminClient()
-      .from("seasons")
-      .select("id, is_private, leagues!inner(id, is_private)")
-      .eq("slug", seasonSlug)
-      .eq("leagues.slug", leagueSlug)
-      .maybeSingle<{ id: string; is_private: boolean; leagues: { id: string; is_private: boolean } }>();
-    if (!row) notFound();
-    if (!row.is_private && !row.leagues.is_private) {
-      const shared = await publicBoard(leagueSlug, seasonSlug, await boardVersion(row.id));
-      await logActivity({ leagueId: row.leagues.id, seasonId: row.id, kind: "board_view", actorType: "public", dedupeMinutes: 30 });
-      // The clock's "now" is this request's, not the moment the shared copy was made
-      return { ...shared, clock: { ...shared.clock, serverNow: Date.now() } };
-    }
-  }
-  return buildBoardData(leagueSlug, seasonSlug, opts, false);
-}
-
-/**
- * The board as anyone not signed in sees it, shared across all of them (and all of Vercel's servers).
- * `version` is the live draft's fingerprint, so each pick makes a fresh copy; other edits (a player's
- * info, the official mock) reach it within about 20 seconds.
- */
-async function publicBoard(leagueSlug: string, seasonSlug: string, version: string): Promise<BoardData> {
-  "use cache: remote";
-  cacheLife({ stale: 0, revalidate: 20, expire: 120 });
-  void version;
-  return buildBoardData(leagueSlug, seasonSlug, {}, true);
-}
-
-/** Builds the board. `anonymous`: as a visitor who isn't signed in, without reading the request (for publicBoard) */
-async function buildBoardData(
-  leagueSlug: string,
-  seasonSlug: string,
-  opts: { captainMockOf?: string; shareKey?: string },
-  anonymous: boolean,
-): Promise<BoardData> {
-  // Look the season up with the server key, then decide who may see it
   const admin = createAdminClient();
-  // League and season in one trip (live drafts refresh this a lot)
   const { data: row } = await admin
     .from("seasons")
-    .select("*, leagues!inner(*)")
+    .select("id, status, is_private, leagues!inner(id, is_private, public_last_names)")
     .eq("slug", seasonSlug)
     .eq("leagues.slug", leagueSlug)
-    .maybeSingle<Season & { leagues: League }>();
+    .maybeSingle<{
+      id: string;
+      status: Season["status"];
+      is_private: boolean;
+      leagues: { id: string; is_private: boolean; public_last_names: boolean | null };
+    }>();
   if (!row) notFound();
-  const { leagues: league, ...season } = row;
-
-  // Private league or season: admins, this season's captains, and anyone with its board link
-  const hidden = league.is_private || season.is_private;
-  const viaShareLink = !!opts.shareKey && (await shareTokenOf(season.id)) === opts.shareKey;
-  if (hidden) {
+  const hidden = row.is_private || row.leagues.is_private;
+  const viaShareLink = !!opts.shareKey && (await shareTokenOf(row.id)) === opts.shareKey;
+  const signedIn = await getSignedIn();
+  let viewer = NOBODY;
+  if (signedIn || hidden) {
     const { data: captains } = await admin
       .from("teams")
       .select("id, captain_player_id")
-      .eq("season_id", season.id)
+      .eq("season_id", row.id)
       .returns<{ id: string; captain_player_id: string }[]>();
-    const who = await getViewer(league.id, captains ?? []);
-    if (!who.isAdmin && !who.captainOf.length && !viaShareLink) notFound();
+    viewer = await getViewer(row.leagues.id, captains ?? []);
   }
-  // Public seasons read as the visitor (RLS); private ones, once allowed in, with the server key
-  const supabase = hidden ? admin : anonymous ? createPublicClient() : await createClient();
+  // Private league or season: admins, this season's captains, and anyone with its board link
+  if (hidden && !viewer.isAdmin && !viewer.captainOf.length && !viaShareLink) notFound();
 
-  const data = await loadSeasonData(supabase, season);
-  const viewer = anonymous ? NOBODY : await getViewer(league.id, data.teams);
-  // League privacy: the public (not admins or captains) sees "Bob R."
-  if (league.public_last_names === false && !viewer.isAdmin && !viewer.captainOf.length) {
-    for (const [id, p] of data.players) data.players.set(id, { ...p, last_name: lastInitial(p.last_name) });
-    data.roster = data.roster.map((r) => (r.display_name ? { ...r, display_name: shortName(r.display_name) } : r));
-  }
-  // Start the lookups that don't depend on anything below now; each is awaited where it's used
-  const officialP = data.teams.length ? loadOfficialMock(season) : Promise.resolve(null);
-  const captainP = viewer.captainOf.length
-    ? loadCaptainData(viewer.captainOf, data, viewer.isAdmin ? "both" : captainsSee(league))
-    : Promise.resolve(null);
-  const tradesP =
-    viewer.isAdmin || viewer.captainOf.length
-      ? createAdminClient()
+  const look: Look = {
+    source: hidden || viewer.isAdmin ? "admin" : "anon",
+    fullNames: row.leagues.public_last_names !== false || viewer.isAdmin || viewer.captainOf.length > 0,
+  };
+  // A captain's own mock (before the draft) and an admin's look at a captain's mock need the full season data
+  const fresh = !!opts.captainMockOf || (row.status === "setup" && viewer.captainOf.length > 0);
+  const built = fresh
+    ? await buildShared(leagueSlug, seasonSlug, look)
+    : await sharedBoard(leagueSlug, seasonSlug, await boardVersion(row.id), look);
+  return personalize(built, viewer, opts, viaShareLink, fresh ? (built as Shared & { raw: SeasonData }).raw : null);
+}
+
+/**
+ * The shared board, cached across all of Vercel's servers. `version` is the live draft's fingerprint,
+ * so each pick makes a fresh copy; other edits (a player's info, the official mock) reach it within
+ * about 20 seconds.
+ */
+async function sharedBoard(leagueSlug: string, seasonSlug: string, version: string, look: Look): Promise<Shared> {
+  "use cache: remote";
+  cacheLife({ stale: 0, revalidate: 20, expire: 120 });
+  void version;
+  const { data, inside } = await buildShared(leagueSlug, seasonSlug, look);
+  return { data, inside };
+}
+
+/**
+ * Adds what's only for this person to a shared board: a captain's list and team contacts, trades,
+ * admin tools, contact info after lock (by the league's settings), and logs the visit.
+ * `raw`: the full season data, when the board was built just for this request (mock drafts).
+ */
+async function personalize(
+  built: Shared,
+  viewer: Viewer,
+  opts: { captainMockOf?: string; shareKey?: string },
+  viaShareLink: boolean,
+  raw: SeasonData | null,
+): Promise<BoardData> {
+  const { data: base, inside } = built;
+  const { league, season, hidden, setup } = inside;
+  const db = createAdminClient();
+  const insider = viewer.isAdmin || viewer.captainOf.length > 0;
+  const name = (id: string) => inside.names[id] ?? "";
+
+  const [captain, tradeRows, texting, captainRows, contactRows, ownMocks] = await Promise.all([
+    viewer.captainOf.length ? loadCaptainData(viewer.captainOf, inside, viewer.isAdmin ? "both" : captainsSee(league)) : null,
+    insider
+      ? db
           .from("trades")
           .select("id, status, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
           .eq("season_id", season.id)
@@ -297,7 +325,189 @@ async function buildBoardData(
               trade_players: { player_id: string; from_team_id: string }[];
             }[]
           >()
-      : null;
+          .then((r) => r.data ?? [])
+      : null,
+    viewer.isAdmin ? textingStatus() : null,
+    viewer.isAdmin
+      ? db
+          .from("player_contacts")
+          .select("player_id, phone, email")
+          .in(
+            "player_id",
+            inside.teams.map((t) => t.captain_player_id),
+          )
+          .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
+          .then((r) => r.data ?? [])
+      : null,
+    season.status === "locked" && insider ? lockedContacts(inside, viewer) : null,
+    viewer.isAdmin && viewer.userId && season.status === "setup"
+      ? db
+          .from("personal_mocks")
+          .select("id", { count: "exact", head: true })
+          .eq("season_id", season.id)
+          .eq("kind", "admin")
+          .eq("user_id", viewer.userId)
+          .then((r) => r.count ?? 0)
+      : 0,
+  ]);
+
+  const trades: TradeView[] | null = tradeRows
+    ? tradeRows.map((t) => ({
+        id: t.id,
+        status: t.status,
+        fromTeamId: t.from_team_id,
+        toTeamId: t.to_team_id,
+        give: t.trade_players.filter((p) => p.from_team_id === t.from_team_id).map((p) => p.player_id),
+        receive: t.trade_players.filter((p) => p.from_team_id === t.to_team_id).map((p) => p.player_id),
+        createdAt: t.created_at,
+      }))
+    : null;
+  const captainContacts: BoardData["captainContacts"] = captainRows
+    ? (() => {
+        const byPlayer = new Map(captainRows.map((r) => [r.player_id, r]));
+        return [...inside.teams]
+          .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99))
+          .map((t) => ({
+            teamId: t.id,
+            playerId: t.captain_player_id,
+            name: name(t.captain_player_id),
+            phone: byPlayer.get(t.captain_player_id)?.phone ?? null,
+            email: byPlayer.get(t.captain_player_id)?.email ?? null,
+          }));
+      })()
+    : null;
+
+  // Admins: where a waiting package deal's partners can go
+  let pendingDeal = base.pendingDeal;
+  if (pendingDeal && viewer.isAdmin && season.pending_deal) {
+    const picks = inside.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
+    pendingDeal = { ...pendingDeal, openRounds: openRounds(buildPickOrder(setup), picks, season.pending_deal.team_id) };
+  }
+
+  // Admins looking at one captain's mock draft (or someone's own mock)
+  let mock = base.mock;
+  if (opts.captainMockOf) {
+    if (!viewer.isAdmin) notFound();
+    const { data: captains } = await db
+      .from("mock_drafts")
+      .select("team_order, picks, updated_at")
+      .eq("season_id", season.id)
+      .eq("team_id", opts.captainMockOf)
+      .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>();
+    const { data: personal } = captains
+      ? { data: null }
+      : await db
+          .from("personal_mocks")
+          .select("team_order, picks, updated_at")
+          .eq("season_id", season.id)
+          .eq("id", opts.captainMockOf)
+          .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string | null }>();
+    const theirs = captains ?? (personal?.picks.length ? { ...personal, updated_at: personal.updated_at ?? "" } : null);
+    if (!theirs) notFound();
+    const fitted = fitMock(setup, { order: theirs.team_order, picks: theirs.picks });
+    mock = { board: mockBoard(setup, fitted), updatedAt: theirs.updated_at };
+  }
+
+  // Captains before the draft: their own private mock draft
+  let captainMock: CaptainMockData | null = null;
+  if (raw && viewer.captainOf.length && season.status === "setup" && !season.archived_at && inside.teams.length) {
+    const teamId = viewer.captainOf[0];
+    const { data: mine } = await db
+      .from("mock_drafts")
+      .select("team_order, picks")
+      .eq("season_id", season.id)
+      .eq("team_id", teamId)
+      .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
+    captainMock = await mockEditorData(league, raw, teamId, mine);
+  }
+
+  // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
+  if (!opts.captainMockOf) {
+    const captainTeam = !viewer.isAdmin && viewer.captainOf[0] ? base.teams.find((t) => t.id === viewer.captainOf[0]) : null;
+    await logActivity({
+      leagueId: league.id,
+      seasonId: season.id,
+      kind: "board_view",
+      actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : "public",
+      actorLabel: viewer.isAdmin ? viewer.email : captainTeam ? captainTeam.name : viaShareLink ? "Public (board link)" : null,
+      actorPlayerId: !viewer.isAdmin ? captainTeam?.captainId : null,
+      userId: viewer.userId,
+      dedupeMinutes: 30,
+    });
+  }
+
+  return {
+    ...base,
+    viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
+    captain,
+    captainContacts,
+    texting,
+    trades,
+    mock,
+    captainMock,
+    adminHasMock: ownMocks > 0,
+    // Live updates arrive through the database's read rules, which hide private seasons from everyone but admins
+    poll: hidden && !viewer.isAdmin,
+    viaShareLink,
+    pendingDeal,
+    contacts: contactRows,
+    // The clock's "now" is this request's, not the moment the shared copy was made
+    clock: { ...base.clock, serverNow: Date.now() },
+  };
+}
+
+/** After lock: contact info for admins and captains, by the league's settings (whose, and which kind) */
+async function lockedContacts(inside: Inside, viewer: Viewer): Promise<NonNullable<BoardData["contacts"]>> {
+  const { league } = inside;
+  let ids = [...new Set([...inside.roster.map((r) => r.player_id), ...inside.teams.map((t) => t.captain_player_id)])];
+  // League privacy setting: captains may only see their own team's contact info
+  if (!viewer.isAdmin && league.captains_see_all_contacts === false) {
+    const mine = new Set<string>();
+    for (const t of inside.teams) if (viewer.captainOf.includes(t.id)) mine.add(t.captain_player_id);
+    for (const pk of inside.picks) if (viewer.captainOf.includes(pk.current_team_id)) mine.add(pk.player_id);
+    ids = ids.filter((id) => mine.has(id));
+  }
+  const { data: rows } = ids.length
+    ? await createAdminClient()
+        .from("player_contacts")
+        .select("player_id, phone, email")
+        .in("player_id", ids)
+        .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
+    : { data: [] };
+  // League setting: captains see phone numbers, emails, or both (admins see both)
+  const shown = viewer.isAdmin ? "both" : captainsSee(league);
+  return Object.fromEntries((rows ?? []).map((r) => [r.player_id, forCaptain({ phone: r.phone, email: r.email }, shown)]));
+}
+
+/**
+ * The part of the board that's the same for everyone who sees it the same way (see Look), without
+ * reading the request, so it can be built once and shared. `inside` is what personalize needs.
+ */
+async function buildShared(leagueSlug: string, seasonSlug: string, look: Look): Promise<Shared & { raw: SeasonData }> {
+  // Look the season up with the server key, then decide who may see it
+  const admin = createAdminClient();
+  // League and season in one trip (live drafts refresh this a lot)
+  const { data: row } = await admin
+    .from("seasons")
+    .select("*, leagues!inner(*)")
+    .eq("slug", seasonSlug)
+    .eq("leagues.slug", leagueSlug)
+    .maybeSingle<Season & { leagues: League }>();
+  if (!row) notFound();
+  const { leagues: league, ...season } = row;
+
+  const hidden = league.is_private || season.is_private;
+  // Admins (and anyone let into a private season) read with the server key; everyone else as a visitor (RLS)
+  const supabase = look.source === "admin" ? admin : createPublicClient();
+
+  const data = await loadSeasonData(supabase, season);
+  // League privacy: the public (not admins or captains) sees "Bob R."
+  if (!look.fullNames) {
+    for (const [id, p] of data.players) data.players.set(id, { ...p, last_name: lastInitial(p.last_name) });
+    data.roster = data.roster.map((r) => (r.display_name ? { ...r, display_name: shortName(r.display_name) } : r));
+  }
+  // Start the lookups that don't depend on anything below now; each is awaited where it's used
+  const officialP = data.teams.length ? loadOfficialMock(season) : Promise.resolve(null);
   const approvedP = createAdminClient()
     .from("trades")
     .select("id, from_team_id, to_team_id, created_at, trade_players(player_id, from_team_id)")
@@ -313,17 +523,6 @@ async function buildBoardData(
         trade_players: { player_id: string; from_team_id: string }[];
       }[]
     >();
-  const textingP = viewer.isAdmin ? textingStatus() : Promise.resolve(null);
-  const captainContactsP = viewer.isAdmin
-    ? createAdminClient()
-        .from("player_contacts")
-        .select("player_id, phone, email")
-        .in(
-          "player_id",
-          data.teams.map((t) => t.captain_player_id),
-        )
-        .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
-    : null;
   const sponsorsP = loadSponsors(supabase, league.id, season);
 
   const rosterIds = new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)]);
@@ -448,46 +647,11 @@ async function buildBoardData(
   }
   // The official mock (a promoted personal mock, or the season's own); private details stay server-side
   const mockRow = await officialP;
-  let mock = mockRow
+  const mock = mockRow
     ? { board: mockBoard(data.setup, { order: mockRow.team_order, picks: mockRow.picks }), updatedAt: mockRow.updated_at }
     : null;
   const officialMock = mock;
-  // Admins looking at one captain's mock draft
-  if (opts.captainMockOf) {
-    if (!viewer.isAdmin) notFound();
-    const { data: captains } = await createAdminClient()
-      .from("mock_drafts")
-      .select("team_order, picks, updated_at")
-      .eq("season_id", season.id)
-      .eq("team_id", opts.captainMockOf)
-      .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string }>();
-    // Or someone else's own mock (invited, or an admin's)
-    const { data: personal } = captains
-      ? { data: null }
-      : await createAdminClient()
-          .from("personal_mocks")
-          .select("team_order, picks, updated_at")
-          .eq("season_id", season.id)
-          .eq("id", opts.captainMockOf)
-          .maybeSingle<{ team_order: string[]; picks: MockPick[]; updated_at: string | null }>();
-    const theirs = captains ?? (personal?.picks.length ? { ...personal, updated_at: personal.updated_at ?? "" } : null);
-    if (!theirs) notFound();
-    const fitted = fitMock(data.setup, { order: theirs.team_order, picks: theirs.picks });
-    mock = { board: mockBoard(data.setup, fitted), updatedAt: theirs.updated_at };
-  }
 
-  // Captains before the draft: their own private mock draft
-  let captainMock: CaptainMockData | null = null;
-  if (viewer.captainOf.length && season.status === "setup" && !season.archived_at && data.teams.length) {
-    const teamId = viewer.captainOf[0];
-    const { data: mine } = await createAdminClient()
-      .from("mock_drafts")
-      .select("team_order, picks")
-      .eq("season_id", season.id)
-      .eq("team_id", teamId)
-      .maybeSingle<{ team_order: string[]; picks: MockPick[] }>();
-    captainMock = await mockEditorData(league, data, teamId, mine);
-  }
   const clock = season.status === "drafting" && started ? currentSlot(buildPickOrder(data.setup), picks) : null;
   // A package deal waiting on an admin freezes the draft
   const pending = started && season.status === "drafting" ? season.pending_deal : null;
@@ -497,24 +661,11 @@ async function buildBoardData(
         teamName: data.teams.find((t) => t.id === pending.team_id)?.name ?? "",
         player: playerName(data.players.get(pending.player_id)),
         partners: pending.partner_ids.map((id) => ({ id, name: playerName(data.players.get(id)) })),
-        openRounds: viewer.isAdmin ? openRounds(buildPickOrder(data.setup), picks, pending.team_id) : [],
+        // Admins only (personalize)
+        openRounds: [],
       }
     : null;
 
-  const captain = await captainP;
-  let trades: TradeView[] | null = null;
-  if (tradesP) {
-    const { data: rows } = await tradesP;
-    trades = (rows ?? []).map((t) => ({
-      id: t.id,
-      status: t.status,
-      fromTeamId: t.from_team_id,
-      toTeamId: t.to_team_id,
-      give: t.trade_players.filter((p) => p.from_team_id === t.from_team_id).map((p) => p.player_id),
-      receive: t.trade_players.filter((p) => p.from_team_id === t.to_team_id).map((p) => p.player_id),
-      createdAt: t.created_at,
-    }));
-  }
   // Approved trades for everyone (the trades table itself is only for captains and admins)
   const { data: approved } = await approvedP;
   const pickOf = new Map(data.picks.map((p) => [p.player_id, p.overall]));
@@ -535,45 +686,6 @@ async function buildBoardData(
       approvedAt: t.created_at,
     };
   });
-
-  let contacts: BoardData["contacts"] = null;
-  if (season.status === "locked" && (viewer.isAdmin || viewer.captainOf.length)) {
-    let ids = [...new Set([...data.roster.map((r) => r.player_id), ...data.teams.map((t) => t.captain_player_id)])];
-    // League privacy setting: captains may only see their own team's contact info
-    if (!viewer.isAdmin && league.captains_see_all_contacts === false) {
-      const mine = new Set<string>();
-      for (const t of data.teams) if (viewer.captainOf.includes(t.id)) mine.add(t.captain_player_id);
-      for (const pk of data.picks) if (viewer.captainOf.includes(pk.current_team_id)) mine.add(pk.player_id);
-      ids = ids.filter((id) => mine.has(id));
-    }
-    const { data: rows } = ids.length
-      ? await createAdminClient()
-          .from("player_contacts")
-          .select("player_id, phone, email")
-          .in("player_id", ids)
-          .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
-      : { data: [] };
-    // League setting: captains see phone numbers, emails, or both (admins see both)
-    const shown = viewer.isAdmin ? "both" : captainsSee(league);
-    contacts = Object.fromEntries((rows ?? []).map((r) => [r.player_id, forCaptain({ phone: r.phone, email: r.email }, shown)]));
-  }
-
-  let captainContacts: BoardData["captainContacts"] = null;
-  // Admins: whether Send captain links can text (Twilio campaign approved)
-  const texting = await textingP;
-  if (captainContactsP) {
-    const { data: rows } = await captainContactsP;
-    const byPlayer = new Map((rows ?? []).map((r) => [r.player_id, r]));
-    captainContacts = [...data.teams]
-      .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99))
-      .map((t) => ({
-        teamId: t.id,
-        playerId: t.captain_player_id,
-        name: playerName(data.players.get(t.captain_player_id)),
-        phone: byPlayer.get(t.captain_player_id)?.phone ?? null,
-        email: byPlayer.get(t.captain_player_id)?.email ?? null,
-      }));
-  }
 
   // Before the order is set, captains and package deals are still "Undrafted"
   const drafted = started
@@ -610,39 +722,8 @@ async function buildBoardData(
         )
       : {};
 
-  const { count: ownMocks } =
-    viewer.isAdmin && viewer.userId && season.status === "setup"
-      ? await createAdminClient()
-          .from("personal_mocks")
-          .select("id", { count: "exact", head: true })
-          .eq("season_id", season.id)
-          .eq("kind", "admin")
-          .eq("user_id", viewer.userId)
-      : { count: 0 };
-  const adminHasMock = (ownMocks ?? 0) > 0;
-
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
-  // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
-  if (!opts.captainMockOf && !anonymous) {
-    const captainTeam = !viewer.isAdmin && viewer.captainOf[0] ? data.teams.find((t) => t.id === viewer.captainOf[0]) : null;
-    await logActivity({
-      leagueId: league.id,
-      seasonId: season.id,
-      kind: "board_view",
-      actorType: viewer.isAdmin ? "admin" : captainTeam ? "captain" : "public",
-      actorLabel: viewer.isAdmin
-        ? viewer.email
-        : captainTeam
-          ? (captainTeam.name ?? teamDefaults.get(captainTeam.id) ?? null)
-          : viaShareLink
-            ? "Public (board link)"
-            : null,
-      actorPlayerId: !viewer.isAdmin ? captainTeam?.captain_player_id : null,
-      userId: viewer.userId,
-      dedupeMinutes: 30,
-    });
-  }
-  return {
+  const shared: BoardData = {
     version: boardFingerprint(
       season,
       data.picks,
@@ -679,26 +760,27 @@ async function buildBoardData(
       .filter((id) => !drafted.has(id))
       .sort((a, b) => (players[a]?.sortKey ?? "").localeCompare(players[b]?.sortKey ?? "")),
     currentTeam: Object.fromEntries(data.picks.map((p) => [p.player_id, p.current_team_id])),
-    viewer: { signedIn: !!viewer.userId, isAdmin: viewer.isAdmin, captainOf: viewer.captainOf },
+    // Filled in per person by personalize
+    viewer: { signedIn: false, isAdmin: false, captainOf: [] },
     pickable,
-    captain,
-    captainContacts,
-    texting,
+    captain: null,
+    captainContacts: null,
+    texting: null,
     locked,
-    trades,
+    trades: null,
     mock,
-    captainMock,
+    captainMock: null,
     isPrivate: hidden,
     pickHistory,
     xrank,
-    adminHasMock,
+    adminHasMock: false,
     // Live updates arrive through the database's read rules, which hide private seasons from everyone but admins
-    poll: hidden && !viewer.isAdmin,
-    viaShareLink,
+    poll: false,
+    viaShareLink: false,
     pendingDeal,
     sponsors: (await sponsorsP).map(toSponsor),
     tradeHistory,
-    contacts,
+    contacts: null,
     earlierSeasons: seasonOrder
       .filter((s) => (seasonIndex.get(s.id) ?? 0) < (seasonIndex.get(season.id) ?? 0) && !s.is_private)
       .reverse()
@@ -712,17 +794,29 @@ async function buildBoardData(
       held: !!season.picks_paused,
     },
   };
+  const names = Object.fromEntries([...data.players].map(([id, p]) => [id, playerName(p)]));
+  return {
+    data: shared,
+    inside: {
+      league,
+      season,
+      hidden,
+      setup: data.setup,
+      teams: data.teams,
+      picks: data.picks,
+      deals: data.deals,
+      roster: data.roster,
+      names,
+    },
+    raw: data,
+  };
 }
 
 /**
  * A captain's private extras. Read with the server key after getViewer has
  * confirmed who they captain; never part of the public board.
  */
-async function loadCaptainData(
-  teamIds: string[],
-  data: Awaited<ReturnType<typeof loadSeasonData>>,
-  shown: ContactShown,
-): Promise<CaptainData> {
+async function loadCaptainData(teamIds: string[], data: Inside, shown: ContactShown): Promise<CaptainData> {
   const db = createAdminClient();
   // Everyone on the captain's team(s): captain, package deals, picks (after trades)
   const members = new Set<string>();
