@@ -1,6 +1,7 @@
 "use client";
 
 import { SoundButton, usePickSound } from "@/components/pick-sound";
+import { FullscreenButton } from "@/components/fullscreen-button";
 import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
@@ -179,7 +180,9 @@ export function DraftBoard({
           style={{ backgroundImage: `url(${league.logoUrl})`, backgroundSize: "min(70vw, 70vh)" }}
         />
       )}
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+      <header className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end md:pr-12">
+        {/* Desktop: full screen, for a board on a projector or TV */}
+        <FullscreenButton className="absolute -top-1 right-0 hidden h-9 w-9 md:flex" />
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             {data.viewer.isAdmin ? (
