@@ -52,6 +52,8 @@ const recentVisits = new Map<string, number>();
 export async function logActivity(e: ActivityEvent) {
   const info = await requestInfo();
   if (e.changes && !e.changes.length) return;
+  // Page views from scripts and bots (no browser) aren't people looking at the board
+  if (e.kind === "board_view" && !/Mozilla\//.test(info.userAgent ?? "")) return;
   if (e.dedupeMinutes && !e.changes) {
     const key = `${e.kind}:${e.seasonId ?? e.leagueId}:${e.userId ?? info.ip ?? ""}`;
     const now = Date.now();
