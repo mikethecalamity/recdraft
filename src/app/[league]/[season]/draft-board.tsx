@@ -3,7 +3,6 @@
 import { SoundButton, usePickSound } from "@/components/pick-sound";
 import { FullscreenButton } from "@/components/fullscreen-button";
 import { useKeepAwake } from "@/lib/keep-awake";
-import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
 import { Trophy, WithTrophies } from "@/components/trophy";
@@ -30,9 +29,9 @@ import { CaptainMock } from "./captain-mock";
 import { PendingDeal } from "./pending-deal";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { uid } from "@/lib/uid";
-import { buildPickOrder, expectedPicks } from "@/lib/draft";
+import { comparePlayers, defaultSort, expectedSpots, sortChoices, useLikely, useRememberedSort, type PlayerSort } from "./player-order";
 
-type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
+type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available" | "queue";
 
 /** Everyone currently on a team: draft picks (after trades), plus the captain. */
 function teamMembers(data: BoardData, teamId: string): string[] {
@@ -142,11 +141,14 @@ export function DraftBoard({
     setWasFull(mineFull);
     if (mineFull) setTab("summary"); // their last pick just went in
   }
+  // Captains: their queue gets its own tab, last
+  const queueTab = data.viewer.captainOf.length > 0 && season.status !== "locked" && !season.archived;
   const tabs: Tab[] = [
     ...(mineFull ? (["summary"] as Tab[]) : []),
     ...(board
       ? (["board", ...(data.mock ? ["mock"] : []), ...(data.captainMock ? ["mymock"] : []), "teams", "available"] as Tab[])
       : (["available"] as Tab[])),
+    ...(queueTab ? (["queue"] as Tab[]) : []),
   ];
   const [openPlayer, setOpenPlayer] = useState<string | null>(null);
   const positionById = useMemo(() => new Map(positions.map((p) => [p.id, p])), [positions]);
@@ -396,6 +398,7 @@ export function DraftBoard({
                 mock: "Mock draft",
                 mymock: "My mock draft",
                 teams: "Teams",
+                queue: "Queue",
                 available:
                   season.status === "locked"
                     ? "Players"
@@ -443,7 +446,7 @@ export function DraftBoard({
             preview={preview}
             online={season.status === "drafting" ? online : undefined}
           />
-          <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} />
+          <UndraftedStrip data={data} onOpen={setOpenPlayer} pick={pick} myList={myList} />
           <TradeHistory data={data} onOpen={setOpenPlayer} />
         </>
       )}
@@ -457,6 +460,7 @@ export function DraftBoard({
       )}
       {tab === "teams" && <Teams data={data} colorOf={colorOf} onOpen={setOpenPlayer} />}
       {tab === "available" && <Players data={data} colorOf={colorOf} onOpen={setOpenPlayer} pick={pick} myList={myList} />}
+      {tab === "queue" && myList && <QueueTab data={data} list={myList} colorOf={colorOf} onOpen={setOpenPlayer} />}
 
       {positions.length > 0 && (
         <footer className="flex flex-wrap gap-4 pt-2 text-xs text-neutral-500">
@@ -1182,33 +1186,13 @@ function Players({
 }) {
   const [position, setPosition] = useState("");
   const [query, setQuery] = useState("");
-  // "field:<id>": a custom field marked Sortable
-  const [sort, setSort] = useState<"position" | "first" | "last" | "avg" | "xrank" | `field:${string}`>(() => {
-    const any = Object.values(data.players)[0];
-    return data.positions.length ? "position" : leagueAz(any?.name ?? "", any?.sortKey);
-  });
   // Remembered on this device (per league), so switching to Board or Teams and back keeps it
-  const sortKey = `recdraft:players-sort:${data.league.slug}`;
-  const sortOk = (v: string | null): v is typeof sort =>
-    !!v &&
-    ((v === "position" && data.positions.length > 0) ||
-      v === "first" ||
-      v === "last" ||
-      ((v === "avg" || v === "xrank") && !!data.pickHistory) ||
-      (v.startsWith("field:") && data.fields.some((f) => f.sortable && f.id === v.slice(6))));
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(sortKey);
-      if (sortOk(saved)) setSort(saved);
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the tab opens
-  }, [sortKey]);
-  const chooseSort = (v: typeof sort) => {
-    setSort(v);
-    try {
-      window.localStorage.setItem(sortKey, v);
-    } catch {}
-  };
+  const choices = sortChoices(data, { position: true, queue: false });
+  const [sort, chooseSort] = useRememberedSort(
+    `recdraft:players-sort:${data.league.slug}`,
+    defaultSort(data, true),
+    choices.map((c) => c.value),
+  );
   const sortField = sort.startsWith("field:") ? data.fields.find((f) => f.id === sort.slice(6)) : undefined;
   // Custom "choice" fields: filter by value (field name → chosen value)
   const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
@@ -1231,33 +1215,10 @@ function Players({
   ]);
   const undraftedIds = new Set(data.available);
 
-  // Average pick in earlier drafts; players with none use their spot in the league's mock draft, if there is one
-  const mockSpot = new Map((data.mock?.board.grid.flat() ?? []).filter((c) => c.playerId).map((c) => [c.playerId!, c.overall]));
-  const expected = new Map<string, { n: number; label: string }>();
-  for (const p of Object.values(data.players)) {
-    const avg = statsOf(p)?.average.overall;
-    if (avg !== undefined) expected.set(p.id, { n: avg, label: `avg #${avg}` });
-    else if (mockSpot.has(p.id)) expected.set(p.id, { n: mockSpot.get(p.id)!, label: `mock #${mockSpot.get(p.id)}` });
-  }
-
+  const expected = expectedSpots(data, (p) => statsOf(p)?.average.overall);
   const fieldValue = (p: BoardPlayer, name: string) => p.info.find((i) => i.label === name)?.value ?? "";
-  // Sortable custom field: numbers high to low (ratings like DUPR), text A–Z; blanks last
-  const byField = (a: BoardPlayer, b: BoardPlayer) => {
-    if (!sortField) return 0;
-    const x = fieldValue(a, sortField.name);
-    const y = fieldValue(b, sortField.name);
-    if (!x || !y) return Number(!x) - Number(!y);
-    if (sortField.type === "number") return (Number(y) || 0) - (Number(x) || 0);
-    return x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
-  };
   // The league's default sort (first or last name), or average pick (new players by the official mock, then last)
-  const compare = (a: BoardPlayer, b: BoardPlayer) =>
-    (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
-    (sort === "xrank" ? (data.xrank[a.id] ?? Infinity) - (data.xrank[b.id] ?? Infinity) : 0) ||
-    byField(a, b) ||
-    (sort === "first" ? firstNameKey(a.name).localeCompare(firstNameKey(b.name)) : 0) ||
-    (sort === "last" ? lastNameKey(a.name).localeCompare(lastNameKey(b.name)) : 0) ||
-    a.sortKey.localeCompare(b.sortKey);
+  const compare = comparePlayers(data, sort, expected);
   const everyone = Object.values(data.players)
     .filter(
       (p) =>
@@ -1269,27 +1230,14 @@ function Players({
 
   // Captains, sorted by xRank or Avg pick: who's likely left at each of their next picks if every team drafts in
   // this order (each team takes the best player it can still use: positions and package deals count)
-  const myTeam = data.viewer.captainOf[0];
   const ranked = sort === "xrank" || sort === "avg";
-  const setup = data.captain?.setup;
   const rankingKey = ranked
     ? Object.values(data.players)
         .filter((p) => undraftedIds.has(p.id))
         .sort(compare)
         .map((p) => p.id)
     : [];
-  const likelyAt = useMemo(() => {
-    const at = new Map<string, number>();
-    if (!setup || !myTeam || !data.board || !rankingKey.length) return at;
-    const order = buildPickOrder(setup);
-    const picks = data.board.grid
-      .flat()
-      .filter((c) => c.playerId)
-      .map((c) => ({ overall: c.overall, round: c.round, teamId: c.teamId, playerId: c.playerId! }));
-    for (const e of expectedPicks(setup, order, picks, rankingKey, myTeam)) at.set(e.playerId, e.overall);
-    return at;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ranking's contents and the board's version decide it
-  }, [setup, myTeam, data.version, rankingKey.join(",")]);
+  const likelyAt = useLikely(data, rankingKey).mine;
   // Captains can't pick other captains or package deals, so their list leaves them out
   const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
   const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));
@@ -1489,19 +1437,11 @@ function Players({
           aria-label="Sort players"
           className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
         >
-          {data.positions.length > 0 && <option value="position">By position</option>}
-          <option value="first">A–Z (first name)</option>
-          <option value="last">A–Z (last name)</option>
-          {/* Only when some of these players were drafted in an earlier season */}
-          {data.pickHistory && <option value="avg">Average pick</option>}
-          {data.pickHistory && <option value="xrank">xRank</option>}
-          {data.fields
-            .filter((f) => f.sortable)
-            .map((f) => (
-              <option key={f.id} value={`field:${f.id}`}>
-                {f.name}
-              </option>
-            ))}
+          {choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
         </select>
         {choiceFields.map((f) => (
           <select
@@ -1539,19 +1479,44 @@ function Players({
           </div>
         )}
       </div>
-      {/* Captains: their queue sits above Undrafted once they've added someone with + */}
-      {canList && myList!.ids.length > 0 && (
-        <MyListView
-          list={myList!}
-          data={data}
-          colorOf={colorOf}
-          onOpen={onOpen}
-          takenBy={(id) => (undraftedIds.has(id) ? undefined : (teamName.get(teamOf.get(id) ?? "") ?? "a team"))}
-        />
-      )}
-      {section("Undrafted", canList ? undrafted.filter((p) => !myList!.rank(p.id)) : undrafted, false)}
+      {/* Everyone still available, queued players included (their # shows on the + button); the queue has its own tab */}
+      {section("Undrafted", undrafted, false)}
       {section("Drafted", drafted, true)}
     </div>
+  );
+}
+
+/**
+ * A captain's queue, in their order. During the draft each player gets a note: likely still there at
+ * their next pick, or likely gone before it (if every team drafts by rank; worked out on the phone).
+ */
+function QueueTab({ data, list, colorOf, onOpen }: { data: BoardData; list: MyList; colorOf: ColorOf; onOpen: (id: string) => void }) {
+  const undrafted = new Set(data.available);
+  // Ranked by xRank, else average pick (no ranking at all: no notes)
+  const expected = expectedSpots(data, (p) => statsOf(p)?.average.overall);
+  const by: PlayerSort = Object.keys(data.xrank).length ? "xrank" : "avg";
+  const ranking = data.pickHistory
+    ? Object.values(data.players)
+        .filter((p) => undrafted.has(p.id))
+        .sort(comparePlayers(data, by, expected))
+        .map((p) => p.id)
+    : [];
+  const { takenAt, next } = useLikely(data, ranking);
+  return (
+    <MyListView
+      list={list}
+      data={data}
+      colorOf={colorOf}
+      onOpen={onOpen}
+      takenBy={(id) => (undrafted.has(id) ? undefined : "a team")}
+      note={(id) => {
+        if (!next) return undefined;
+        const at = takenAt.get(id);
+        return at !== undefined && at < next
+          ? { text: `Likely gone before your pick (#${next})`, warn: true }
+          : { text: `Likely there at #${next}` };
+      }}
+    />
   );
 }
 
@@ -1559,8 +1524,31 @@ function Players({
  * Under the board on wide screens (laptops, TVs): who's still available, a
  * column per position. Phones use the Players tab instead.
  */
-function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: string) => void; pick: PickContext }) {
-  const list = data.available.map((id) => data.players[id]).filter(Boolean);
+function UndraftedStrip({
+  data,
+  onOpen,
+  pick,
+  myList,
+}: {
+  data: BoardData;
+  onOpen: (id: string) => void;
+  pick: PickContext;
+  myList: MyList | null;
+}) {
+  // Captains and admins choose the order within each column (remembered on this device); captains can put their queue first
+  const chooser = data.viewer.isAdmin || data.viewer.captainOf.length > 0;
+  const choices = sortChoices(data, { position: false, queue: !!myList });
+  const [sort, chooseSort] = useRememberedSort(
+    `recdraft:strip-sort:${data.league.slug}`,
+    defaultSort(data, false),
+    choices.map((c) => c.value),
+  );
+  const expected = useMemo(() => expectedSpots(data, (p) => statsOf(p)?.average.overall), [data]);
+  const queueRank = (id: string) => myList?.rank(id) ?? null;
+  const list = data.available
+    .map((id) => data.players[id])
+    .filter(Boolean)
+    .sort(chooser ? comparePlayers(data, sort, expected, queueRank) : () => 0);
   // Before the draft: captains and package deals, with the round they're locked into
   const lockedIn = new Map(data.locked.map((l) => [l.playerId, l]));
   const groups = data.positions.length
@@ -1572,9 +1560,25 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
 
   return (
     <section className="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-      <h2 className="text-lg font-bold">
-        Undrafted <span className="font-normal text-neutral-500">({list.length})</span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">
+          Undrafted <span className="font-normal text-neutral-500">({list.length})</span>
+        </h2>
+        {chooser && list.length > 0 && (
+          <select
+            value={sort}
+            onChange={(e) => chooseSort(e.target.value as PlayerSort)}
+            aria-label="Sort undrafted players"
+            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            {choices.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
       {list.length === 0 ? (
         <p className="text-sm text-neutral-500">Everyone&apos;s been drafted.</p>
       ) : (
@@ -1603,6 +1607,12 @@ function UndraftedStrip({ data, onOpen, pick }: { data: BoardData; onOpen: (id: 
                       }`}
                       style={g.color ? { backgroundColor: `${g.color}1f`, borderLeft: `3px solid ${g.color}` } : undefined}
                     >
+                      {/* Sorted by My queue: their spot in it */}
+                      {sort === "queue" && chooser && queueRank(p.id) && (
+                        <span className="float-right pl-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          #{queueRank(p.id)}
+                        </span>
+                      )}
                       {lockedIn.has(p.id) ? (
                         <span className="flex items-center gap-1">
                           <span className="truncate">{p.name}</span>

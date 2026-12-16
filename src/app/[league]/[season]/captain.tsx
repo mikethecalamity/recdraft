@@ -111,6 +111,7 @@ export function MyListView({
   colorOf,
   onOpen,
   takenBy,
+  note,
 }: {
   list: MyList;
   data: BoardData;
@@ -118,6 +119,8 @@ export function MyListView({
   onOpen: (id: string) => void;
   /** Team name for players already drafted */
   takenBy: (id: string) => string | undefined;
+  /** A short line under a player, e.g. "Likely there at #23" */
+  note?: (id: string) => { text: string; warn?: boolean } | undefined;
 }) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -180,6 +183,7 @@ export function MyListView({
                 player={data.players[id]}
                 color={colorOf(id)}
                 taken={takenBy(id)}
+                note={note?.(id)}
                 onOpen={onOpen}
                 onRemove={() => remove(id)}
               />
@@ -198,6 +202,7 @@ function SortableRow({
   player,
   color,
   taken,
+  note,
   onOpen,
   onRemove,
 }: {
@@ -206,6 +211,7 @@ function SortableRow({
   player: BoardPlayer;
   color?: string;
   taken?: string;
+  note?: { text: string; warn?: boolean };
   onOpen: (id: string) => void;
   onRemove: () => void;
 }) {
@@ -229,6 +235,11 @@ function SortableRow({
       <button type="button" onClick={() => onOpen(id)} className="min-w-0 flex-1 text-left">
         <span className={`block truncate ${taken ? "line-through" : ""}`}>{player.name}</span>
         {taken && <span className="block text-xs text-neutral-500">Taken by {taken}</span>}
+        {!taken && note && (
+          <span className={`block text-xs ${note.warn ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+            {note.text}
+          </span>
+        )}
       </button>
       <button
         type="button"
