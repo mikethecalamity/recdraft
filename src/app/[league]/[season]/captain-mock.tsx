@@ -21,6 +21,7 @@ export function CaptainMock({ leagueSlug, seasonSlug, mock }: { leagueSlug: stri
         initial={mock.initial}
         sortData={mock.sortData}
         setup={mock.setup}
+        ownTeam={mock.teamId}
         savedMessage="Saved. Only you and your league admins can see it."
         onSave={(m) => saveCaptainMock(leagueSlug, seasonSlug, mock.teamId, m.order, m.picks)}
         onDelete={() => deleteCaptainMock(leagueSlug, seasonSlug, mock.teamId)}

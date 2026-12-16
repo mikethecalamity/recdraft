@@ -185,6 +185,8 @@ export interface CaptainData {
   eligible: Record<string, string[]>;
   /** Phone/email of everyone on the captain's team(s), for the team summary */
   contacts: Record<string, { phone: string | null; email: string | null }>;
+  /** While drafting: the draft's rules, to work out who's likely left at their next picks */
+  setup?: SeasonSetup;
 }
 
 const NOBODY: Viewer = { userId: null, email: null, isAdmin: false, captainOf: [] };
@@ -742,6 +744,7 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
     lists,
     eligible: Object.fromEntries(teamIds.map((id) => [id, availablePlayers(data.setup, picks, id)])),
     contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, { phone: c.phone, email: c.email }])),
+    setup: data.season.status === "drafting" ? data.setup : undefined,
   };
 }
 

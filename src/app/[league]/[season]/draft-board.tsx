@@ -11,7 +11,7 @@ import { PickStatsList } from "@/components/pick-stats";
 import { pickStats } from "@/lib/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { BoardCell } from "@/lib/board";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { initials, photoUrl } from "@/lib/photos";
@@ -30,6 +30,7 @@ import { CaptainMock } from "./captain-mock";
 import { PendingDeal } from "./pending-deal";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { uid } from "@/lib/uid";
+import { buildPickOrder, expectedPicks } from "@/lib/draft";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available";
 
@@ -1212,6 +1213,14 @@ function Players({
     if (sortField.type === "number") return (Number(y) || 0) - (Number(x) || 0);
     return x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" });
   };
+  // The league's default sort (first or last name), or average pick (new players by the official mock, then last)
+  const compare = (a: BoardPlayer, b: BoardPlayer) =>
+    (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
+    (sort === "xrank" ? (data.xrank[a.id] ?? Infinity) - (data.xrank[b.id] ?? Infinity) : 0) ||
+    byField(a, b) ||
+    (sort === "first" ? firstNameKey(a.name).localeCompare(firstNameKey(b.name)) : 0) ||
+    (sort === "last" ? lastNameKey(a.name).localeCompare(lastNameKey(b.name)) : 0) ||
+    a.sortKey.localeCompare(b.sortKey);
   const everyone = Object.values(data.players)
     .filter(
       (p) =>
@@ -1219,16 +1228,31 @@ function Players({
         (!q || p.name.toLowerCase().includes(q) || p.info.some((i) => i.value.toLowerCase().includes(q))) &&
         Object.entries(fieldFilter).every(([name, v]) => !v || fieldValue(p, name) === v),
     )
-    // The league's default sort (first or last name), or average pick (new players by the official mock, then last)
-    .sort(
-      (a, b) =>
-        (sort === "avg" ? (expected.get(a.id)?.n ?? Infinity) - (expected.get(b.id)?.n ?? Infinity) : 0) ||
-        (sort === "xrank" ? (data.xrank[a.id] ?? Infinity) - (data.xrank[b.id] ?? Infinity) : 0) ||
-        byField(a, b) ||
-        (sort === "first" ? firstNameKey(a.name).localeCompare(firstNameKey(b.name)) : 0) ||
-        (sort === "last" ? lastNameKey(a.name).localeCompare(lastNameKey(b.name)) : 0) ||
-        a.sortKey.localeCompare(b.sortKey),
-    );
+    .sort(compare);
+
+  // Captains, sorted by xRank or Avg pick: who's likely left at each of their next picks if every team drafts in
+  // this order (each team takes the best player it can still use: positions and package deals count)
+  const myTeam = data.viewer.captainOf[0];
+  const ranked = sort === "xrank" || sort === "avg";
+  const setup = data.captain?.setup;
+  const rankingKey = ranked
+    ? Object.values(data.players)
+        .filter((p) => undraftedIds.has(p.id))
+        .sort(compare)
+        .map((p) => p.id)
+    : [];
+  const likelyAt = useMemo(() => {
+    const at = new Map<string, number>();
+    if (!setup || !myTeam || !data.board || !rankingKey.length) return at;
+    const order = buildPickOrder(setup);
+    const picks = data.board.grid
+      .flat()
+      .filter((c) => c.playerId)
+      .map((c) => ({ overall: c.overall, round: c.round, teamId: c.teamId, playerId: c.playerId! }));
+    for (const e of expectedPicks(setup, order, picks, rankingKey, myTeam)) at.set(e.playerId, e.overall);
+    return at;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ranking's contents and the board's version decide it
+  }, [setup, myTeam, data.version, rankingKey.join(",")]);
   // Captains can't pick other captains or package deals, so their list leaves them out
   const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
   const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));
@@ -1337,59 +1361,71 @@ function Players({
               )}
               <ul className="space-y-1">
                 {g.list.map((p) => (
-                  <li key={p.id} className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onOpen(p.id)}
-                      className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125 ${
-                        !showTeam && pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
-                      }`}
-                      style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
-                    >
-                      <Avatar player={p} size="h-8 w-8 text-xs" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate">{p.name}</span>
-                          {markers.get(p.id) === "captain" && (
-                            <span className="text-amber-500" title="Captain">
-                              ★
+                  <Fragment key={p.id}>
+                    {!showTeam && likelyAt.has(p.id) && (
+                      <li
+                        className="flex items-center gap-2 pt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                        title="If every team drafts in this order, taking the best player it can still use"
+                      >
+                        <span className="h-0 flex-1 border-t-2 border-dashed border-emerald-600/70" aria-hidden />
+                        Your pick #{likelyAt.get(p.id)} · likely here
+                        <span className="h-0 w-4 border-t-2 border-dashed border-emerald-600/70" aria-hidden />
+                      </li>
+                    )}
+                    <li className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpen(p.id)}
+                        className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125 ${
+                          !showTeam && pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
+                        }`}
+                        style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
+                      >
+                        <Avatar player={p} size="h-8 w-8 text-xs" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate">{p.name}</span>
+                            {markers.get(p.id) === "captain" && (
+                              <span className="text-amber-500" title="Captain">
+                                ★
+                              </span>
+                            )}
+                            {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
+                              <span
+                                title={
+                                  p.partner
+                                    ? `Package deal with ${p.partner}`
+                                    : dealTitle(data, teamOf.get(p.id) ?? data.locked.find((l) => l.playerId === p.id)?.teamId)
+                                }
+                              >
+                                🔗
+                              </span>
+                            )}
+                          </span>
+                          {showTeam && teamOf.get(p.id) && (
+                            <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
+                          )}
+                          {!showTeam && sort === "avg" && (
+                            <span className="block truncate text-xs text-neutral-500">{expected.get(p.id)?.label ?? "??"}</span>
+                          )}
+                          {!showTeam && sort === "xrank" && (
+                            <span className="block truncate text-xs text-neutral-500">
+                              {data.xrank[p.id] ? `xRank #${data.xrank[p.id]}` : "??"}
                             </span>
                           )}
-                          {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
-                            <span
-                              title={
-                                p.partner
-                                  ? `Package deal with ${p.partner}`
-                                  : dealTitle(data, teamOf.get(p.id) ?? data.locked.find((l) => l.playerId === p.id)?.teamId)
-                              }
-                            >
-                              🔗
+                          {!showTeam && sortField && (
+                            <span className="block truncate text-xs text-neutral-500">
+                              {sortField.name}: {fieldValue(p, sortField.name) || "??"}
                             </span>
+                          )}
+                          {!showTeam && p.info.length > 0 && (
+                            <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
                           )}
                         </span>
-                        {showTeam && teamOf.get(p.id) && (
-                          <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
-                        )}
-                        {!showTeam && sort === "avg" && (
-                          <span className="block truncate text-xs text-neutral-500">{expected.get(p.id)?.label ?? "??"}</span>
-                        )}
-                        {!showTeam && sort === "xrank" && (
-                          <span className="block truncate text-xs text-neutral-500">
-                            {data.xrank[p.id] ? `xRank #${data.xrank[p.id]}` : "??"}
-                          </span>
-                        )}
-                        {!showTeam && sortField && (
-                          <span className="block truncate text-xs text-neutral-500">
-                            {sortField.name}: {fieldValue(p, sortField.name) || "??"}
-                          </span>
-                        )}
-                        {!showTeam && p.info.length > 0 && (
-                          <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
-                        )}
-                      </span>
-                    </button>
-                    {!showTeam && canList && canAdd(p.id) && <ListToggle list={myList!} playerId={p.id} />}
-                  </li>
+                      </button>
+                      {!showTeam && canList && canAdd(p.id) && <ListToggle list={myList!} playerId={p.id} />}
+                    </li>
+                  </Fragment>
                 ))}
               </ul>
             </div>

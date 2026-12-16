@@ -62,21 +62,6 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## 2. First after the MVP
 
-- [ ] Expected-pick lines on the Available list (like fantasy drafts), when sorted by xRank or Avg pick: a dashed
-      line above the player likely left at each of the captain's next picks ("Your next pick · #23"), if everyone
-      picks in that order. Simulate pick by pick: each team takes the highest-ranked player it can still use
-      (skip positions it doesn't need / position limits, package-deal partners, captains). Moves after every pick.
-      Leaning: a line for each remaining pick (option B). Waiting until after the demo
-- [ ] Mock draft "Auto draft" mode (next to Draft / Arrange), captains only, in their own mock: they pick only
-      for their team; every other team's picks fill in automatically by xRank (same simulation as the
-      expected-pick lines: highest-ranked player that team can still use, positions and package deals respected)
-      until it's their turn again. Waiting until after the demo
-- [ ] Mock draft mode pills, in this order: Draft (still the default), Auto draft, Arrange; a short line under the
-      pill box for the selected mode. Draft: "Tap players in the order you think they will be taken." Auto draft:
-      "You pick for your team. Everyone else is picked automatically by rank." Arrange: "Tap or drag anyone into any
-      spot, or swap people around."
-- [ ] Export draft as CSV (season board, admins): one row per pick (pick #, round, team, player, position;
-      captains and package deals marked)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
       several database and sign-in calls run one after another)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

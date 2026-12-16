@@ -12,6 +12,7 @@ import {
   forcedPicks,
   initialLockedPicks,
   shuffleDraftSlotsWithin,
+  simulateByRank,
   type SeasonSetup,
 } from "@/lib/draft";
 import { mockRuleProblem } from "@/lib/mock-rules";
@@ -122,6 +123,7 @@ export function MockDraftEditor({
   sortData,
   setup,
   onShare,
+  ownTeam,
 }: {
   /** min/max: the captain's pick limit ("Picks 1–4") */
   teams: { id: string; name: string; min?: number | null; max?: number | null }[];
@@ -146,6 +148,8 @@ export function MockDraftEditor({
   setup?: SeasonSetup;
   /** Share a read-only link to this mock (own mocks only) */
   onShare?: () => Promise<{ link?: string; error?: string }>;
+  /** A captain's own mock: their team, which turns on Auto draft (everyone else is picked by rank) */
+  ownTeam?: string;
 }) {
   const shapeProp = shape;
   const [order, setOrder] = useState<string[] | null>(initial?.order ?? null);
@@ -158,11 +162,19 @@ export function MockDraftEditor({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  // Draft: tap players and they fill spots in pick order. Arrange: tap (or drag) anyone anywhere.
-  const [mode, setMode] = useState<"draft" | "arrange">(() =>
+  // Draft: tap players and they fill spots in pick order. Auto draft: the same, but only for your own
+  // team; everyone else is picked by rank. Arrange: tap (or drag) anyone anywhere.
+  const [mode, setMode] = useState<"draft" | "auto" | "arrange">(() =>
     initial && isFull(placementFor(initial.order, initial.picks, players, locked), initial.order.length * shape.rounds)
       ? "arrange"
       : "draft",
+  );
+  // Auto draft's order: xRank, else average pick, else names
+  const ranking = sortPlayers(
+    Object.keys(players),
+    players,
+    sortData && Object.keys(sortData.xrank).length ? "xrank" : sortData && Object.keys(sortData.avg).length ? "avg" : "first",
+    sortData,
   );
   // Earlier boards, for Undo (this visit only)
   const [history, setHistory] = useState<Placement[]>([]);
@@ -251,8 +263,34 @@ export function MockDraftEditor({
     const forced = forcedPicks(ordered, slots, picks).filter((f) => f.playerId in next);
     const filled = { ...next };
     for (const f of forced) filled[f.playerId] = { team: order.indexOf(f.teamId), round: f.round };
-    change(filled);
+    change(mode === "auto" ? othersByRank(filled) : filled);
     if (forced.length) setAutoFilled(forced.map((f) => f.playerId));
+  }
+
+  /** Auto draft: every other team picks by rank until it's this captain's turn again */
+  function othersByRank(from: Placement): Placement {
+    if (!setup || !order || !ownTeam) return from;
+    const ordered = withOrder(setup, order);
+    const slots = buildPickOrder(ordered);
+    const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
+    const picks = [
+      ...initialLockedPicks(slots),
+      ...picksFrom(order, from, locked).map((p) => ({ ...p, overall: overallOf(p.teamId, p.round) })),
+    ];
+    const out = { ...from };
+    for (const p of simulateByRank(ordered, slots, picks, ranking, (slot) => slot.teamId === ownTeam)) {
+      if (p.playerId in out) out[p.playerId] = { team: order.indexOf(p.teamId), round: p.round };
+    }
+    return out;
+  }
+
+  function chooseMode(m: "draft" | "auto" | "arrange") {
+    setMode(m);
+    // Switching to Auto draft: catch the other teams up to this captain's next pick
+    if (m === "auto" && placement) {
+      const next = othersByRank(placement);
+      if (JSON.stringify(next) !== JSON.stringify(placement)) change(next);
+    }
   }
 
   /**
@@ -337,7 +375,7 @@ export function MockDraftEditor({
   const total = order.length * shape.rounds;
   const full = filled >= total;
   // Once every spot is filled it's Arrange, to swap people around
-  const drafting = mode === "draft" && !full;
+  const drafting = (mode === "draft" || mode === "auto") && !full;
   const lockedIds = new Set(locked.map((l) => l.playerId));
   const check = (before: Placement, after: Placement) =>
     positionProblem(before, after, (id) => players[id]?.note, limits, shape.rounds, order.map(name));
@@ -380,9 +418,9 @@ export function MockDraftEditor({
           aria-label="Mode"
           className="inline-flex rounded-full border border-neutral-300 p-0.5 text-sm dark:border-neutral-700"
         >
-          {(["draft", "arrange"] as const).map((m) => {
-            const on = (m === "draft") === drafting;
-            const disabled = m === "draft" && full;
+          {(ownTeam && setup ? (["draft", "auto", "arrange"] as const) : (["draft", "arrange"] as const)).map((m) => {
+            const on = m === "arrange" ? !drafting : drafting && mode === m;
+            const disabled = m !== "arrange" && full;
             return (
               <button
                 key={m}
@@ -391,12 +429,12 @@ export function MockDraftEditor({
                 aria-checked={on}
                 disabled={disabled}
                 title={disabled ? "Every spot is filled: Arrange to swap people" : undefined}
-                onClick={() => setMode(m)}
+                onClick={() => chooseMode(m)}
                 className={`rounded-full px-4 py-1 font-medium ${
                   on ? "bg-emerald-600 text-white" : "text-neutral-600 hover:text-neutral-900 disabled:opacity-40 dark:text-neutral-400"
                 }`}
               >
-                {m === "draft" ? "Draft" : "Arrange"}
+                {m === "draft" ? "Draft" : m === "auto" ? "Auto draft" : "Arrange"}
               </button>
             );
           })}
@@ -434,9 +472,11 @@ export function MockDraftEditor({
         </div>
       </div>
       <p className="-mt-2 text-sm text-neutral-500">
-        {drafting
-          ? "Draft: tap players in the list below and they fill the board in pick order."
-          : "Arrange: tap a player, then tap where they go (an open spot, another player to swap, or Undrafted). On a computer you can drag too."}{" "}
+        {!drafting
+          ? "Tap or drag anyone into any spot, or swap people around."
+          : mode === "auto"
+            ? "You pick for your team. Everyone else is picked automatically by rank."
+            : "Tap players in the order you think they will be taken."}{" "}
         Captains and package deals (★ 🔗) stay put. {filled} of {total} spots filled.
       </p>
       {autoFilled.length > 0 && (
@@ -577,8 +617,10 @@ export function MockDraftEditor({
                 type="button"
                 onClick={() => {
                   // Undo brings it all back
-                  change(placementFor(order, [], players, locked));
-                  setMode("draft");
+                  // Auto draft stays on, with the other teams caught up to this captain's first pick
+                  const fresh = placementFor(order, [], players, locked);
+                  change(mode === "auto" ? othersByRank(fresh) : fresh);
+                  setMode(mode === "auto" ? "auto" : "draft");
                   setClearing(false);
                 }}
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
