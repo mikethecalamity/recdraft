@@ -37,3 +37,14 @@ export function missingContact(
 /** "a phone number", "an email", "a phone number and email" */
 export const needsText = (missing: string[]) =>
   missing.length === 2 ? "a phone number and email" : missing[0] === "email" ? "an email" : "a phone number";
+
+export type ContactShown = "phone" | "email" | "both";
+
+/** Which contact info captains see (admins always see both) */
+export const captainsSee = (l: { captains_see_contact?: string | null }): ContactShown =>
+  l.captains_see_contact === "phone" || l.captains_see_contact === "email" ? l.captains_see_contact : "both";
+
+/** A contact as a captain may see it under the league's setting */
+export function forCaptain<T extends { phone: string | null; email: string | null }>(c: T, shown: ContactShown): T {
+  return { ...c, phone: shown === "email" ? null : c.phone, email: shown === "phone" ? null : c.email };
+}

@@ -34,6 +34,8 @@ export interface League extends DraftSettingsRow {
   require_player_email?: boolean;
   require_captain_phone?: boolean;
   require_captain_email?: boolean;
+  /** Which contact info captains see: phone, email or both (both when unset) */
+  captains_see_contact?: "phone" | "email" | "both";
   /** Full last names on public pages (false: "Bob R." for anyone who isn't an admin or captain). Missing before its migration runs. */
   public_last_names?: boolean;
   /** When (and by whom) the league's creator confirmed people texted through RecDraft agreed to it. Missing before its migration runs. */

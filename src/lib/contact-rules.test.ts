@@ -15,3 +15,15 @@ describe("contact rules", () => {
     expect(needsText(["email"])).toBe("an email");
   });
 });
+
+describe("captainsSee", () => {
+  it("defaults to both, and hides the other kind", async () => {
+    const { captainsSee, forCaptain } = await import("./contact-rules");
+    expect(captainsSee({})).toBe("both");
+    expect(captainsSee({ captains_see_contact: "phone" })).toBe("phone");
+    const c = { phone: "555-0100", email: "sam@example.com" };
+    expect(forCaptain(c, "phone")).toEqual({ phone: "555-0100", email: null });
+    expect(forCaptain(c, "email")).toEqual({ phone: null, email: "sam@example.com" });
+    expect(forCaptain(c, "both")).toEqual(c);
+  });
+});

@@ -72,6 +72,7 @@ export async function saveContactSettings(slug: string, _: FormState, formData: 
     require_player_email: formData.get("require_player_email") === "on",
     require_captain_phone: formData.get("require_captain_phone") === "on",
     require_captain_email: formData.get("require_captain_email") === "on",
+    captains_see_contact: (["phone", "email", "both"] as const).find((v) => v === formData.get("captains_see_contact")) ?? "both",
   };
   const { error } = await supabase.from("leagues").update(values).eq("id", league.id);
   if (error?.code === "PGRST204") return { error: "Almost ready: try again in a minute." };

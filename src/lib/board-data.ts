@@ -27,6 +27,7 @@ import {
   shortName,
 } from "./seasons";
 import { createAdminClient, createClient, createPublicClient } from "./supabase/server";
+import { captainsSee, forCaptain, type ContactShown } from "./contact-rules";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
 import { textingStatus, type TextingStatus } from "./sms";
@@ -276,7 +277,9 @@ async function buildBoardData(
   }
   // Start the lookups that don't depend on anything below now; each is awaited where it's used
   const officialP = data.teams.length ? loadOfficialMock(season) : Promise.resolve(null);
-  const captainP = viewer.captainOf.length ? loadCaptainData(viewer.captainOf, data) : Promise.resolve(null);
+  const captainP = viewer.captainOf.length
+    ? loadCaptainData(viewer.captainOf, data, viewer.isAdmin ? "both" : captainsSee(league))
+    : Promise.resolve(null);
   const tradesP =
     viewer.isAdmin || viewer.captainOf.length
       ? createAdminClient()
@@ -550,7 +553,9 @@ async function buildBoardData(
           .in("player_id", ids)
           .returns<{ player_id: string; phone: string | null; email: string | null }[]>()
       : { data: [] };
-    contacts = Object.fromEntries((rows ?? []).map((r) => [r.player_id, { phone: r.phone, email: r.email }]));
+    // League setting: captains see phone numbers, emails, or both (admins see both)
+    const shown = viewer.isAdmin ? "both" : captainsSee(league);
+    contacts = Object.fromEntries((rows ?? []).map((r) => [r.player_id, forCaptain({ phone: r.phone, email: r.email }, shown)]));
   }
 
   let captainContacts: BoardData["captainContacts"] = null;
@@ -713,7 +718,11 @@ async function buildBoardData(
  * A captain's private extras. Read with the server key after getViewer has
  * confirmed who they captain; never part of the public board.
  */
-async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeof loadSeasonData>>): Promise<CaptainData> {
+async function loadCaptainData(
+  teamIds: string[],
+  data: Awaited<ReturnType<typeof loadSeasonData>>,
+  shown: ContactShown,
+): Promise<CaptainData> {
   const db = createAdminClient();
   // Everyone on the captain's team(s): captain, package deals, picks (after trades)
   const members = new Set<string>();
@@ -743,7 +752,7 @@ async function loadCaptainData(teamIds: string[], data: Awaited<ReturnType<typeo
   return {
     lists,
     eligible: Object.fromEntries(teamIds.map((id) => [id, availablePlayers(data.setup, picks, id)])),
-    contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, { phone: c.phone, email: c.email }])),
+    contacts: Object.fromEntries((contacts ?? []).map((c) => [c.player_id, forCaptain({ phone: c.phone, email: c.email }, shown)])),
     setup: data.season.status === "drafting" ? data.setup : undefined,
   };
 }

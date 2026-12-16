@@ -1,5 +1,5 @@
 import { pickSecondsLabel } from "./clock";
-import { contactRules } from "./contact-rules";
+import { captainsSee, contactRules } from "./contact-rules";
 import { monthLabel, onOff } from "./setting-changes";
 import { TRADE_APPROVAL_OPTIONS, tradeApprovalOf } from "./trade-approval";
 import type { DraftSettingsRow, League, Season } from "./types";
@@ -39,6 +39,7 @@ export function contactRulesView(l: League): Record<string, string> {
     "Players need an email": onOff(r.playerEmail),
     "Captains need a phone number": onOff(r.captainPhone),
     "Captains need an email": onOff(r.captainEmail),
+    "Captains see": { phone: "Phone #", email: "Email", both: "Both" }[captainsSee(l)],
   };
 }
 

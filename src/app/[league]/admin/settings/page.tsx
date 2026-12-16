@@ -9,7 +9,7 @@ import { Card, ComingSoon, Field, Input, Page, Switch } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import type { CustomField, League, Position } from "@/lib/types";
 import { saveContactSettings, saveLeagueSettings, savePrivacySettings } from "../actions";
-import { contactRules } from "@/lib/contact-rules";
+import { captainsSee, contactRules } from "@/lib/contact-rules";
 import { FieldsEditor } from "../fields-editor";
 import { LogoEditor } from "../logo-editor";
 import { PositionsEditor } from "../positions-editor";
@@ -92,6 +92,16 @@ function ContactSettings({ league }: { league: League }) {
         <p className="text-xs text-neutral-500">
           Anyone can be added to the Players list without these. With both off for captains, share their login link with Copy link.
         </p>
+        <Segmented
+          name="captains_see_contact"
+          label="Captains see"
+          defaultValue={captainsSee(league)}
+          options={[
+            { value: "phone", label: "Phone #", hint: "Captains see phone numbers, not emails." },
+            { value: "email", label: "Email", hint: "Captains see emails, not phone numbers." },
+            { value: "both", label: "Both", hint: "Captains see phone numbers and emails." },
+          ]}
+        />
       </AutoSaveForm>
     </Card>
   );
