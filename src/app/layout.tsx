@@ -23,7 +23,8 @@ export const viewport: Viewport = {
  * Runs before the page paints, so there's no flash of the wrong theme:
  * the saved choice (light / dark), or the device's setting when it's "system".
  */
-const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){}})()`;
+// Also saves the screen size (and whether it's a touch screen) for the Activity page's device details
+const THEME_SCRIPT = `(function(){try{document.cookie="rd_screen="+screen.width+"x"+screen.height+"@"+(Math.round(devicePixelRatio*100)/100)+"%7C"+(navigator.maxTouchPoints>0?1:0)+";path=/;max-age=31536000;samesite=lax"}catch(e){}try{var t=localStorage.getItem("theme");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { createAdminClient } from "./supabase/server";
+import { clientFromHeaders } from "./device";
 import { mergeChanges, type Change } from "./setting-changes";
 
 /**
@@ -41,9 +42,14 @@ async function requestInfo() {
     const place =
       [dec(h.get("x-vercel-ip-city")), h.get("x-vercel-ip-country-region"), h.get("x-vercel-ip-country")].filter(Boolean).join(", ") ||
       null;
-    return { ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null, place };
+    // Browser hints (phone model, OS version) and the screen size the page saved in a cookie
+    const screen = h
+      .get("cookie")
+      ?.match(/(?:^|;\s*)rd_screen=([^;]*)/)?.[1]
+      ?.replace(/%7C/gi, "|");
+    return { ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null, place, client: clientFromHeaders(h, screen ?? null) };
   } catch {
-    return { ip: null, userAgent: null, place: null };
+    return { ip: null, userAgent: null, place: null, client: null };
   }
 }
 
@@ -88,7 +94,7 @@ export async function logActivity(e: ActivityEvent) {
         const { data } = await q;
         if (data?.length) return;
       }
-      await db.from("activity_log").insert({
+      const row = {
         league_id: e.leagueId,
         season_id: e.seasonId ?? null,
         kind: e.kind,
@@ -106,7 +112,10 @@ export async function logActivity(e: ActivityEvent) {
                 ...(e.changes ? { changes: e.changes } : {}),
               }
             : (e.detail ?? null),
-      });
+      };
+      const { error } = await db.from("activity_log").insert({ ...row, client: info.client });
+      // Before the client column's migration lands
+      if (error?.code === "PGRST204") await db.from("activity_log").insert(row);
     } catch {}
   };
   try {

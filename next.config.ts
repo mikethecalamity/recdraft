@@ -8,6 +8,15 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev",
   },
   // /sms stays the main address (it's the one registered with the carriers); this one also works
+  // Ask browsers for a little more about the device (phone model, OS version) for the Activity page
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "Accept-CH", value: "Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Sec-CH-UA-Full-Version-List" }],
+      },
+    ];
+  },
   async redirects() {
     return [{ source: "/help/sms", destination: "/sms", permanent: true }];
   },

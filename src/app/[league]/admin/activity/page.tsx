@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
 import { ACTIVITY_KINDS, MOCK_KINDS, PLAYER_KINDS } from "@/lib/activity";
+import { describeDevice, type ClientInfo } from "@/lib/device";
 import type { Change } from "@/lib/setting-changes";
 import { actorName, kindLabel, type ActorLookup } from "@/lib/activity-names";
 import { accountFullName } from "@/lib/account-name";
@@ -52,6 +53,7 @@ interface Row {
   user_id: string | null;
   ip: string | null;
   user_agent: string | null;
+  client: ClientInfo | null;
   place: string | null;
   detail: Record<string, unknown> | null;
 }
@@ -137,7 +139,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
                     r.season_id ? seasonName.get(r.season_id) : null,
                     named || r.actor_type === "public" || r.actor_type === "system" ? null : badge(r.actor_type),
                     // RecDraft's own picks: where the request came from isn't theirs
-                    ...(r.actor_type === "system" ? [] : [r.place, device(r.user_agent), r.ip]),
+                    ...(r.actor_type === "system" ? [] : [r.place, describeDevice(r.user_agent, r.client), r.ip]),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -345,32 +347,6 @@ function when(at: string) {
   if (mins < 60) return `${mins}m ago`;
   if (mins < 24 * 60) return `${Math.round(mins / 60)}h ago`;
   return new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
-}
-
-/** A rough device from the browser's user agent */
-function device(ua: string | null) {
-  if (!ua) return null;
-  const os = /iPhone|iPad/.test(ua)
-    ? "iPhone"
-    : /Android/.test(ua)
-      ? "Android"
-      : /Mac OS X/.test(ua)
-        ? "Mac"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : null;
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /CriOS|Chrome\//.test(ua)
-      ? "Chrome"
-      : /FxiOS|Firefox\//.test(ua)
-        ? "Firefox"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : null;
-  return [browser, os].filter(Boolean).join(" on ") || null;
 }
 
 /** Columns so wrapped rows come out as even as they can, at most 5 across */

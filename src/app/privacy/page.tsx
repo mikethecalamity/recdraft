@@ -42,8 +42,8 @@ export default function PrivacyPage() {
             <li>
               <span className="font-medium">A league activity log:</span> when a league&apos;s draft boards are viewed, when captains and
               admins sign in, and actions like picks, trades and mock drafts. Each entry records the time, the IP address, a rough location
-              worked out from that IP address (city and region), and the browser and device type. Board views are recorded at most once per
-              visitor every half hour.
+              worked out from that IP address (city and region), and the browser and device (type, model when the browser shares it,
+              operating system and screen size). Board views are recorded at most once per visitor every half hour.
             </li>
             <li>
               <span className="font-medium">Messages</span> you send us through the contact or request-access forms
@@ -132,8 +132,8 @@ export default function PrivacyPage() {
 
         <LegalSection title="Cookies">
           <p>
-            We only use cookies needed for logging in, and your browser&apos;s storage for things like your theme. No advertising or
-            tracking cookies, and no cross-site tracking.
+            We only use cookies needed for logging in, plus one that remembers your screen size for the activity log above, and your
+            browser&apos;s storage for things like your theme. No advertising or tracking cookies, and no cross-site tracking.
           </p>
         </LegalSection>
 
