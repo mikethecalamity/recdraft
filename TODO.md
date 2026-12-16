@@ -75,6 +75,19 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       pill box for the selected mode. Draft: "Tap players in the order you think they will be taken." Auto draft:
       "You pick for your team. Everyone else is picked automatically by rank." Arrange: "Tap or drag anyone into any
       spot, or swap people around."
+- [ ] Export draft (season board, admins): two options, CSV and Google Sheet. Google Sheet laid out like the league's
+      own draft sheet (Mike's "BVLA Draft 2027 Spring" example):
+  - Draft tab: team names across the top row, one row per round (round number in column A), snake arrows
+    (→ / ←) after each round; captains highlighted yellow + bold, captain rounds / package-deal locks highlighted
+    yellow; a third group in bold (in the example, the women: likely the league's own bold rule, so ask)
+  - Under the board: Captain / Round table (each captain's round and pick range), Notes (package deals,
+    "must be on separate teams" rules), and position columns (SETTERS / HITTERS)
+  - Mock Draft tab: the same layout for the official mock
+  - Roster tab: First Name, Last Name, Phone # (contact info: admins only, and captains only when the league's
+    privacy setting allows after lock)
+  - Subs tab: First Name, Last Name, Phone #, Position, Eligibility (and up), Pick # (ask what Subs means here)
+  - How: writing straight into their Google Drive needs Google sign-in and app verification; simpler first step is
+    a .xlsx in the same layout that opens in Google Sheets as-is (File → Import), then decide on the direct version
 - [ ] Undo a pick puts the player back in captains' queues (drafting removes them from every queue via
       prunePriorityLists; undoLastPick doesn't restore them)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
