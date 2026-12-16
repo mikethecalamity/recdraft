@@ -67,6 +67,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       picks in that order. Simulate pick by pick: each team takes the highest-ranked player it can still use
       (skip positions it doesn't need / position limits, package-deal partners, captains). Moves after every pick.
       Leaning: a line for each remaining pick (option B). Waiting until after the demo
+- [ ] Mock draft "Auto draft" mode (next to Draft / Arrange), captains only, in their own mock: they pick only
+      for their team; every other team's picks fill in automatically by xRank (same simulation as the
+      expected-pick lines: highest-ranked player that team can still use, positions and package deals respected)
+      until it's their turn again. Waiting until after the demo
 - [ ] Undo a pick puts the player back in captains' queues (drafting removes them from every queue via
       prunePriorityLists; undoLastPick doesn't restore them)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
