@@ -198,3 +198,6 @@ payments. See TODO.md.
 Next.js 16 (App Router, TypeScript, Tailwind) + Supabase (Postgres with row-level security,
 Auth, Realtime, Storage), hosted on Vercel. Pushes to `main` deploy the site and apply database
 migrations automatically (Supabase GitHub integration). Email: Resend. Texting: Twilio.
+
+Live drafts: how boards stay fresh, what we learned under load, and the rules for keeping them fast are in
+[PERFORMANCE.md](PERFORMANCE.md).
