@@ -71,9 +71,10 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       for their team; every other team's picks fill in automatically by xRank (same simulation as the
       expected-pick lines: highest-ranked player that team can still use, positions and package deals respected)
       until it's their turn again. Waiting until after the demo
-- [ ] Mock draft mode pills: a short line under the pill box explaining the selected mode. Draft: "Tap players in
-      the order you'd take them. They fill spots in pick order." Arrange: "Tap or drag anyone into any spot, or swap
-      people around." Auto draft: "You pick for your team. Everyone else picks by xRank until it's your turn again."
+- [ ] Mock draft mode pills, in this order: Draft (still the default), Auto draft, Arrange; a short line under the
+      pill box for the selected mode. Draft: "Tap players in the order you think they will be taken." Auto draft:
+      "You pick for your team. Everyone else is picked automatically by rank." Arrange: "Tap or drag anyone into any
+      spot, or swap people around."
 - [ ] Undo a pick puts the player back in captains' queues (drafting removes them from every queue via
       prunePriorityLists; undoLastPick doesn't restore them)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
