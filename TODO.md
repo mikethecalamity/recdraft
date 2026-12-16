@@ -77,8 +77,6 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       spot, or swap people around."
 - [ ] Export draft as CSV (season board, admins): one row per pick (pick #, round, team, player, position;
       captains and package deals marked)
-- [ ] Undo a pick puts the player back in captains' queues (drafting removes them from every queue via
-      prunePriorityLists; undoLastPick doesn't restore them)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
       several database and sign-in calls run one after another)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)

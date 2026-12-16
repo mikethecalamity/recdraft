@@ -5,7 +5,15 @@ import { buildPickOrder, initialLockedPicks, type SeasonSetup } from "./draft";
 /** 3 teams × 3 rounds; captains in rounds 1, 2, 3; A's partner in round 2 */
 function setup(): SeasonSetup {
   return {
-    settings: { teamCount: 3, rounds: 3, format: "snake", reverseFinalRound: true, captainOnTeam: true, countMode: "exact", positionsEnabled: false },
+    settings: {
+      teamCount: 3,
+      rounds: 3,
+      format: "snake",
+      reverseFinalRound: true,
+      captainOnTeam: true,
+      countMode: "exact",
+      positionsEnabled: false,
+    },
     teams: [
       { id: "A", captainPlayerId: "ca", captainRound: 1, draftSlot: 2, packageDeals: [{ playerId: "pa", round: 2 }] },
       { id: "B", captainPlayerId: "cb", captainRound: 2, draftSlot: 1, packageDeals: [] },
@@ -49,6 +57,19 @@ describe("buildBoard", () => {
     expect(board.onClock).toMatchObject({ teamId: "C", overall: 3 });
     expect(board.made).toBe(1);
     expect(board.recent.map((c) => c.playerId)).toEqual(["x1"]);
+  });
+
+  it("orders recent picks by when they were made: a partner placed in a later round isn't the newest pick", () => {
+    const s = setup();
+    const picks = [
+      ...initialLockedPicks(buildPickOrder(s)),
+      { overall: 1, round: 1, teamId: "B", playerId: "x1" },
+      // Placed right after pick 1 (like a package deal or a forced pick), in a round 2 spot
+      { overall: 4, round: 2, teamId: "C", playerId: "x3", dealOf: 1 },
+      { overall: 3, round: 1, teamId: "C", playerId: "x2" },
+    ];
+    const board = buildBoard(s, picks);
+    expect(board.recent.map((c) => c.playerId)).toEqual(["x2", "x1", "x3"]);
   });
 
   it("has no one on the clock when every pick is in", () => {

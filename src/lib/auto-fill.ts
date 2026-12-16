@@ -60,17 +60,7 @@ export async function fillForcedPicks(
     );
     if (error) return { filled: 0, complete: !currentSlot(order, picks) };
     after(() => logAutoPicks(data, forced, "only valid choice"));
-    await db
-      .from("priority_lists")
-      .delete()
-      .in(
-        "player_id",
-        forced.map((p) => p.playerId),
-      )
-      .in(
-        "team_id",
-        data.teams.map((t) => t.id),
-      );
+    // Captains' queues keep drafted players (lists skip them), so an undo puts them back where they were
   }
   return { filled: forced.length, complete: !currentSlot(order, [...picks, ...forced]) };
 }

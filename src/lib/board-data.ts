@@ -418,7 +418,13 @@ async function buildBoardData(
   }
 
   const started = data.teams.length > 0 && data.teams.every((t) => t.draft_slot);
-  const picks = data.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id }));
+  const picks = data.picks.map((p) => ({
+    overall: p.overall,
+    round: p.round,
+    teamId: p.team_id,
+    playerId: p.player_id,
+    dealOf: p.deal_of,
+  }));
   let board: Board | null = null;
   let locked: BoardData["locked"] = [];
   if (started) {

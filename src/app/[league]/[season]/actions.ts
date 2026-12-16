@@ -11,7 +11,6 @@ import { linkOrigin } from "@/lib/site-url";
 import { adjustedRemaining, PICK_SECONDS, TIMER_OFF } from "@/lib/clock";
 import { captainLinkEmail, leagueSender, sendEmail } from "@/lib/email";
 import {
-  availablePlayers,
   buildPickOrder,
   currentSlot,
   dealGroup,
@@ -144,9 +143,6 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   const drafted = new Set(picks.map((p) => p.playerId));
   const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
   let after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
-  // Tidying priority lists can wait until the captain has their answer (lists skip drafted players anyway)
-  const prune = after;
-  runAfter(() => prunePriorityLists(db, data, prune, slot.teamId, [playerId, ...partners]));
 
   // Partners that fill exactly the team's other open spots: nothing to choose, so place them now
   const made = new Set(after.map((p) => p.overall));
@@ -197,39 +193,6 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   refresh();
   runAfter(() => logBoard(ctx, viewer, "pick", { player: playerName(data, playerId), overall: slot.overall }, slot.teamId));
   return {};
-}
-
-/**
- * Drafted players come off every captain's priority list in the season, and this
- * team's list drops players it can no longer take (e.g. its Setter spots are full).
- */
-async function prunePriorityLists(
-  db: Db,
-  data: Awaited<ReturnType<typeof loadSeasonData>>,
-  picks: Parameters<typeof availablePlayers>[1],
-  teamId: string,
-  playerIds: string[],
-) {
-  await db
-    .from("priority_lists")
-    .delete()
-    .in("player_id", playerIds)
-    .in(
-      "team_id",
-      data.teams.map((t) => t.id),
-    );
-  const stillOk = new Set(availablePlayers(data.setup, picks, teamId));
-  const { data: listed } = await db
-    .from("priority_lists")
-    .select("player_id, rank")
-    .eq("team_id", teamId)
-    .order("rank")
-    .returns<{ player_id: string; rank: number }[]>();
-  const keep = (listed ?? []).filter((l) => stillOk.has(l.player_id)).map((l) => l.player_id);
-  if (listed && keep.length !== listed.length) {
-    await db.from("priority_lists").delete().eq("team_id", teamId);
-    if (keep.length) await db.from("priority_lists").insert(keep.map((player_id, i) => ({ team_id: teamId, player_id, rank: i + 1 })));
-  }
 }
 
 /** The timer as it was before a package deal paused the draft, with fresh time for the next pick. */
@@ -283,7 +246,6 @@ export async function placeDealPartners(leagueSlug: string, seasonSlug: string, 
     ...picks,
     ...slots.map(({ id, slot }) => ({ overall: slot.overall, round: slot.round, teamId: pending.team_id, playerId: id })),
   ];
-  await prunePriorityLists(db, data, after, pending.team_id, pending.partner_ids);
   const { complete } = await fillForcedPicks(db, data, after, pending.overall);
   await db
     .from("seasons")

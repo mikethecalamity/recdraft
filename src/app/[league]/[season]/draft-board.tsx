@@ -88,6 +88,13 @@ export function DraftBoard({
       try {
         const r = await makePick(served.league.slug, served.season.slug, playerId, saw);
         if (r.error) setPickError(r.error);
+      } catch {
+        // No answer (offline, or the connection dropped): keep the board up and say so; the pick goes back
+        setPickError(
+          navigator.onLine
+            ? "Couldn't reach RecDraft. Your pick wasn't saved. Check your connection and try again."
+            : "You're offline. Your pick wasn't saved.",
+        );
       } finally {
         setTimeout(() => (picking.current = false), 800);
       }
@@ -165,7 +172,8 @@ export function DraftBoard({
   const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
   const sound = usePickSound({
     captain: captainView,
-    lastPick: last?.overall ?? 0,
+    // How many picks are in: goes up with each new pick, whatever spot it fills (package deals land out of order)
+    lastPick: board?.made ?? 0,
     myPicks: board?.recent.filter((c) => data.viewer.captainOf.includes(c.teamId)).length ?? 0,
     myTurn: !!clock && data.viewer.captainOf.includes(clock.teamId),
     live: !preview && (season.status === "drafting" || season.status === "complete"),
@@ -471,6 +479,9 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   }, [seasonId, teamsKey, live]);
   return live ? online : new Set();
 }
+
+/** When a request gets no answer (offline, or the connection dropped) */
+const NO_CONNECTION = "Couldn't reach RecDraft. Nothing was saved. Check your connection and try again.";
 
 /** Screens spread their reloads over this long, so they don't all hit the server at once */
 const SPREAD_MS = 1_200;
@@ -828,7 +839,7 @@ function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam;
   const save = () => {
     if (cancelled.current || value.trim() === team.customName) return setEditing(false);
     start(async () => {
-      const r = await renameTeam(data.league.slug, data.season.slug, team.id, value);
+      const r = await renameTeam(data.league.slug, data.season.slug, team.id, value).catch(() => ({ error: NO_CONNECTION }));
       if (r.error) return setError(r.error);
       setEditing(false);
       router.refresh();
@@ -1630,7 +1641,7 @@ function ViewerBanner({
     confirm("Undo the last pick?") &&
     start(async () => {
       setError(null);
-      const r = await undoLastPick(data.league.slug, season.slug);
+      const r = await undoLastPick(data.league.slug, season.slug).catch(() => ({ error: NO_CONNECTION }));
       if (r.error) setError(r.error);
     });
 

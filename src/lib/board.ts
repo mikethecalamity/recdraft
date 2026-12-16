@@ -38,6 +38,7 @@ export interface Board {
 export function buildBoard(setup: SeasonSetup, picks: Pick[]): Board {
   const order = buildPickOrder(setup);
   const byOverall = new Map(picks.map((p) => [p.overall, p]));
+  const madeAt = (c: { overall: number }) => byOverall.get(c.overall)?.dealOf ?? c.overall;
   const clock = currentSlot(order, picks);
   const captains = new Set(setup.teams.map((t) => t.captainPlayerId));
   const lockedSlots = new Set(lockedPlayers(setup).map((l) => `${l.teamId}:${l.round}`));
@@ -70,6 +71,8 @@ export function buildBoard(setup: SeasonSetup, picks: Pick[]): Board {
     onClock: cells.find((c) => c.onClock) ?? null,
     made: made.length,
     total: open.length,
-    recent: [...made].sort((a, b) => b.overall - a.overall),
+    // Newest first, by when they were made: a package-deal partner (or a forced pick) placed in a later round
+    // was made right after the pick that brought it, not when the draft reaches its spot
+    recent: [...made].sort((a, b) => madeAt(b) - madeAt(a) || a.overall - b.overall),
   };
 }

@@ -91,7 +91,7 @@ export function pop() {
 
 /**
  * Plays the right sound when a new pick lands (not on the first load, not for an undo), and gives
- * the button its state. `lastPick` is the newest pick's number; `mine` says whether it's this captain's.
+ * the button its state. `lastPick` is how many picks are in (it goes up with each new one).
  */
 export function usePickSound({
   captain,
