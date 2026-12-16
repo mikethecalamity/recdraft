@@ -548,6 +548,8 @@ function useLiveRefresh(
       if (reload) clearTimeout(reload);
       const wait = Math.max(150, 700 - (Date.now() - lastRun)) + Math.random() * spreadMs;
       reload = setTimeout(() => {
+        // Offline, a reload would replace the board with the browser's offline page: wait for "online"
+        if (!navigator.onLine) return;
         lastRun = Date.now();
         router.refresh();
       }, wait);
@@ -558,16 +560,22 @@ function useLiveRefresh(
     // `at` names the change that was announced: every screen asks the same address for it, so the answer is
     // worked out once and shared. Without one (the safety-net timer), screens share a 10-second answer.
     let lastAt = 0;
-    const check = async (at?: number): Promise<void> => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let follow: ReturnType<typeof setTimeout> | null = null;
+    const check = async (at?: number, followUp = false): Promise<void> => {
       if (document.visibilityState !== "visible") return;
+      // Offline: nothing to ask (and reloading would swap the board for the browser's offline page); the
+      // "online" event checks again
+      if (!navigator.onLine) return;
       // This screen's own pick is landing: look again once it has
       if (picking.current) {
         if (soon) clearTimeout(soon);
-        soon = setTimeout(() => void check(at), 500);
+        soon = setTimeout(() => void check(at, followUp), 500);
         return;
       }
       try {
-        const key = at ? `at=${at}` : `b=${Math.floor(Date.now() / 10_000)}`;
+        // The follow-up check asks a different address, so it gets a fresh answer (shared again by everyone)
+        const key = at ? `at=${at}${followUp ? "&n=2" : ""}` : `b=${Math.floor(Date.now() / 10_000)}`;
         const res = await fetch(`/api/board-version?season=${seasonId}&${key}`);
         if (!res.ok) throw new Error(String(res.status));
         const { v } = (await res.json()) as { v: string };
@@ -578,7 +586,10 @@ function useLiveRefresh(
         askedAt = Date.now();
         refresh();
       } catch {
-        // Can't check right now: reload every so often to be safe
+        // No answer (the server or database is slow): ask again shortly; reload now and then to be safe
+        if (!navigator.onLine) return;
+        if (retry) clearTimeout(retry);
+        retry = setTimeout(() => void check(at, followUp), 2_000 + Math.random() * 1_000);
         if (Date.now() - failedAt > 15_000) {
           failedAt = Date.now();
           refresh();
@@ -591,6 +602,11 @@ function useLiveRefresh(
       if (soon) clearTimeout(soon);
       // A burst of changes (pick, clock, forced picks) becomes one check, spread out across screens
       soon = setTimeout(() => void check(at ? lastAt : undefined), 150 + Math.random() * spreadMs);
+      // And one more a few seconds later, in case the first answer came before everything had landed
+      if (at) {
+        if (follow) clearTimeout(follow);
+        follow = setTimeout(() => void check(lastAt, true), 2_500 + Math.random() * spreadMs);
+      }
     };
     // The database announces each change to this season (see the board_changed trigger): one short message
     // to every screen, instead of every screen listening to the tables
@@ -603,13 +619,19 @@ function useLiveRefresh(
     if (fingerprint) void check();
     const onVisible = () => document.visibilityState === "visible" && changed();
     document.addEventListener("visibilitychange", onVisible);
+    // Back online: catch up
+    const onOnline = () => changed();
+    window.addEventListener("online", onOnline);
     const poll = setInterval(() => (fingerprint ? void check() : document.visibilityState === "visible" && refresh()), everyMs);
     return () => {
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
       supabase.removeChannel(channel);
       if (reload) clearTimeout(reload);
       if (soon) clearTimeout(soon);
+      if (retry) clearTimeout(retry);
+      if (follow) clearTimeout(follow);
     };
   }, [seasonId, router, everyMs, fingerprint, picking, spreadMs]);
 }

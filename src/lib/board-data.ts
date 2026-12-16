@@ -272,7 +272,8 @@ export async function loadBoard(
   const fresh = !!opts.captainMockOf || (row.status === "setup" && viewer.captainOf.length > 0);
   const built = fresh
     ? await buildShared(leagueSlug, seasonSlug, look)
-    : await sharedBoard(leagueSlug, seasonSlug, await boardVersion(row.id), look);
+    : // No answer on the version (database slow): a 5-second copy, so a slow moment doesn't pin an old board
+      await sharedBoard(leagueSlug, seasonSlug, (await boardVersion(row.id)) ?? `t${Math.floor(Date.now() / 5_000)}`, look);
   return personalize(built, viewer, opts, viaShareLink, fresh ? (built as Shared & { raw: SeasonData }).raw : null);
 }
 
