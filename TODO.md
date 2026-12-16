@@ -76,7 +76,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       "You pick for your team. Everyone else is picked automatically by rank." Arrange: "Tap or drag anyone into any
       spot, or swap people around."
 - [ ] Export draft (season board, admins): two options, CSV and Google Sheet. Google Sheet laid out like the league's
-      own draft sheet (Mike's "BVLA Draft 2027 Spring" example):
+      own draft sheet (the BVLA 2027 Spring sheet is the example):
   - Draft tab: team names across the top row, one row per round (round number in column A), snake arrows
     (→ / ←) after each round; captains highlighted yellow + bold, captain rounds / package-deal locks highlighted
     yellow; a third group in bold (in the example, the women: likely the league's own bold rule, so ask)
