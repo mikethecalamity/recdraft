@@ -199,6 +199,13 @@ export function DraftBoard({
     live: !preview && (season.status === "drafting" || season.status === "complete"),
   });
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
+  // Computers: the sound bell and full screen, in a row above the right-hand lines (phones have the bell up top)
+  const cornerButtons = (
+    <div className="mb-1 hidden items-center justify-end gap-2 sm:flex">
+      {season.status === "drafting" && !preview && <SoundButton captain={captainView} {...sound} />}
+      <FullscreenButton className="hidden h-9 w-9 md:flex" />
+    </div>
+  );
 
   return (
     <main className="relative mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
@@ -211,9 +218,7 @@ export function DraftBoard({
           style={{ backgroundImage: `url(${league.logoUrl})`, backgroundSize: "min(70vw, 70vh)" }}
         />
       )}
-      <header className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end md:pr-12">
-        {/* Desktop: full screen, for a board on a projector or TV */}
-        <FullscreenButton className="absolute -top-1 right-0 hidden h-9 w-9 md:flex" />
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             {data.viewer.isAdmin ? (
@@ -280,6 +285,7 @@ export function DraftBoard({
         </div>
         {preview && (
           <div className="col-span-2 text-sm text-neutral-500 sm:col-span-1 sm:justify-self-end sm:text-right">
+            {cornerButtons}
             <p className="font-medium text-neutral-800 dark:text-neutral-200">The draft hasn&apos;t started yet</p>
             <p>
               {teams.length} teams · {Object.keys(players).length} players
@@ -288,6 +294,7 @@ export function DraftBoard({
         )}
         {board && !preview && (
           <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
+            {cornerButtons}
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
@@ -455,12 +462,6 @@ export function DraftBoard({
         </footer>
       )}
 
-      {/* Computers while the draft is live: the sound bell floats in the bottom-right corner */}
-      {season.status === "drafting" && !preview && (
-        <div className="fixed bottom-4 right-4 z-40 hidden rounded-full bg-white shadow-lg sm:block dark:bg-neutral-900">
-          <SoundButton captain={captainView} {...sound} up />
-        </div>
-      )}
       <SponsorStrip sponsors={data.sponsors} />
 
       {openPlayer && players[openPlayer] && (
