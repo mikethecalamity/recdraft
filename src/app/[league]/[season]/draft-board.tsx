@@ -194,15 +194,10 @@ export function DraftBoard({
                 ← Season
               </a>
             ) : (
-              <p className="text-sm text-neutral-500">
-                {league.homepageUrl ? (
-                  <a href={league.homepageUrl} target="_blank" rel="noreferrer" className="hover:underline">
-                    {league.name} ↗
-                  </a>
-                ) : (
-                  league.name
-                )}
-              </p>
+              // Back to the league's seasons (its homepage link is there)
+              <a href={`/${league.slug}`} className="text-sm text-neutral-500 hover:underline">
+                ← {league.name}
+              </a>
             )}
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
               {season.name}
