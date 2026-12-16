@@ -128,7 +128,8 @@ export function DraftBoard({
   // While drafting: a quick "anything changed?" check every few seconds (live updates usually arrive first);
   // otherwise a full reload every 15s (private) or 30s as a safety net
   const drafting = season.status === "drafting";
-  useLiveRefresh(season.id, drafting ? 3_000 : data.poll ? 15_000 : 30_000, drafting, served.version, picking);
+  // Changes are pushed the moment they happen; the timer is only a safety net in case a message is missed
+  useLiveRefresh(season.id, drafting ? 20_000 : data.poll ? 30_000 : 60_000, drafting, served.version, picking);
   // Live draft: a dot by each team shows whether its captain has the board open
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
@@ -470,6 +471,9 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   return live ? online : new Set();
 }
 
+/** Screens spread their reloads over this long, so they don't all hit the server at once */
+const SPREAD_MS = 1_200;
+
 function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean, version: string, picking: { readonly current: boolean }) {
   const router = useRouter();
   // The fingerprint of what's on screen (each render from the server brings a new one)
@@ -485,10 +489,11 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
     let askedAt = 0;
     let failedAt = 0;
     // A pick sets off a burst of changes (the pick, the clock, forced picks): wait a moment so it's one reload,
-    // and leave at least 0.7s between reloads so a busy draft doesn't stack them up
+    // and leave at least 0.7s between reloads so a busy draft doesn't stack them up. Each screen also waits
+    // a random extra moment, so a room full of screens doesn't reload in the same instant.
     const refresh = () => {
       if (reload) clearTimeout(reload);
-      const wait = Math.max(250, 700 - (Date.now() - lastRun));
+      const wait = Math.max(250, 700 - (Date.now() - lastRun)) + Math.random() * SPREAD_MS;
       reload = setTimeout(() => {
         lastRun = Date.now();
         router.refresh();
@@ -497,16 +502,20 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
     // While drafting: a tiny "what's the latest?" check, and a reload only if the screen is behind. Most
     // live updates after a captain's own pick are already on their screen, so this skips those reloads
     // (and the pick button never waits behind one).
-    const check = async (): Promise<void> => {
+    // `at` names the change that was announced: every screen asks the same address for it, so the answer is
+    // worked out once and shared. Without one (the safety-net timer), screens share a 10-second answer.
+    let lastAt = 0;
+    const check = async (at?: number): Promise<void> => {
       if (document.visibilityState !== "visible") return;
       // This screen's own pick is landing: look again once it has
       if (picking.current) {
         if (soon) clearTimeout(soon);
-        soon = setTimeout(() => void check(), 500);
+        soon = setTimeout(() => void check(at), 500);
         return;
       }
       try {
-        const res = await fetch(`/api/board-version?season=${seasonId}`, { cache: "no-store" });
+        const key = at ? `at=${at}` : `b=${Math.floor(Date.now() / 10_000)}`;
+        const res = await fetch(`/api/board-version?season=${seasonId}&${key}`);
         if (!res.ok) throw new Error(String(res.status));
         const { v } = (await res.json()) as { v: string };
         if (!v || v === shown.current) return;
@@ -523,25 +532,21 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
         }
       }
     };
-    const changed = () => {
+    const changed = (at?: number) => {
       if (!fingerprint) return refresh();
+      if (at) lastAt = Math.max(lastAt, at);
       if (soon) clearTimeout(soon);
-      soon = setTimeout(() => void check(), 250);
+      // A burst of changes (pick, clock, forced picks) becomes one check, spread out across screens
+      soon = setTimeout(() => void check(at ? lastAt : undefined), 300 + Math.random() * SPREAD_MS);
     };
+    // The database announces each change to this season (see the board_changed trigger): one short message
+    // to every screen, instead of every screen listening to the tables
     const supabase = createClient();
     const channel = supabase
       .channel(`board:${seasonId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, changed)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "picks", filter: `season_id=eq.${seasonId}` }, changed)
-      // Supabase can't filter deletes (undo) by season, so listen to all of them
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "picks" }, changed)
-      .on("postgres_changes", { event: "*", schema: "public", table: "teams", filter: `season_id=eq.${seasonId}` }, changed)
-      .on("postgres_changes", { event: "*", schema: "public", table: "seasons", filter: `id=eq.${seasonId}` }, changed)
-      .on("postgres_changes", { event: "*", schema: "public", table: "mock_drafts", filter: `season_id=eq.${seasonId}` }, changed)
-      // Trades (only captains and admins receive these)
-      .on("postgres_changes", { event: "*", schema: "public", table: "trades", filter: `season_id=eq.${seasonId}` }, changed)
+      .on("broadcast", { event: "changed" }, (msg) => changed(Number((msg.payload as { at?: number } | undefined)?.at) || undefined))
       .subscribe();
-    // Catch up after a phone wakes up or a tab comes back, and check every few seconds as a safety net
+    // Catch up after a phone wakes up or a tab comes back, and check every so often as a safety net
     if (fingerprint) void check();
     const onVisible = () => document.visibilityState === "visible" && changed();
     document.addEventListener("visibilitychange", onVisible);
