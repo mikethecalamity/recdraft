@@ -62,6 +62,11 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## 2. First after the MVP
 
+- [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
+      for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
+      one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
+- [ ] Captains' and admins' boards: build the shared part once per pick (like the public board) and only their private
+      extras per person (about 540 database requests per pick in the 12-captain test)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
       several database and sign-in calls run one after another)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
