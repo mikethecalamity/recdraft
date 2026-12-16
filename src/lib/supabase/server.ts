@@ -4,6 +4,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { supabasePublishableKey, supabaseUrl } from "./env";
+import { SUPABASE_TIMEOUT_MS, timedFetch } from "./timed-fetch";
 
 /**
  * Supabase client acting as the signed-in user (or anonymous). Row-level security
@@ -15,6 +16,7 @@ export async function createClient() {
   // token's expiry against the clock), so keep it out of prerendering.
   await io();
   return createServerClient(supabaseUrl(), supabasePublishableKey(), {
+    global: { fetch: timedFetch(SUPABASE_TIMEOUT_MS) },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll: (toSet) => {
@@ -39,5 +41,6 @@ export function createAdminClient() {
   if (!secret) throw new Error("Missing SUPABASE_SECRET_KEY in .env.local");
   return createSupabaseClient(supabaseUrl(), secret, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: timedFetch(SUPABASE_TIMEOUT_MS) },
   });
 }

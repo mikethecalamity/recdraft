@@ -12,6 +12,18 @@ export const getUser = cache(async () => {
   return data.user;
 });
 
+/**
+ * Just who's signed in (id and email), from their verified session token: no trip to Supabase. For
+ * hot paths like live boards; use getUser when the full, current account is needed.
+ */
+export const getSignedIn = cache(async (): Promise<{ id: string; email: string | null } | null> => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const c = data?.claims;
+  if (!c?.sub || c.is_anonymous) return null;
+  return { id: c.sub, email: typeof c.email === "string" ? c.email : null };
+});
+
 export async function requireUser() {
   const user = await getUser();
   if (!user) redirect("/admin/login");

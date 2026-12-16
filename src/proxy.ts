@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { timedFetch } from "@/lib/supabase/timed-fetch";
 
 /**
  * Keeps the Supabase login session fresh on every request so Server Components
@@ -9,6 +10,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    global: { fetch: timedFetch(8_000) },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (toSet) => {
@@ -19,11 +21,12 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refreshes the session token if it has expired.
-  await supabase.auth.getUser();
+  // Refreshes the session token if it has expired. The token is checked locally (signing keys), so this
+  // only reaches Supabase when a refresh is due, not on every page load and live update.
+  await supabase.auth.getClaims();
   return response;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|vtt)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/version|api/board-version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|vtt)$).*)"],
 };

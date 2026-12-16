@@ -63,7 +63,8 @@ export async function siteAdminPhone(email: string): Promise<string | null> {
 }
 
 /** On the site admin list at all (even if they still have to finish setup or log in again): for showing the Site admin link. */
-export async function isListedSiteAdmin(user: User | null): Promise<boolean> {
+/** On the settings list or the site admin table: a cheap first check (the full one is isSiteAdmin) */
+export async function isListedSiteAdmin(user: { email?: string | null } | null): Promise<boolean> {
   const email = user?.email?.toLowerCase();
   if (!email) return false;
   return settingsSiteAdmins().includes(email) || !!(await siteAdminRow(email));

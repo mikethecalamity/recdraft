@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { getUser } from "@/lib/auth";
+import { getSignedIn } from "@/lib/auth";
 import { isListedSiteAdmin } from "@/lib/site-admin";
 import { ThemeToggle } from "./theme-toggle";
 import { Beta } from "./beta";
@@ -8,7 +8,7 @@ import { Wordmark } from "./wordmark";
 
 /** Only for site admins (reads the session, so it streams in after the page). */
 async function SiteAdminLink() {
-  if (!(await isListedSiteAdmin(await getUser()))) return null;
+  if (!(await isListedSiteAdmin(await getSignedIn()))) return null;
   return (
     <Link href="/system" className="font-medium text-violet-700 hover:underline dark:text-violet-400">
       Site admin
@@ -26,7 +26,7 @@ function LoginLink() {
 
 /** Login, or Account once signed in (reads the session, so it streams in after the page). */
 async function AccountLink() {
-  if (!(await getUser())) return <LoginLink />;
+  if (!(await getSignedIn())) return <LoginLink />;
   return (
     <Link href="/account" className="hover:underline">
       Account

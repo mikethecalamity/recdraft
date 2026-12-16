@@ -1,5 +1,5 @@
 import "server-only";
-import { getUser } from "./auth";
+import { getSignedIn, getUser } from "./auth";
 import { captainLoginEmail } from "./captain-login";
 import { createAdminClient, createClient } from "./supabase/server";
 import type { Team } from "./types";
@@ -17,7 +17,7 @@ export interface Viewer {
  * email matches their player record's email), both, or neither.
  */
 export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "captain_player_id">[]): Promise<Viewer> {
-  const user = await getUser();
+  const user = await getSignedIn();
   if (!user) return { userId: null, email: null, isAdmin: false, captainOf: [] };
 
   const supabase = await createClient();
@@ -57,8 +57,10 @@ export async function getViewer(leagueId: string, teams: Pick<Team, "id" | "capt
 
   // League admins don't need the site-admin check
   if (admin) return { userId: user.id, email, isAdmin: true, captainOf };
-  const { isSiteAdmin } = await import("./site-admin");
-  return { userId: user.id, email, isAdmin: await isSiteAdmin(user), captainOf };
+  // Almost nobody is a site admin: a quick look first, and the full check (which needs the whole account) only for them
+  const { isSiteAdmin, isListedSiteAdmin } = await import("./site-admin");
+  if (!(await isListedSiteAdmin(user))) return { userId: user.id, email, isAdmin: false, captainOf };
+  return { userId: user.id, email, isAdmin: await isSiteAdmin(await getUser()), captainOf };
 }
 
 export interface CaptainDraft {
