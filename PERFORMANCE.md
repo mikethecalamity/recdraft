@@ -64,12 +64,17 @@ Supabase's sign-in service who was looking on every request. Database size was n
 
 ## Still open
 
-- **Short stalls (Dec 16 test: 12:12, 12:42, 1:01 AM).** Picks took 9–15s. Supabase was nearly idle for the
-  ~10s before each one, so the wait was on Vercel's side before the pick reached the database (a server
-  starting up, or one busy building boards). Next test: compare the `[pick]` timings with Vercel's request
-  times to confirm.
-- **Real numbers for the shared board for captains and admins** (Dec 16, 4 AM). Estimated at about a quarter
-  of the earlier ~540 requests per pick; measure in the next test.
+- **Database freezes (Dec 16 tests).** In the 12:00–1:08 AM test, picks took 9–15s with Supabase nearly idle
+  beforehand. In the 4:33–5:57 AM test (12 captains, 20–21 viewers) there were about 10 freezes of 10–30s (two
+  came and went for ~2 minutes); simple lookups went from ~30ms to 4–8s, and the worst pick logged
+  `[pick] 17859ms (load 7178, save 6617, after 4064)`, so the database itself was slow. No Postgres errors,
+  some starting at low traffic: likely the compute size (Micro: 1 GB, shared CPU). Check Supabase's CPU,
+  memory and disk I/O charts at those times; if they're maxed, move up a compute size and retest.
+- **Requests per pick:** about 800 in the 4:33 AM test. Since then the version check is one request instead
+  of three (seasons, teams and picks were over half). Measure again in the next test.
+- **Fixed after the 4:33 AM test:** a slow database answer to the version check was cached for every screen
+  (screens sat ~20s behind); now it's never cached, screens retry in 2–3s, and there's a follow-up check
+  2.5s after each change. Offline screens no longer reload into the browser's offline page.
 
 ## How to check a draft
 
