@@ -9,7 +9,8 @@ import { mergeChanges, type Change } from "./setting-changes";
  * admin actions, board views). Best effort: logging never slows a request or breaks it,
  * since the write happens after the response (and fails quietly, e.g. before the migration runs).
  */
-export type ActorType = "public" | "captain" | "admin" | "guest";
+/** "system": RecDraft itself (auto-picks) */
+export type ActorType = "public" | "captain" | "admin" | "guest" | "system";
 
 export interface ActivityEvent {
   leagueId: string;
@@ -121,6 +122,7 @@ export const ACTIVITY_KINDS: Record<string, string> = {
   captain_login: "Captain signed in",
   admin_login: "Admin signed in",
   pick: "Made a pick",
+  auto_pick: "Auto-picked",
   queue_update: "Edited their priority list",
   team_rename: "Renamed a team",
   trade_proposed: "Proposed a trade",

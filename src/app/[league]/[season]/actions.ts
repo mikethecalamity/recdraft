@@ -27,7 +27,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer, type Viewer } from "@/lib/viewer";
 import { logActivity } from "@/lib/activity";
-import { fillForcedPicks } from "@/lib/auto-fill";
+import { fillForcedPicks, logAutoPicks } from "@/lib/auto-fill";
 import { sendText, textingStatus } from "@/lib/sms";
 
 type Result = { error?: string };
@@ -165,6 +165,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
       })),
     );
     after = [...after, ...placed];
+    runAfter(() => logAutoPicks(data, placed, "package deal"));
   } else if (partners.length) {
     const pending: PendingDeal = {
       team_id: slot.teamId,

@@ -26,7 +26,7 @@ const WHAT: Record<string, { label: string; kinds?: string[] }> = {
   all: { label: "Everything" },
   views: { label: "Board views", kinds: ["board_view"] },
   signins: { label: "Sign-ins", kinds: ["captain_login", "admin_login"] },
-  picks: { label: "Picks", kinds: ["pick"] },
+  picks: { label: "Picks", kinds: ["pick", "auto_pick"] },
   trades: { label: "Trades", kinds: ["trade_proposed", "trade_answered", "trade_reviewed"] },
   mock: { label: "Mock drafts", kinds: MOCK_KINDS },
   queue: { label: "Priority lists", kinds: ["queue_update"] },
@@ -79,7 +79,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
     { label: "Board views", value: w.filter((r) => r.kind === "board_view").length },
     { label: "Visitors", value: new Set(w.filter((r) => r.kind === "board_view" && r.ip).map((r) => r.ip)).size },
     { label: "Captain sign-ins", value: w.filter((r) => r.kind === "captain_login").length },
-    { label: "Picks", value: w.filter((r) => r.kind === "pick").length },
+    { label: "Picks", value: w.filter((r) => r.kind === "pick" || r.kind === "auto_pick").length },
   ];
 
   return (
@@ -135,10 +135,9 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
                 <div className="text-xs text-neutral-500">
                   {[
                     r.season_id ? seasonName.get(r.season_id) : null,
-                    named || r.actor_type === "public" ? null : badge(r.actor_type),
-                    r.place,
-                    device(r.user_agent),
-                    r.ip,
+                    named || r.actor_type === "public" || r.actor_type === "system" ? null : badge(r.actor_type),
+                    // RecDraft's own picks: where the request came from isn't theirs
+                    ...(r.actor_type === "system" ? [] : [r.place, device(r.user_agent), r.ip]),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -311,6 +310,8 @@ function changesOf(r: Row): Change[] {
 function describe(r: Row) {
   const d = r.detail ?? {};
   if (r.kind === "pick") return `${d.player ?? ""}${d.overall ? ` (#${d.overall})` : ""}${d.team ? ` for ${d.team}` : ""}`;
+  if (r.kind === "auto_pick")
+    return `${d.player ?? ""}${d.overall ? ` (#${d.overall})` : ""}${d.team ? ` for ${d.team}` : ""}${d.why ? ` (${d.why})` : ""}`;
   if (r.kind === "team_rename") return d.name ? `“${d.name}”` : "back to the default name";
   if (r.kind === "trade_answered") return d.accepted ? "accepted" : "declined";
   if (r.kind === "trade_reviewed") return d.approved ? "approved" : "denied";
