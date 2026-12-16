@@ -2,6 +2,7 @@
 
 import { SoundButton, usePickSound } from "@/components/pick-sound";
 import { FullscreenButton } from "@/components/fullscreen-button";
+import { useKeepAwake } from "@/lib/keep-awake";
 import { firstNameKey, lastNameKey, leagueAz } from "@/lib/name-order";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
@@ -132,6 +133,8 @@ export function DraftBoard({
   // Changes are pushed the moment they happen; the timer is only a safety net in case a message is missed
   useLiveRefresh(season.id, drafting ? 20_000 : data.poll ? 30_000 : 60_000, drafting, served.version, picking);
   // Live draft: a dot by each team shows whether its captain has the board open
+  // While the draft is live, screens stay on (a board on a TV, a captain waiting for their turn)
+  useKeepAwake(drafting && !preview);
   const online = useCaptainPresence(season.id, data.viewer.captainOf, season.status === "drafting");
   // Captains only: their private priority list
   const myList = useMyList(data);

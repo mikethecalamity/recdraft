@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { startAwakeVideo, stopAwakeVideo, useKeepAwake } from "@/lib/keep-awake";
 
-/** Full screen on and off (for a board on a projector or TV). Hidden where the browser can't do it. */
+/** Full screen on and off (for a board on a projector or TV), keeping the screen awake while on. Hidden where the browser can't do it. */
 export function FullscreenButton({ className = "" }: { className?: string }) {
   const [able, setAble] = useState(false);
   const [on, setOn] = useState(false);
@@ -15,6 +16,10 @@ export function FullscreenButton({ className = "" }: { className?: string }) {
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
+  useKeepAwake(on);
+  useEffect(() => {
+    if (!on) stopAwakeVideo();
+  }, [on]);
   if (!able) return null;
   const label = on ? "Exit full screen" : "Full screen";
   return (
@@ -22,7 +27,11 @@ export function FullscreenButton({ className = "" }: { className?: string }) {
       type="button"
       aria-label={label}
       title={label}
-      onClick={() => void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
+      onClick={() => {
+        // TV browsers without a wake lock: the click lets a tiny silent video keep the screen on
+        if (!on) startAwakeVideo();
+        void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+      }}
       className={`items-center justify-center rounded-full border border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 ${className}`}
     >
       <svg
