@@ -158,7 +158,16 @@ export function DraftBoard({
   // otherwise a full reload every 15s (private) or 30s as a safety net
   const drafting = season.status === "drafting";
   // Changes are pushed the moment they happen; the timer is only a safety net in case a message is missed
-  useLiveRefresh(season.id, drafting ? 20_000 : data.poll ? 30_000 : 60_000, drafting, served.version, picking);
+  // Signed-in screens (captains, admins) each build their own board, so they spread out a little; everyone else
+  // shares one cached board and can reload straight away
+  useLiveRefresh(
+    season.id,
+    drafting ? 20_000 : data.poll ? 30_000 : 60_000,
+    drafting,
+    served.version,
+    picking,
+    data.viewer.signedIn ? SPREAD_MS : 0,
+  );
   // Live draft: a dot by each team shows whether its captain has the board open
   // While the draft is live, screens stay on (a board on a TV, a captain waiting for their turn)
   useKeepAwake(drafting && !preview);
@@ -505,9 +514,16 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
 const NO_CONNECTION = "Couldn't reach RecDraft. Nothing was saved. Check your connection and try again.";
 
 /** Screens spread their reloads over this long, so they don't all hit the server at once */
-const SPREAD_MS = 1_200;
+const SPREAD_MS = 600;
 
-function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean, version: string, picking: { readonly current: boolean }) {
+function useLiveRefresh(
+  seasonId: string,
+  everyMs: number,
+  fingerprint: boolean,
+  version: string,
+  picking: { readonly current: boolean },
+  spreadMs: number,
+) {
   const router = useRouter();
   // The fingerprint of what's on screen (each render from the server brings a new one)
   const shown = useRef(version);
@@ -526,7 +542,7 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
     // a random extra moment, so a room full of screens doesn't reload in the same instant.
     const refresh = () => {
       if (reload) clearTimeout(reload);
-      const wait = Math.max(250, 700 - (Date.now() - lastRun)) + Math.random() * SPREAD_MS;
+      const wait = Math.max(150, 700 - (Date.now() - lastRun)) + Math.random() * spreadMs;
       reload = setTimeout(() => {
         lastRun = Date.now();
         router.refresh();
@@ -570,7 +586,7 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
       if (at) lastAt = Math.max(lastAt, at);
       if (soon) clearTimeout(soon);
       // A burst of changes (pick, clock, forced picks) becomes one check, spread out across screens
-      soon = setTimeout(() => void check(at ? lastAt : undefined), 300 + Math.random() * SPREAD_MS);
+      soon = setTimeout(() => void check(at ? lastAt : undefined), 150 + Math.random() * spreadMs);
     };
     // The database announces each change to this season (see the board_changed trigger): one short message
     // to every screen, instead of every screen listening to the tables
@@ -591,7 +607,7 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
       if (reload) clearTimeout(reload);
       if (soon) clearTimeout(soon);
     };
-  }, [seasonId, router, everyMs, fingerprint, picking]);
+  }, [seasonId, router, everyMs, fingerprint, picking, spreadMs]);
 }
 
 /**
