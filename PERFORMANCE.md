@@ -68,13 +68,20 @@ Supabase's sign-in service who was looking on every request. Database size was n
   beforehand. In the 4:33–5:57 AM test (12 captains, 20–21 viewers) there were about 10 freezes of 10–30s (two
   came and went for ~2 minutes); simple lookups went from ~30ms to 4–8s, and the worst pick logged
   `[pick] 17859ms (load 7178, save 6617, after 4064)`, so the database itself was slow. No Postgres errors,
-  some starting at low traffic: likely the compute size (Micro: 1 GB, shared CPU). Check Supabase's CPU,
-  memory and disk I/O charts at those times; if they're maxed, move up a compute size and retest.
+  some starting at low traffic. Supabase's charts (Reports → Database) showed why: the project is on the Free plan's
+  Nano size (about 0.5 GB of memory, slowest disk), memory commitment was flagged severe, swap reached 500–700 MB
+  during tests and IOWait jumped to 15–30%: the database overflowed to a slow disk and stalled. Fix: Pro plan,
+  then the Small size (2 GB) for draft nights; change sizes only when no draft is running (a few minutes offline).
 - **Requests per pick:** about 800 in the 4:33 AM test. Since then the version check is one request instead
   of three (seasons, teams and picks were over half). Measure again in the next test.
 - **Fixed after the 4:33 AM test:** a slow database answer to the version check was cached for every screen
   (screens sat ~20s behind); now it's never cached, screens retry in 2–3s, and there's a follow-up check
   2.5s after each change. Offline screens no longer reload into the browser's offline page.
+
+- **Lighter database (Dec 16, migration `20261216140000_lighter_database`).** Tables no longer streamed into Realtime
+  (nothing listens since boards switched to the "changed" message); admin rules cover writes only, so reads run one
+  rule instead of two on every row; indexes on the columns boards join on; the activity log's read rule works out
+  the signed-in user once per query.
 
 ## How to check a draft
 
