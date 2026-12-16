@@ -62,6 +62,11 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## 2. First after the MVP
 
+- [ ] Expected-pick lines on the Available list (like fantasy drafts), when sorted by xRank or Avg pick: a dashed
+      line above the player likely left at each of the captain's next picks ("Your next pick · #23"), if everyone
+      picks in that order. Simulate pick by pick: each team takes the highest-ranked player it can still use
+      (skip positions it doesn't need / position limits, package-deal partners, captains). Moves after every pick.
+      Leaning: a line for each remaining pick (option B). Waiting until after the demo
 - [ ] Undo a pick puts the player back in captains' queues (drafting removes them from every queue via
       prunePriorityLists; undoLastPick doesn't restore them)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
