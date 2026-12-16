@@ -5,7 +5,6 @@ import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
 import { cacheLife } from "next/cache";
 import { getSignedIn } from "./auth";
-import { boardVersion } from "./board-version";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
@@ -237,30 +236,34 @@ export async function loadBoard(
   opts: { captainMockOf?: string; shareKey?: string } = {},
 ): Promise<BoardData> {
   const admin = createAdminClient();
+  // One request: the season (with its league), and its picks and teams for the live draft's fingerprint
   const { data: row } = await admin
     .from("seasons")
-    .select("id, status, is_private, leagues!inner(id, is_private, public_last_names)")
+    .select(
+      "*, leagues!inner(id, is_private, public_last_names), picks!picks_season_id_fkey(overall, player_id, current_team_id), teams!teams_season_id_fkey(id, name, captain_player_id, draft_slot)",
+    )
     .eq("slug", seasonSlug)
     .eq("leagues.slug", leagueSlug)
-    .maybeSingle<{
-      id: string;
-      status: Season["status"];
-      is_private: boolean;
-      leagues: { id: string; is_private: boolean; public_last_names: boolean | null };
-    }>();
+    .maybeSingle<
+      Season & {
+        leagues: { id: string; is_private: boolean; public_last_names: boolean | null };
+        picks: Parameters<typeof boardFingerprint>[1];
+        teams: Parameters<typeof boardFingerprint>[2];
+      }
+    >();
   if (!row) notFound();
+  const { leagues: rowLeague, picks: rowPicks, teams: rowTeams, ...rowSeason } = row;
+  const version = boardFingerprint(rowSeason, rowPicks ?? [], rowTeams ?? []);
   const hidden = row.is_private || row.leagues.is_private;
   const viaShareLink = !!opts.shareKey && (await shareTokenOf(row.id)) === opts.shareKey;
   const signedIn = await getSignedIn();
-  let viewer = NOBODY;
-  if (signedIn || hidden) {
-    const { data: captains } = await admin
-      .from("teams")
-      .select("id, captain_player_id")
-      .eq("season_id", row.id)
-      .returns<{ id: string; captain_player_id: string }[]>();
-    viewer = await getViewer(row.leagues.id, captains ?? []);
-  }
+  const viewer =
+    signedIn || hidden
+      ? await getViewer(
+          rowLeague.id,
+          (rowTeams ?? []).map((t) => ({ id: t.id, captain_player_id: t.captain_player_id })),
+        )
+      : NOBODY;
   // Private league or season: admins, this season's captains, and anyone with its board link
   if (hidden && !viewer.isAdmin && !viewer.captainOf.length && !viaShareLink) notFound();
 
@@ -270,10 +273,7 @@ export async function loadBoard(
   };
   // A captain's own mock (before the draft) and an admin's look at a captain's mock need the full season data
   const fresh = !!opts.captainMockOf || (row.status === "setup" && viewer.captainOf.length > 0);
-  const built = fresh
-    ? await buildShared(leagueSlug, seasonSlug, look)
-    : // No answer on the version (database slow): a 5-second copy, so a slow moment doesn't pin an old board
-      await sharedBoard(leagueSlug, seasonSlug, (await boardVersion(row.id)) ?? `t${Math.floor(Date.now() / 5_000)}`, look);
+  const built = fresh ? await buildShared(leagueSlug, seasonSlug, look) : await sharedBoard(leagueSlug, seasonSlug, version, look);
   return personalize(built, viewer, opts, viaShareLink, fresh ? (built as Shared & { raw: SeasonData }).raw : null);
 }
 

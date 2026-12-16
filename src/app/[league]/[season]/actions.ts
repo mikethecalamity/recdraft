@@ -17,6 +17,7 @@ import {
   lastUndoablePick,
   openRounds,
   STALE_PICK,
+  forcedPicks,
   stalePick,
   validatePick,
   validateTrade,
@@ -136,15 +137,64 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   const check = validatePick(data.setup, order, picks, slot.teamId, playerId);
   if (!check.ok) return { error: check.error };
 
-  const { error } = await db.from("picks").insert({
-    season_id: season.id,
-    team_id: slot.teamId,
-    current_team_id: slot.teamId,
-    round: slot.round,
-    overall: slot.overall,
-    player_id: playerId,
-    made_by: viewer.userId,
+  // Work out everything the pick brings with it first, then save it all in one step (one transaction), so
+  // every screen hears about one change and reloads once
+  const mainPick = { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId };
+  const drafted = new Set(picks.map((p) => p.playerId));
+  const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
+  let after = [...picks, mainPick];
+  let placed: typeof after = [];
+  let forced: typeof after = [];
+  let seasonUpdate: Record<string, unknown> | null = null;
+  let pending: PendingDeal | null = null;
+
+  // Partners that fill exactly the team's other open spots: nothing to choose, so place them now
+  const made = new Set(after.map((p) => p.overall));
+  const rest = order.filter((s) => s.teamId === slot.teamId && s.lockedPlayerId == null && !made.has(s.overall));
+  if (partners.length && partners.length === rest.length) {
+    placed = partners.map((id, i) => ({ overall: rest[i].overall, round: rest[i].round, teamId: slot.teamId, playerId: id }));
+    after = [...after, ...placed];
+  } else if (partners.length) {
+    // Package deal: the draft pauses until an admin places their partners on this team
+    pending = {
+      team_id: slot.teamId,
+      player_id: playerId,
+      overall: slot.overall,
+      partner_ids: partners,
+      clock: season.clock_deadline ? "running" : season.clock_paused_ms != null ? "paused" : "off",
+    };
+    seasonUpdate = {
+      pending_deal: pending,
+      clock_deadline: null,
+      clock_paused_ms: pending.clock === "off" ? null : season.pick_seconds * 1000,
+    };
+  }
+  if (!pending) {
+    // Then any picks with only one possible outcome (e.g. the last setter for the last spot)
+    forced = forcedPicks(data.setup, order, after);
+    after = [...after, ...forced];
+    // Last pick in: the draft is complete; otherwise the next team gets a fresh clock
+    seasonUpdate = !currentSlot(order, after) ? { status: "complete", clock_deadline: null, clock_paused_ms: null } : clockReset(season);
+  }
+
+  const row = (p: typeof mainPick, extra: { made_by?: string | null; deal_of?: number }) => ({
+    team_id: p.teamId,
+    round: p.round,
+    overall: p.overall,
+    player_id: p.playerId,
+    ...extra,
   });
+  const rows = [
+    row(mainPick, { made_by: viewer.userId }),
+    ...placed.map((p) => row(p, { deal_of: slot.overall })),
+    ...forced.map((p) => row(p, { deal_of: slot.overall })),
+  ];
+  let { error } = await db.rpc("record_picks", { p_season: season.id, p_picks: rows, p_season_update: seasonUpdate });
+  // Before the record_picks migration lands: the same writes, one at a time
+  if (error?.code === "PGRST202") {
+    ({ error } = await db.from("picks").insert(rows.map((r) => ({ ...r, season_id: season.id, current_team_id: r.team_id }))));
+    if (!error && seasonUpdate) await db.from("seasons").update(seasonUpdate).eq("id", season.id);
+  }
   if (error) {
     refresh();
     return {
@@ -152,58 +202,8 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     };
   }
   const tSaved = Date.now();
-
-  // Package deal: the draft pauses until an admin places their partners on this team
-  const drafted = new Set(picks.map((p) => p.playerId));
-  const partners = dealGroup(data.setup, playerId).filter((id) => !drafted.has(id));
-  let after = [...picks, { overall: slot.overall, round: slot.round, teamId: slot.teamId, playerId }];
-
-  // Partners that fill exactly the team's other open spots: nothing to choose, so place them now
-  const made = new Set(after.map((p) => p.overall));
-  const rest = order.filter((s) => s.teamId === slot.teamId && s.lockedPlayerId == null && !made.has(s.overall));
-  if (partners.length && partners.length === rest.length) {
-    const placed = partners.map((id, i) => ({ overall: rest[i].overall, round: rest[i].round, teamId: slot.teamId, playerId: id }));
-    await db.from("picks").insert(
-      placed.map((p) => ({
-        season_id: season.id,
-        team_id: p.teamId,
-        current_team_id: p.teamId,
-        round: p.round,
-        overall: p.overall,
-        player_id: p.playerId,
-        deal_of: slot.overall,
-      })),
-    );
-    after = [...after, ...placed];
-    runAfter(() => logAutoPicks(data, placed, "package deal"));
-  } else if (partners.length) {
-    const pending: PendingDeal = {
-      team_id: slot.teamId,
-      player_id: playerId,
-      overall: slot.overall,
-      partner_ids: partners,
-      clock: season.clock_deadline ? "running" : season.clock_paused_ms != null ? "paused" : "off",
-    };
-    await db
-      .from("seasons")
-      .update({
-        pending_deal: pending,
-        clock_deadline: null,
-        clock_paused_ms: pending.clock === "off" ? null : season.pick_seconds * 1000,
-      })
-      .eq("id", season.id);
-    // The captain's screen already shows the pick and reloads itself; no page to build here
-    return {};
-  }
-
-  // Then any picks with only one possible outcome (e.g. the last setter for the last spot)
-  const { complete } = await fillForcedPicks(db, data, after, slot.overall);
-  if (complete) {
-    // Last pick in: the draft is complete (timer off); otherwise the next team gets a fresh clock
-    await db.from("seasons").update({ status: "complete", clock_deadline: null, clock_paused_ms: null }).eq("id", season.id);
-  } else {
-    await resetClock(db, season);
-  }
+  if (placed.length) runAfter(() => logAutoPicks(data, placed, "package deal"));
+  if (forced.length) runAfter(() => logAutoPicks(data, forced, "only valid choice"));
   // No page is built into the answer: the screen already shows the pick as saved and reloads in the background
   // (building the whole board here was most of a pick's wait)
   const tDone = Date.now();
@@ -630,6 +630,16 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
 type Db = ReturnType<typeof createAdminClient>;
 
 /** A pick was made (or undone): the team now on the clock gets the full time, if the timer is on. */
+/** The season change that gives the next team a fresh clock (null when the timer is off) */
+function clockReset(season: Season): Record<string, unknown> | null {
+  const fresh = () => new Date(Date.now() + season.pick_seconds * 1000).toISOString();
+  if (season.clock_deadline) return { clock_deadline: fresh() };
+  if (season.clock_paused_ms) return { clock_paused_ms: season.pick_seconds * 1000 };
+  // Stopped at 0:00: the next team gets a running clock
+  if (season.clock_paused_ms === 0) return { clock_deadline: fresh(), clock_paused_ms: null };
+  return null;
+}
+
 async function resetClock(db: Db, season: Season) {
   if (season.clock_deadline) {
     await db

@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { logActivity } from "@/lib/activity";
 import { captainLoginEmail } from "@/lib/captain-login";
 import { isSiteAdmin } from "@/lib/site-admin";
@@ -37,47 +37,52 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
   // Unknown, or the team has a different captain now
   if (!link || !season || link.teams!.captain_player_id !== link.captain_player_id) return home;
   const board = NextResponse.redirect(new URL(`/${season.leagues.slug}/${season.slug}`, origin));
-  // Activity log: who opened their captain link, and when
-  const { data: who } = await db
-    .from("players")
-    .select("first_name, last_name")
-    .eq("id", link.captain_player_id)
-    .maybeSingle<{ first_name: string; last_name: string }>();
-  await logActivity({
-    leagueId: season.league_id,
-    seasonId: season.id,
-    kind: "captain_login",
-    actorType: "captain",
-    actorPlayerId: link.captain_player_id,
-    actorLabel: `${link.teams!.name ?? (who ? `Team ${who.first_name}` : "A team")}${who ? ` (${who.first_name} ${who.last_name})` : ""}`,
-    dedupeMinutes: 5,
-  });
+  // Their name (for the activity log) and email (to log in as), at the same time
+  const [{ data: who }, { data: contact }] = await Promise.all([
+    db
+      .from("players")
+      .select("first_name, last_name")
+      .eq("id", link.captain_player_id)
+      .maybeSingle<{ first_name: string; last_name: string }>(),
+    db.from("player_contacts").select("email").eq("player_id", link.captain_player_id).maybeSingle<{ email: string | null }>(),
+  ]);
+  // Activity log: who opened their captain link, and when (after the answer, so it doesn't slow the login)
+  after(() =>
+    logActivity({
+      leagueId: season.league_id,
+      seasonId: season.id,
+      kind: "captain_login",
+      actorType: "captain",
+      actorPlayerId: link.captain_player_id,
+      actorLabel: `${link.teams!.name ?? (who ? `Team ${who.first_name}` : "A team")}${who ? ` (${who.first_name} ${who.last_name})` : ""}`,
+      dedupeMinutes: 5,
+    }),
+  );
   if (season.archived_at) return board; // archived: just look back
 
-  const { data: contact } = await db
-    .from("player_contacts")
-    .select("email")
-    .eq("player_id", link.captain_player_id)
-    .maybeSingle<{ email: string | null }>();
   // No email on file: they log in as a stand-in address (never mailed)
   const email = captainLoginEmail(link.captain_player_id, contact?.email);
 
   const supabase = await createClient();
-  const {
-    data: { user: current },
-  } = await supabase.auth.getUser();
-  if (current?.email?.toLowerCase() === email) return board; // already logged in as them
+  // Checked from their session token, without a trip to Supabase
+  const { data: claims } = await supabase.auth.getClaims();
+  const currentEmail = typeof claims?.claims?.email === "string" ? claims.claims.email.toLowerCase() : null;
+  if (currentEmail === email) return board; // already logged in as them
 
   // A captain link never logs anyone in to an admin's account: admins log in themselves
   const admin = db.auth.admin;
-  await admin.createUser({ email, email_confirm: true }); // first-time captains (already-exists is fine)
-  const { data: generated, error } = await admin.generateLink({ type: "magiclink", email });
+  // Returning captains already have an account: go straight to the login link (one call instead of two)
+  let { data: generated, error } = await admin.generateLink({ type: "magiclink", email });
+  if (error || !generated?.properties?.hashed_token) {
+    await admin.createUser({ email, email_confirm: true }); // first-time captains
+    ({ data: generated, error } = await admin.generateLink({ type: "magiclink", email }));
+  }
   if (error || !generated?.properties?.hashed_token) return board;
-  const { count: adminOf } = await db
-    .from("league_admins")
-    .select("league_id", { count: "exact", head: true })
-    .eq("user_id", generated.user.id);
-  if (adminOf || (await isSiteAdmin(generated.user))) {
+  const [{ count: adminOf }, siteAdmin] = await Promise.all([
+    db.from("league_admins").select("league_id", { count: "exact", head: true }).eq("user_id", generated.user.id),
+    isSiteAdmin(generated.user),
+  ]);
+  if (adminOf || siteAdmin) {
     return NextResponse.redirect(new URL("/admin/login?captain=1", origin));
   }
   const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: generated.properties.hashed_token, type: "magiclink" });

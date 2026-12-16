@@ -83,6 +83,15 @@ Supabase's sign-in service who was looking on every request. Database size was n
   rule instead of two on every row; indexes on the columns boards join on; the activity log's read rule works out
   the signed-in user once per query.
 
+- **One change per pick (Dec 16, migration `20261216150000_record_picks`).** The 2:43 PM test showed screens
+  reloading twice per pick: the pick and the clock reset were separate saves, so they announced two changes.
+  Now `record_picks` saves the pick, any partners or only-valid-choice picks, and the clock or status change in one
+  transaction, and the trigger stamps changes with the transaction's time, so screens hear one change. Each
+  screen's board load also reads the season, its picks and teams in one request (was three).
+- **Captain links:** returning captains skip the account-creation call (it ran on every link, up to 3.5s when
+  the database was slow), lookups run side by side, the visit is logged after the answer, and the "already
+  signed in?" check uses the session token instead of a call to Supabase.
+
 ## How to check a draft
 
 - **Vercel:** runtime errors, and logs filtered to `[pick]` for pick timings.
