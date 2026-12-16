@@ -65,7 +65,7 @@ const playerName = (data: Awaited<ReturnType<typeof loadSeasonData>>, id: string
   return p ? `${p.first_name} ${p.last_name}` : id;
 };
 
-async function loadForPick(leagueSlug: string, seasonSlug: string) {
+async function loadForPick(leagueSlug: string, seasonSlug: string, opts: { viewer?: boolean } = {}) {
   // Writes go through the server key after the checks below
   const db = createAdminClient();
   // League and season in one trip (picks need to be quick)
@@ -77,7 +77,18 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
     .maybeSingle<Season & { leagues: League }>();
   if (!row) return null;
   const { leagues: league, ...season } = row;
-  const data = await loadSeasonData(db, season);
+  // Who's asking, at the same time as the season's data (one trip instead of two, for picks)
+  const [data, viewer] = await Promise.all([
+    loadSeasonData(db, season),
+    opts.viewer
+      ? db
+          .from("teams")
+          .select("id, captain_player_id")
+          .eq("season_id", season.id)
+          .returns<{ id: string; captain_player_id: string }[]>()
+          .then(({ data: teams }) => getViewer(league.id, teams ?? []))
+      : Promise.resolve(null),
+  ]);
   const picks = data.picks.map((p) => ({
     overall: p.overall,
     round: p.round,
@@ -88,7 +99,7 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
   // No pick order until the draft starts (pre-draft teams have no slot yet); pick actions check the status first
   const started = data.setup.teams.length > 0 && data.setup.teams.every((t) => t.draftSlot != null);
   const order = started ? buildPickOrder(data.setup) : [];
-  return { db, league, season, data, picks, order };
+  return { db, league, season, data, picks, order, viewer };
 }
 
 /**
@@ -97,9 +108,11 @@ async function loadForPick(leagueSlug: string, seasonSlug: string) {
  * and the database's unique constraints stop two picks landing at once.
  */
 export async function makePick(leagueSlug: string, seasonSlug: string, playerId: string, sawOverall?: number | null): Promise<Result> {
-  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  const t0 = Date.now();
+  const ctx = await loadForPick(leagueSlug, seasonSlug, { viewer: true });
+  const tLoaded = Date.now();
   if (!ctx) return { error: "Season not found." };
-  const { db, league, season, data, picks, order } = ctx;
+  const { db, season, data, picks, order } = ctx;
   if (season.status !== "drafting") return { error: "The draft isn't running." };
 
   const slot = currentSlot(order, picks);
@@ -110,7 +123,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   }
   if (!slot) return { error: "The draft is complete." };
 
-  const viewer = await getViewer(league.id, data.teams);
+  const viewer = ctx.viewer!;
   if (!viewer.userId) return { error: "Log in to make picks." };
   if (!viewer.isAdmin && !viewer.captainOf.includes(slot.teamId)) {
     return { error: viewer.captainOf.length ? "It isn't your turn yet." : "Only the captain on the clock can make this pick." };
@@ -138,6 +151,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
       error: error.code === "23505" ? STALE_PICK : "Couldn't save the pick.",
     };
   }
+  const tSaved = Date.now();
 
   // Package deal: the draft pauses until an admin places their partners on this team
   const drafted = new Set(picks.map((p) => p.playerId));
@@ -178,7 +192,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
         clock_paused_ms: pending.clock === "off" ? null : season.pick_seconds * 1000,
       })
       .eq("id", season.id);
-    refresh();
+    // The captain's screen already shows the pick and reloads itself; no page to build here
     return {};
   }
 
@@ -190,7 +204,10 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   } else {
     await resetClock(db, season);
   }
-  refresh();
+  // No page is built into the answer: the screen already shows the pick as saved and reloads in the background
+  // (building the whole board here was most of a pick's wait)
+  const tDone = Date.now();
+  console.log(`[pick] ${tDone - t0}ms (load ${tLoaded - t0}, save ${tSaved - tLoaded}, after ${tDone - tSaved})`);
   runAfter(() => logBoard(ctx, viewer, "pick", { player: playerName(data, playerId), overall: slot.overall }, slot.teamId));
   return {};
 }

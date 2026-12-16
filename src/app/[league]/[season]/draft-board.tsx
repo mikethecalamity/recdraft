@@ -76,7 +76,18 @@ export function DraftBoard({
   const [pendingPick, showPending] = useOptimistic<string | null, string>(null, (_, id) => id);
   const [, startPick] = useTransition();
   const [pickError, setPickError] = useState<string | null>(null);
-  const data = useMemo(() => (pendingPick ? withPendingPick(served, pendingPick) : served), [served, pendingPick]);
+  // A pick the server has saved, shown as made until the reloaded board (a newer version) has it
+  const [held, setHeld] = useState<{ playerId: string; version: string } | null>(null);
+  const router = useRouter();
+  const data = useMemo(
+    () =>
+      pendingPick
+        ? withPendingPick(served, pendingPick)
+        : held && held.version === served.version
+          ? withPendingPick(served, held.playerId, true)
+          : served,
+    [served, pendingPick, held],
+  );
   // While this screen's own pick is on its way, live updates about it don't need a reload (its answer brings one)
   const picking = useRef(false);
   const draft = (playerId: string) => {
@@ -88,7 +99,15 @@ export function DraftBoard({
       showPending(playerId);
       try {
         const r = await makePick(served.league.slug, served.season.slug, playerId, saw);
-        if (r.error) setPickError(r.error);
+        if (r.error) {
+          setPickError(r.error);
+          router.refresh();
+        } else {
+          // Saved: show it as made right away, and bring in the new board (next team on the clock, any auto-picks)
+          setHeld({ playerId, version: served.version });
+          router.refresh();
+          setTimeout(() => setHeld((h) => (h?.playerId === playerId ? null : h)), 10_000);
+        }
       } catch {
         // No answer (offline, or the connection dropped): keep the board up and say so; the pick goes back
         setPickError(
@@ -578,11 +597,12 @@ function useLiveRefresh(seasonId: string, everyMs: number, fingerprint: boolean,
  * The board as it will look once a pick that's on its way to the server lands: the player in the
  * on-the-clock cell (pulsing until it's confirmed), off the available list, and the next spot on the clock.
  */
-function withPendingPick(data: BoardData, playerId: string): BoardData {
+/** `saved`: the server has it (shown as made, no longer pulsing) */
+function withPendingPick(data: BoardData, playerId: string, saved = false): BoardData {
   const board = data.board;
   const slot = board?.onClock;
   if (!board || !slot || slot.playerId) return data;
-  const filled = { ...slot, playerId, onClock: false, pending: true };
+  const filled = { ...slot, playerId, onClock: false, pending: !saved };
   const next = board.grid
     .flat()
     .filter((c) => c.overall > slot.overall && !c.playerId && !c.marker)
