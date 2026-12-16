@@ -9,7 +9,7 @@ type Db = ReturnType<typeof createAdminClient>;
 type SeasonData = Awaited<ReturnType<typeof loadSeasonData>>;
 
 /**
- * Activity: picks RecDraft made by itself. `why`: "only choice" (the only player that could go there) or
+ * Activity: picks RecDraft made by itself. `why`: "only valid choice" (the only player that could go there) or
  * "package deal" (a partner placed with the player just drafted)
  */
 export async function logAutoPicks(data: SeasonData, picks: { overall: number; teamId: string; playerId: string }[], why: string) {
@@ -59,7 +59,7 @@ export async function fillForcedPicks(
       })),
     );
     if (error) return { filled: 0, complete: !currentSlot(order, picks) };
-    after(() => logAutoPicks(data, forced, "only choice"));
+    after(() => logAutoPicks(data, forced, "only valid choice"));
     await db
       .from("priority_lists")
       .delete()
