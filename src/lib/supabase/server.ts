@@ -32,6 +32,17 @@ export async function createClient() {
 }
 
 /**
+ * Supabase as an anonymous visitor, without reading the request (row-level security applies). For
+ * pages shared by everyone who isn't signed in, which are built once and cached.
+ */
+export function createPublicClient() {
+  return createSupabaseClient(supabaseUrl(), supabasePublishableKey(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: timedFetch(SUPABASE_TIMEOUT_MS) },
+  });
+}
+
+/**
  * Supabase client with the secret key: bypasses row-level security. Only for
  * server actions that have already checked permissions and validated the change
  * with the draft engine (e.g. creating a league, making picks).

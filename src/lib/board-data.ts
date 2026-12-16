@@ -3,6 +3,9 @@ import { boardFingerprint } from "./board-fingerprint";
 import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
 import { notFound } from "next/navigation";
+import { cacheLife } from "next/cache";
+import { getSignedIn } from "./auth";
+import { boardVersion } from "./board-version";
 import { buildBoard, type Board } from "./board";
 import { availablePlayers, buildPickOrder, currentSlot, openRounds } from "./draft";
 import { fitMock, mockBoard, type MockDraft, type MockPick } from "./mock";
@@ -23,7 +26,7 @@ import {
   seasonDates,
   shortName,
 } from "./seasons";
-import { createAdminClient, createClient } from "./supabase/server";
+import { createAdminClient, createClient, createPublicClient } from "./supabase/server";
 import type { CustomField, League, Season } from "./types";
 import { loadSponsors, toSponsor, type Sponsor } from "./sponsors";
 import { textingStatus, type TextingStatus } from "./sms";
@@ -184,12 +187,56 @@ export interface CaptainData {
   contacts: Record<string, { phone: string | null; email: string | null }>;
 }
 
-/** Everything the public board shows. Uses the anonymous client, so contact info is never included. */
-/** opts.captainMockOf: admins only, show that team's captain mock draft in place of the league's (Mock drafts page) */
+const NOBODY: Viewer = { userId: null, email: null, isAdmin: false, captainOf: [] };
+
+/**
+ * Everything the public board shows. Uses the anonymous client, so contact info is never included.
+ * opts.captainMockOf: admins only, show that team's captain mock draft in place of the league's (Mock drafts page)
+ *
+ * Visitors who aren't signed in (the projector, spectators: most screens on draft night) all get the same
+ * board, so it's built once per change and shared (see publicBoard). Admins and captains get their own.
+ */
 export async function loadBoard(
   leagueSlug: string,
   seasonSlug: string,
   opts: { captainMockOf?: string; shareKey?: string } = {},
+): Promise<BoardData> {
+  if (!opts.captainMockOf && !opts.shareKey && !(await getSignedIn())) {
+    const { data: row } = await createAdminClient()
+      .from("seasons")
+      .select("id, is_private, leagues!inner(id, is_private)")
+      .eq("slug", seasonSlug)
+      .eq("leagues.slug", leagueSlug)
+      .maybeSingle<{ id: string; is_private: boolean; leagues: { id: string; is_private: boolean } }>();
+    if (!row) notFound();
+    if (!row.is_private && !row.leagues.is_private) {
+      const shared = await publicBoard(leagueSlug, seasonSlug, await boardVersion(row.id));
+      await logActivity({ leagueId: row.leagues.id, seasonId: row.id, kind: "board_view", actorType: "public", dedupeMinutes: 30 });
+      // The clock's "now" is this request's, not the moment the shared copy was made
+      return { ...shared, clock: { ...shared.clock, serverNow: Date.now() } };
+    }
+  }
+  return buildBoardData(leagueSlug, seasonSlug, opts, false);
+}
+
+/**
+ * The board as anyone not signed in sees it, shared across all of them (and all of Vercel's servers).
+ * `version` is the live draft's fingerprint, so each pick makes a fresh copy; other edits (a player's
+ * info, the official mock) reach it within about 20 seconds.
+ */
+async function publicBoard(leagueSlug: string, seasonSlug: string, version: string): Promise<BoardData> {
+  "use cache: remote";
+  cacheLife({ stale: 0, revalidate: 20, expire: 120 });
+  void version;
+  return buildBoardData(leagueSlug, seasonSlug, {}, true);
+}
+
+/** Builds the board. `anonymous`: as a visitor who isn't signed in, without reading the request (for publicBoard) */
+async function buildBoardData(
+  leagueSlug: string,
+  seasonSlug: string,
+  opts: { captainMockOf?: string; shareKey?: string },
+  anonymous: boolean,
 ): Promise<BoardData> {
   // Look the season up with the server key, then decide who may see it
   const admin = createAdminClient();
@@ -216,10 +263,10 @@ export async function loadBoard(
     if (!who.isAdmin && !who.captainOf.length && !viaShareLink) notFound();
   }
   // Public seasons read as the visitor (RLS); private ones, once allowed in, with the server key
-  const supabase = hidden ? admin : await createClient();
+  const supabase = hidden ? admin : anonymous ? createPublicClient() : await createClient();
 
   const data = await loadSeasonData(supabase, season);
-  const viewer = await getViewer(league.id, data.teams);
+  const viewer = anonymous ? NOBODY : await getViewer(league.id, data.teams);
   // League privacy: the public (not admins or captains) sees "Bob R."
   if (league.public_last_names === false && !viewer.isAdmin && !viewer.captainOf.length) {
     for (const [id, p] of data.players) data.players.set(id, { ...p, last_name: lastInitial(p.last_name) });
@@ -563,7 +610,7 @@ export async function loadBoard(
 
   const teamDefaults = defaultTeamNamesById(data.teams, (id) => data.players.get(id));
   // Activity log: board views (one per visitor per half hour, so live refreshes don't flood it)
-  if (!opts.captainMockOf) {
+  if (!opts.captainMockOf && !anonymous) {
     const captainTeam = !viewer.isAdmin && viewer.captainOf[0] ? data.teams.find((t) => t.id === viewer.captainOf[0]) : null;
     await logActivity({
       leagueId: league.id,

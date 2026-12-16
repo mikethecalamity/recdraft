@@ -46,9 +46,19 @@ async function requestInfo() {
   }
 }
 
+/** Visits already logged by this server (live boards reload often): skips asking the database again */
+const recentVisits = new Map<string, number>();
+
 export async function logActivity(e: ActivityEvent) {
   const info = await requestInfo();
   if (e.changes && !e.changes.length) return;
+  if (e.dedupeMinutes && !e.changes) {
+    const key = `${e.kind}:${e.seasonId ?? e.leagueId}:${e.userId ?? info.ip ?? ""}`;
+    const now = Date.now();
+    if (now - (recentVisits.get(key) ?? 0) < e.dedupeMinutes * 60_000) return;
+    if (recentVisits.size > 5_000) recentVisits.clear();
+    recentVisits.set(key, now);
+  }
   const run = async () => {
     try {
       const db = createAdminClient();
