@@ -63,8 +63,15 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 ## 2. First after the MVP
 
 - [ ] Scheduled drafts (like fantasy sites): admins set a draft date and time; the board, captain links and texts
-      count down to it. Later, the same schedule could size Supabase up ahead of busy draft nights and back down after
-      (each size change is ~2 min offline and can fail, so leave a wide margin; verify the Management API first)
+      count down to it.
+- [ ] Auto-size the database around scheduled drafts (after scheduled drafts). Possible with Supabase's Management API:
+      `PATCH /v1/projects/{ref}/billing/addons` (addon type `compute_instance`, variants like `ci_micro` / `ci_small`),
+      `GET` the same path to read the current size; token permission `infra_add_ons_write` (a server-only secret in
+      Vercel, never in the browser). Plan: a Vercel cron every ~15 min sizes up 1 hour before the first scheduled draft
+      of a window and back down 2 hours after the last one ends; never sizes down while any draft is live or starts
+      within 3 hours; overlapping drafts share one window. Each change is ~2 min offline and can fail and revert, so
+      check the size afterward, retry, and email the site admin if it didn't take. Compute hours aren't covered by
+      Supabase's spend cap. Needs the Pro plan (Free can't change size)
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
