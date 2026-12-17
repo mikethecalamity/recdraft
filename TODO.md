@@ -68,7 +68,7 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       `PATCH /v1/projects/{ref}/billing/addons` (addon type `compute_instance`, variants like `ci_micro` / `ci_small`),
       `GET` the same path to read the current size; token permission `infra_add_ons_write` (a server-only secret in
       Vercel, never in the browser). Plan: a Vercel cron every ~15 min sizes up 1 hour before the first scheduled draft
-      of a window and back down 2 hours after the last one ends; never sizes down while any draft is live or starts
+      of a window and back down 3 hours after the last one ends; never sizes down while any draft is live or starts
       within 3 hours; overlapping drafts share one window. Each change is ~2 min offline and can fail and revert, so
       check the size afterward, retry, and email the site admin if it didn't take. Compute hours aren't covered by
       Supabase's spend cap. Needs the Pro plan (Free can't change size)
@@ -76,6 +76,13 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       email the site admin instead. When sizing down, don't drop below the smallest size recent load says it can
       handle: read memory/swap/CPU from the project's metrics endpoint (`GET /v1/projects/{ref}/analytics/endpoints/
       metrics`) over the last day or week, and if even quiet times swap or run hot on Micro, stay on Small (and say so)
+      Resting floor as the business grows: the smallest size covering database size (each size has a recommended max
+      DB size), steady-state memory, connections and disk I/O; recomputed weekly, only moves up on its own.
+      Sizing for busy windows: profile one draft (peak memory, CPU, requests/min, connections vs. teams, rounds and
+      screens), record the same for every real draft, and check how drafts add up with load tests of 1, 2, 3 and 5
+      drafts at once (shared caches mean it's likely less than N × one draft). Then for each window: predicted peak =
+      resting load + sum of its drafts; pick the smallest size where that stays under ~60–70% of its memory and CPU
+      (e.g. five big drafts at once → Large for that window, back to the floor after)
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
