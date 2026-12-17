@@ -39,7 +39,11 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
     loadSeasonOwnSponsors(supabase, league.id, season.id),
   ]);
   const locked = season.status !== "setup";
-  const total = positions.reduce((sum, p) => sum + (limits[p.id] ?? p.roster_count), 0);
+  // A season that has its own counts (every season except one that predates positions) shows blank for a position it
+  // doesn't count, not the league's number (imported seasons only count the positions in their file)
+  const ownCounts = Object.keys(limits).length > 0;
+  const countOf = (p: { id: string; roster_count: number }) => limits[p.id] ?? (ownCounts ? 0 : p.roster_count);
+  const total = positions.reduce((sum, p) => sum + countOf(p), 0);
 
   return (
     <Page title="Draft settings" back={{ href: `/${league.slug}/admin/seasons/${season.slug}`, label: season.name }}>
@@ -167,7 +171,7 @@ async function SeasonSettings({ params }: { params: PageProps<"/[league]/admin/s
                           name={`limit:${p.id}`}
                           placeholder="Any"
                           aria-label={`${p.name} per team (blank for any number)`}
-                          defaultValue={(limits[p.id] ?? p.roster_count) || ""}
+                          defaultValue={countOf(p) || ""}
                           className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-900"
                         />
                       </label>

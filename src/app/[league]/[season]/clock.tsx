@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { BoardData } from "@/lib/board-data";
 import { formatClock, PICK_SECONDS, pickSecondsLabel, TIMER_OFF } from "@/lib/clock";
@@ -32,12 +33,24 @@ export function DraftClock({ data }: { data: BoardData }) {
   const remaining = useRemaining(clock);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const run = (fn: () => Promise<{ error?: string }>) =>
+  // What's being done, shown on the button right away ("Pausing…"), so a slow moment doesn't invite a second tap
+  const [doing, setDoing] = useState<string | null>(null);
+  const router = useRouter();
+  const run = (label: string, fn: () => Promise<{ error?: string }>) =>
     start(async () => {
       setError(null);
-      const r = await fn();
-      if (r.error) setError(r.error);
+      setDoing(label);
+      try {
+        const r = await fn();
+        if (r.error) setError(r.error);
+        else router.refresh();
+      } catch {
+        setError("Couldn't reach RecDraft. Nothing was changed. Check your connection and try again.");
+      } finally {
+        setDoing(null);
+      }
     });
+  const busy = pending && doing;
   if (season.status !== "drafting") return null;
   // No pick timer: admins can still pause picks (captains wait), everyone sees when it's paused
   if (clock.pickSeconds === TIMER_OFF) {
@@ -53,14 +66,14 @@ export function DraftClock({ data }: { data: BoardData }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() => run(() => pausePicks(data.league.slug, season.slug, !clock.held))}
+          onClick={() => run(clock.held ? "Resuming…" : "Pausing…", () => pausePicks(data.league.slug, season.slug, !clock.held))}
           className={`rounded-xl px-4 py-2 text-sm font-bold shadow disabled:opacity-50 ${
             clock.held
               ? "bg-emerald-600 text-white hover:bg-emerald-700"
               : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
           }`}
         >
-          {clock.held ? "▶ Resume picks" : "⏸ Pause picks"}
+          {busy || (clock.held ? "▶ Resume picks" : "⏸ Pause picks")}
         </button>
         {clock.held && <span className="text-xs text-neutral-500">Captains can&apos;t pick until you resume</span>}
         {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
@@ -77,10 +90,10 @@ export function DraftClock({ data }: { data: BoardData }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() => run(() => startClock(l, s))}
+          onClick={() => run("Starting…", () => startClock(l, s))}
           className="rounded-xl bg-emerald-600 px-5 py-2.5 text-base font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
         >
-          ▶ Start
+          {busy || "▶ Start"}
         </button>
         <span className="text-xs text-neutral-500">Starts the {pickSecondsLabel(clock.pickSeconds)} pick timer</span>
         {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
@@ -120,16 +133,18 @@ export function DraftClock({ data }: { data: BoardData }) {
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(() => (stopped ? startClock(l, s) : pauseClock(l, s, !paused)))}
+            onClick={() =>
+              run(stopped ? "Starting…" : paused ? "Resuming…" : "Pausing…", () => (stopped ? startClock(l, s) : pauseClock(l, s, !paused)))
+            }
             className="rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            {stopped ? "▶ Start" : paused ? "▶ Resume" : "⏸ Pause"}
+            {busy || (stopped ? "▶ Start" : paused ? "▶ Resume" : "⏸ Pause")}
           </button>
           <select
             aria-label="Pick timer"
             value={clock.pickSeconds}
             disabled={pending}
-            onChange={(e) => run(() => setPickSeconds(l, s, Number(e.target.value)))}
+            onChange={(e) => run("Saving…", () => setPickSeconds(l, s, Number(e.target.value)))}
             className="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm dark:border-neutral-700 dark:bg-neutral-900"
           >
             {PICK_SECONDS.map((sec) => (

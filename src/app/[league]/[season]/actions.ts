@@ -687,21 +687,22 @@ export async function startClock(leagueSlug: string, seasonSlug: string): Promis
     .from("seasons")
     .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null })
     .eq("id", season.id);
-  refresh();
+  // No page built into the answer (slow when the database is): the admin's screen reloads itself, everyone
+  // else hears about the change from the board_changed trigger
   return {};
 }
 
 /** Pause or resume picks when there's no pick timer: captains can't pick while paused (admins still can). */
 export async function pausePicks(leagueSlug: string, seasonSlug: string, pause: boolean): Promise<Result> {
-  const ctx = await loadForPick(leagueSlug, seasonSlug);
+  const ctx = await loadForPick(leagueSlug, seasonSlug, { viewer: true });
   if (!ctx) return { error: "Season not found." };
-  const { db, league, season, data } = ctx;
+  const { db, season, viewer } = ctx;
   if (season.status !== "drafting") return { error: "The draft isn't running." };
-  const viewer = await getViewer(league.id, data.teams);
-  if (!viewer.isAdmin) return { error: "Only league admins can pause the draft." };
+  if (!viewer!.isAdmin) return { error: "Only league admins can pause the draft." };
   const { error } = await db.from("seasons").update({ picks_paused: pause }).eq("id", season.id);
   if (error) return { error: error.code === "PGRST204" ? "Almost ready: try again in a minute." : "Couldn't change it." };
-  refresh();
+  // No page built into the answer (slow when the database is): the admin's screen reloads itself, everyone
+  // else hears about the change from the board_changed trigger
   return {};
 }
 
@@ -719,7 +720,8 @@ export async function pauseClock(leagueSlug: string, seasonSlug: string, pause: 
         : { clock_deadline: new Date(Date.now() + left).toISOString(), clock_paused_ms: null },
     )
     .eq("id", season.id);
-  refresh();
+  // No page built into the answer (slow when the database is): the admin's screen reloads itself, everyone
+  // else hears about the change from the board_changed trigger
   return {};
 }
 
@@ -734,7 +736,8 @@ export async function setPickSeconds(leagueSlug: string, seasonSlug: string, sec
   if (season.clock_deadline) update.clock_deadline = new Date(Date.now() + left).toISOString();
   else if (season.clock_paused_ms != null) update.clock_paused_ms = Math.round(left);
   await db.from("seasons").update(update).eq("id", season.id);
-  refresh();
+  // No page built into the answer (slow when the database is): the admin's screen reloads itself, everyone
+  // else hears about the change from the board_changed trigger
   return {};
 }
 
