@@ -83,6 +83,12 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       drafts at once (shared caches mean it's likely less than N × one draft). Then for each window: predicted peak =
       resting load + sum of its drafts; pick the smallest size where that stays under ~60–70% of its memory and CPU
       (e.g. five big drafts at once → Large for that window, back to the floor after)
+      Disk: on Pro, Supabase grows the disk by itself at 90% full (+50%, a few times a day at most) and makes the
+      database read-only at 95%; growing past 8 GB needs the Spend Cap off, and disks never shrink. Our check, in the
+      same weekly job and whenever a league or season is created: disk use vs. size, and the size each compute tier
+      is recommended for; at 85%, email the site admin (and grow it ahead if the API allows; verify). Estimate what
+      a new league adds from current per-league numbers (a draft is a few KB; activity log is the main growth, kept
+      90 days; photos and logos live in Storage, which is billed separately from the database disk)
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
