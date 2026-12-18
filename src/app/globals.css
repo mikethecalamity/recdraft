@@ -2,6 +2,8 @@
 
 /* Dark mode follows the "dark" class on <html> (set from the theme toggle, or the system setting) */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Full screen board (projector or TV): see FullscreenButton */
+@custom-variant full (&:where([data-fullscreen] *));
 
 :root {
   --background: #ffffff;

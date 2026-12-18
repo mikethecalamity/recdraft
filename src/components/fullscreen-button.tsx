@@ -73,6 +73,8 @@ function useFitToScreen(on: boolean) {
       }
     };
     html.style.overflow = "hidden";
+    // Lets the page drop what a TV doesn't need (site footer) and shrink the sponsors, so the board gets the room
+    html.dataset.fullscreen = "";
     fit();
     window.addEventListener("resize", fit);
     // The board changes as picks come in (new names, a longer list): fit again now and then
@@ -81,6 +83,7 @@ function useFitToScreen(on: boolean) {
       window.removeEventListener("resize", fit);
       clearInterval(timer);
       html.style.overflow = "";
+      delete html.dataset.fullscreen;
       body.style.zoom = "";
     };
   }, [on]);
