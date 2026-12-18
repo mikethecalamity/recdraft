@@ -17,6 +17,7 @@ export function FullscreenButton({ className = "" }: { className?: string }) {
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
   useKeepAwake(on);
+  useFitToScreen(on);
   useEffect(() => {
     if (!on) stopAwakeVideo();
   }, [on]);
@@ -47,4 +48,40 @@ export function FullscreenButton({ className = "" }: { className?: string }) {
       </svg>
     </button>
   );
+}
+
+/**
+ * In full screen, shrinks the whole page to fit the screen (no scroll bars), and follows it as the board grows
+ * or the window changes. Back to normal size on exit.
+ */
+function useFitToScreen(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const fit = () => {
+      // Measure at full size, then scale down just enough (no paint happens in between)
+      body.style.zoom = "1";
+      const h = html.scrollHeight;
+      const w = html.scrollWidth;
+      let z = Math.min(1, window.innerHeight / h, window.innerWidth / w);
+      body.style.zoom = String(z);
+      // Narrower text can wrap differently once scaled: nudge down until nothing spills over
+      for (let i = 0; i < 5 && (html.scrollHeight > window.innerHeight + 1 || html.scrollWidth > window.innerWidth + 1); i++) {
+        z *= 0.97;
+        body.style.zoom = String(z);
+      }
+    };
+    html.style.overflow = "hidden";
+    fit();
+    window.addEventListener("resize", fit);
+    // The board changes as picks come in (new names, a longer list): fit again now and then
+    const timer = setInterval(fit, 2_000);
+    return () => {
+      window.removeEventListener("resize", fit);
+      clearInterval(timer);
+      html.style.overflow = "";
+      body.style.zoom = "";
+    };
+  }, [on]);
 }

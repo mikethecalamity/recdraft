@@ -59,7 +59,7 @@ describe("buildBoard", () => {
     expect(board.recent.map((c) => c.playerId)).toEqual(["x1"]);
   });
 
-  it("orders recent picks by when they were made: a partner placed in a later round isn't the newest pick", () => {
+  it("orders recent picks by when they were made: a pick placed in a later round counts with the pick that brought it, just after it", () => {
     const s = setup();
     const picks = [
       ...initialLockedPicks(buildPickOrder(s)),
@@ -69,7 +69,7 @@ describe("buildBoard", () => {
       { overall: 3, round: 1, teamId: "C", playerId: "x2" },
     ];
     const board = buildBoard(s, picks);
-    expect(board.recent.map((c) => c.playerId)).toEqual(["x2", "x1", "x3"]);
+    expect(board.recent.map((c) => c.playerId)).toEqual(["x2", "x3", "x1"]);
   });
 
   it("has no one on the clock when every pick is in", () => {

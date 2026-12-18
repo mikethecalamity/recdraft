@@ -73,6 +73,7 @@ export function buildBoard(setup: SeasonSetup, picks: Pick[]): Board {
     total: open.length,
     // Newest first, by when they were made: a package-deal partner (or a forced pick) placed in a later round
     // was made right after the pick that brought it, not when the draft reaches its spot
-    recent: [...made].sort((a, b) => madeAt(b) - madeAt(a) || a.overall - b.overall),
+    // Picks made together (a pick, then the only-valid-choice picks or partners it brought) count from the last of them
+    recent: [...made].sort((a, b) => madeAt(b) - madeAt(a) || b.overall - a.overall),
   };
 }
