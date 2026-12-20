@@ -262,6 +262,8 @@ export async function loadBoard(
       ? await getViewer(
           rowLeague.id,
           (rowTeams ?? []).map((t) => ({ id: t.id, captain_player_id: t.captain_player_id })),
+          // Every screen reloads on every pick: reuse who's looking for a few seconds (actions check fresh)
+          { cached: true },
         )
       : NOBODY;
   // Private league or season: admins, this season's captains, and anyone with its board link
