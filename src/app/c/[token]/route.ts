@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { logActivity } from "@/lib/activity";
 import { captainLoginEmail } from "@/lib/captain-login";
-import { isSiteAdmin } from "@/lib/site-admin";
+import { settingsSiteAdmins } from "@/lib/site-admin-settings";
 import { siteOrigin } from "@/lib/site-url";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 
@@ -78,11 +78,16 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
     ({ data: generated, error } = await admin.generateLink({ type: "magiclink", email }));
   }
   if (error || !generated?.properties?.hashed_token) return board;
-  const [{ count: adminOf }, siteAdmin] = await Promise.all([
-    db.from("league_admins").select("league_id", { count: "exact", head: true }).eq("user_id", generated.user.id),
-    isSiteAdmin(generated.user),
+  // Admins, site admins (even mid-setup), and anyone with a pending admin invite (opening /admin would claim it).
+  // A failed lookup counts as an admin.
+  const loginEmail = (generated.user.email ?? email).toLowerCase();
+  const countOnly = { count: "exact", head: true } as const;
+  const checks = await Promise.all([
+    db.from("league_admins").select("league_id", countOnly).eq("user_id", generated.user.id),
+    db.from("league_invites").select("league_id", countOnly).eq("email", loginEmail),
+    db.from("site_admins").select("email", countOnly).eq("email", loginEmail),
   ]);
-  if (adminOf || siteAdmin) {
+  if (settingsSiteAdmins().includes(loginEmail) || checks.some((c) => c.error || c.count)) {
     return NextResponse.redirect(new URL("/admin/login?captain=1", origin));
   }
   const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: generated.properties.hashed_token, type: "magiclink" });
