@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/verification/*/node_modules
 /.pnp
 .pnp.*
 .yarn/*
