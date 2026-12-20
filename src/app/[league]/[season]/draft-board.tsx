@@ -1,24 +1,21 @@
 "use client";
 
 import { SoundButton, usePickSound } from "@/components/pick-sound";
-import { FullscreenButton } from "@/components/fullscreen-button";
 import { useKeepAwake } from "@/lib/keep-awake";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
-import { Trophy, WithTrophies } from "@/components/trophy";
+import { WithTrophies } from "@/components/trophy";
 import { PickStatsList } from "@/components/pick-stats";
-import { pickStats } from "@/lib/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import type { BoardCell } from "@/lib/board";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
-import { initials, photoUrl } from "@/lib/photos";
+import { photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
-import { guestMockExists, guestMockStatus, logMockView, makePick, renameTeam, startGuestMock, undoLastPick } from "./actions";
+import { guestMockExists, guestMockStatus, logMockView, makePick, startGuestMock, undoLastPick } from "./actions";
 import { openMyOwnMock } from "../admin/seasons/actions";
-import { ListToggle, MyListView, TeamSummary, useMyList, type MyList } from "./captain";
+import { TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { CaptainGuide, CaptainGuideLink } from "./captain-guide";
 import { ScrollRow } from "@/components/scroll-row";
@@ -29,32 +26,15 @@ import { CaptainMock } from "./captain-mock";
 import { PendingDeal } from "./pending-deal";
 import { SponsorStrip } from "@/components/sponsor-strip";
 import { uid } from "@/lib/uid";
-import { comparePlayers, defaultSort, expectedSpots, sortChoices, useLikely, useRememberedSort, type PlayerSort } from "./player-order";
+import { dealTitle, statsOf, teamFull, teamMembers, withPendingPick } from "./board-logic";
+import { CornerButtons } from "./corner-buttons";
+import { Avatar, NO_CONNECTION, TeamName, type ColorOf, type PickContext } from "./board-shared";
+import { Grid } from "./board-grid";
+import { QueueTab } from "./queue-tab";
+import { Players } from "./players-list";
+import { UndraftedStrip } from "./undrafted-strip";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available" | "queue";
-
-/** Everyone currently on a team: draft picks (after trades), plus the captain. */
-function teamMembers(data: BoardData, teamId: string): string[] {
-  const teamOf = new Map<string, string>();
-  for (const c of data.board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
-  for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
-  const captain = data.teams.find((t) => t.id === teamId)?.captainId;
-  const ids = [...teamOf].filter(([, tid]) => tid === teamId).map(([pid]) => pid);
-  return captain && !ids.includes(captain) ? [captain, ...ids] : ids;
-}
-
-/** Every spot in this team's column is filled. */
-function teamFull(data: BoardData, teamId: string): boolean {
-  if (!data.board || data.preview) return false;
-  return data.board.grid.every((row) => row.every((c) => c.teamId !== teamId || !!c.playerId));
-}
-
-/** "Package deal with Casey Brooks": package deals go with their team's captain. */
-function dealTitle(data: BoardData, teamId: string | undefined): string {
-  const captain = data.teams.find((t) => t.id === teamId)?.captainId;
-  const name = captain ? data.players[captain]?.name : undefined;
-  return name ? `Package deal with ${name}` : "Package deal";
-}
 
 /** Public draft board: live grid, team rosters, available players and player cards. */
 export function DraftBoard({
@@ -210,14 +190,6 @@ export function DraftBoard({
     live: !preview && (season.status === "drafting" || season.status === "complete"),
   });
   const onClockTeam = board?.onClock ? teamById.get(board.onClock.teamId) : undefined;
-  // Computers: the sound bell and full screen, in a row above the right-hand lines (phones have the bell up top)
-  const cornerButtons = (
-    <div className="mb-1 hidden items-center justify-end gap-2 sm:flex">
-      {season.status === "drafting" && !preview && <SoundButton captain={captainView} {...sound} />}
-      <FullscreenButton className="hidden h-9 w-9 md:flex" />
-    </div>
-  );
-
   return (
     <main className="relative mx-auto w-full max-w-[1800px] space-y-4 px-3 py-4 sm:px-6">
       <PendingDeal data={data} />
@@ -296,7 +268,7 @@ export function DraftBoard({
         </div>
         {preview && (
           <div className="col-span-2 text-sm text-neutral-500 sm:col-span-1 sm:justify-self-end sm:text-right">
-            {cornerButtons}
+            <CornerButtons captainView={captainView} showSound={season.status === "drafting" && !preview} sound={sound} />
             <p className="font-medium text-neutral-800 dark:text-neutral-200">The draft hasn&apos;t started yet</p>
             <p>
               {teams.length} teams · {Object.keys(players).length} players
@@ -305,7 +277,7 @@ export function DraftBoard({
         )}
         {board && !preview && (
           <div className="col-span-2 text-sm sm:col-span-1 sm:justify-self-end sm:text-right">
-            {cornerButtons}
+            <CornerButtons captainView={captainView} showSound={season.status === "drafting" && !preview} sound={sound} />
             {onClockTeam ? (
               <p>
                 On the clock: <span className="font-bold">{onClockTeam.name}</span>{" "}
@@ -514,9 +486,6 @@ function useCaptainPresence(seasonId: string, myTeams: string[], live: boolean):
   return live ? online : new Set();
 }
 
-/** When a request gets no answer (offline, or the connection dropped) */
-const NO_CONNECTION = "Couldn't reach RecDraft. Nothing was saved. Check your connection and try again.";
-
 /** Screens spread their reloads over this long, so they don't all hit the server at once */
 const SPREAD_MS = 600;
 
@@ -636,199 +605,6 @@ function useLiveRefresh(
   }, [seasonId, router, everyMs, fingerprint, picking, spreadMs]);
 }
 
-/**
- * The board as it will look once a pick that's on its way to the server lands: the player in the
- * on-the-clock cell (pulsing until it's confirmed), off the available list, and the next spot on the clock.
- */
-/** `saved`: the server has it (shown as made, no longer pulsing) */
-function withPendingPick(data: BoardData, playerId: string, saved = false): BoardData {
-  const board = data.board;
-  const slot = board?.onClock;
-  if (!board || !slot || slot.playerId) return data;
-  const filled = { ...slot, playerId, onClock: false, pending: !saved };
-  const next = board.grid
-    .flat()
-    .filter((c) => c.overall > slot.overall && !c.playerId && !c.marker)
-    .sort((a, b) => a.overall - b.overall)[0];
-  const grid = board.grid.map((row) =>
-    row.map((c) => (c.overall === slot.overall ? filled : next && c.overall === next.overall ? { ...c, onClock: true } : c)),
-  );
-  return {
-    ...data,
-    board: { ...board, grid, onClock: next ? { ...next, onClock: true } : null, made: board.made + 1, recent: [filled, ...board.recent] },
-    currentTeam: { ...data.currentTeam, [playerId]: slot.teamId },
-    available: data.available.filter((id) => id !== playerId),
-    // Nobody picks again until the server says this one is in
-    pickable: [],
-  };
-}
-
-type ColorOf = (playerId: string | null) => string | undefined;
-
-function Grid({
-  board,
-  data,
-  colorOf,
-  onOpen,
-  preview,
-  online,
-}: {
-  board: NonNullable<BoardData["board"]>;
-  data: BoardData;
-  colorOf: ColorOf;
-  onOpen: (id: string) => void;
-  preview: boolean;
-  /** Live draft: teams whose captain has the board open */
-  online?: Set<string>;
-}) {
-  const teamById = new Map(data.teams.map((t) => [t.id, t]));
-  return (
-    <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
-      <table className="w-full min-w-max border-separate border-spacing-1 lg:min-w-0 lg:table-fixed">
-        <thead>
-          <tr>
-            <th className="sticky left-0 z-10 w-10 bg-white dark:bg-neutral-950" />
-            {board.teamOrder.map((id, i) => {
-              const team = teamById.get(id)!;
-              if (preview) {
-                // No draft order yet: columns aren't anyone's until it's set
-                return (
-                  <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
-                    <span className="block text-sm font-bold text-neutral-400 lg:text-base">Team {i + 1}</span>
-                  </th>
-                );
-              }
-              return (
-                <th key={id} className="min-w-[8.5rem] px-1 pb-1 text-left align-bottom">
-                  <span className="block text-xs font-normal text-neutral-500">
-                    {preview ? "\u00a0" : `#${board.teamOrder.indexOf(id) + 1}`}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {online && (
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${online.has(id) ? "bg-emerald-500" : "border border-neutral-400 dark:border-neutral-600"}`}
-                        title={online.has(id) ? "Captain is connected" : "Captain isn't connected"}
-                        aria-label={online.has(id) ? "Captain connected" : "Captain not connected"}
-                      />
-                    )}
-                    <span className="min-w-0">
-                      <TeamName data={data} team={team} className="text-sm font-bold lg:text-base" />
-                    </span>
-                  </span>
-                </th>
-              );
-            })}
-            <th className="w-5" aria-hidden />
-          </tr>
-        </thead>
-        <tbody>
-          {board.grid.map((row, r) => (
-            <tr key={r}>
-              <th className="sticky left-0 z-10 bg-white pr-1 text-right text-xs font-medium text-neutral-500 dark:bg-neutral-950">
-                R{r + 1}
-              </th>
-              {row.map((cell) => (
-                <td key={cell.overall} className="p-0 align-top">
-                  <Cell
-                    cell={cell}
-                    player={cell.playerId ? data.players[cell.playerId] : undefined}
-                    color={colorOf(cell.playerId)}
-                    position={
-                      cell.playerId ? data.positions.find((p) => p.id === data.players[cell.playerId!]?.positionId)?.name : undefined
-                    }
-                    traded={!!cell.playerId && !!data.currentTeam[cell.playerId] && data.currentTeam[cell.playerId] !== cell.teamId}
-                    onOpen={onOpen}
-                    preview={preview}
-                    dealWith={dealTitle(data, cell.teamId)}
-                  />
-                </td>
-              ))}
-              <td
-                className="w-5 text-center align-middle text-sm text-neutral-400 dark:text-neutral-600"
-                title={row[0].overall < row[row.length - 1].overall ? "Picks go left to right" : "Picks go right to left"}
-              >
-                {preview ? "" : row[0].overall < row[row.length - 1].overall ? "→" : "←"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Cell({
-  cell,
-  player,
-  color,
-  position,
-  traded,
-  onOpen,
-  preview,
-  dealWith,
-}: {
-  /** Tooltip for a package deal ("Package deal with …") */
-  dealWith: string;
-  cell: BoardCell;
-  player?: BoardPlayer;
-  color?: string;
-  position?: string;
-  traded: boolean;
-  onOpen: (id: string) => void;
-  preview: boolean;
-}) {
-  const onClock = cell.onClock && !preview;
-  if (!player) {
-    return (
-      <div
-        className={`flex h-14 items-center justify-center rounded-md border text-xs lg:h-16 ${
-          onClock
-            ? "animate-pulse border-2 border-emerald-500 bg-emerald-50 font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-            : "border-dashed border-neutral-200 text-neutral-300 dark:border-neutral-800 dark:text-neutral-700"
-        }`}
-      >
-        {onClock ? "On the clock" : preview ? "" : `#${cell.overall}`}
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => onOpen(player.id)}
-      className={`relative flex h-14 w-full flex-col justify-center rounded-md border border-neutral-200 px-2 text-left transition hover:brightness-110 dark:border-neutral-800 lg:h-16 ${
-        cell.marker === "captain" ? "ring-2 ring-inset ring-amber-500" : ""
-      } ${cell.pending ? "animate-pulse opacity-70" : ""}`}
-      style={color ? { backgroundColor: `${color}2e`, borderLeft: `4px solid ${color}` } : undefined}
-    >
-      {/* Top-right corner: ★ captain / 🔗 package deal, otherwise the pick number. Captains get a gold ring like the star. */}
-      <span className="absolute right-1 top-0.5 flex items-center gap-1 text-[11px] leading-tight">
-        {cell.marker ? (
-          <span title={cell.marker === "captain" ? "Captain" : dealWith} className="text-xs">
-            {cell.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
-          </span>
-        ) : (
-          <>
-            {player.partner ? (
-              <span title={`Package deal with ${player.partner}`} className="text-xs">
-                🔗
-              </span>
-            ) : (
-              <span className="text-neutral-500">#{cell.overall}</span>
-            )}
-          </>
-        )}
-      </span>
-      <span className="truncate pr-8 text-sm font-semibold leading-tight lg:text-base">{player.name}</span>
-      <span className="truncate text-[11px] text-neutral-500">
-        {position}
-        {traded && `${position ? " · " : ""}traded`}
-      </span>
-    </button>
-  );
-}
-
-type BoardTeam = BoardData["teams"][number];
-
 /** 2025 Fall · R3 (#9) · Ballers 🏆 · Casey Brooks (🏆, drawn as the trophy icon: that team won the season) */
 function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
   const team = h.team && h.champion ? `${h.team} 🏆` : h.team;
@@ -849,88 +625,6 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
         </span>
       )}
     </>
-  );
-}
-
-const statsOf = (p: BoardPlayer) =>
-  pickStats(
-    p.history.map((h) => ({ season: h.season, round: h.round, overall: h.overall, wasCaptain: h.wasCaptain, hasPartner: !!h.partner })),
-  );
-
-/** Team name; admins and the team's own captain can click it to rename (blank = default name). */
-function TeamName({ data, team, className }: { data: BoardData; team: BoardTeam; className: string }) {
-  // Before lock: admins and the team's captain. After lock (until archived): the captain only;
-  // admins rename teams on the season's Captains page
-  const isCaptain = data.viewer.captainOf.includes(team.id);
-  const canEdit = !data.season.archived && (data.season.status === "locked" ? isCaptain : data.viewer.isAdmin || isCaptain);
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(team.customName);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const router = useRouter();
-  const cancelled = useRef(false);
-
-  if (!canEdit) {
-    const champion = data.season.championTeamId === team.id;
-    return (
-      <span className={`flex min-w-0 items-center gap-1 ${className}`} title={champion ? `${team.name}: season champion` : team.name}>
-        <span className="truncate">{team.name}</span>
-        {champion && <Trophy />}
-      </span>
-    );
-  }
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setValue(team.customName);
-          setError(null);
-          cancelled.current = false;
-          setEditing(true);
-        }}
-        title="Rename team"
-        className={`group flex max-w-full items-center gap-1 text-left ${className}`}
-      >
-        <span className="truncate">{team.name}</span>
-        {data.season.championTeamId === team.id && <Trophy />}
-        <span aria-hidden className="text-xs font-normal text-neutral-400 group-hover:text-emerald-600">
-          ✎
-        </span>
-      </button>
-    );
-  }
-  const save = () => {
-    if (cancelled.current || value.trim() === team.customName) return setEditing(false);
-    start(async () => {
-      const r = await renameTeam(data.league.slug, data.season.slug, team.id, value).catch(() => ({ error: NO_CONNECTION }));
-      if (r.error) return setError(r.error);
-      setEditing(false);
-      router.refresh();
-    });
-  };
-  return (
-    <span className="block">
-      <input
-        autoFocus
-        value={value}
-        maxLength={40}
-        disabled={pending}
-        placeholder={team.defaultName}
-        aria-label="Team name"
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") {
-            cancelled.current = true;
-            setEditing(false);
-          }
-        }}
-        className={`w-full min-w-0 rounded border border-emerald-500 bg-white px-1 py-0.5 font-sans dark:bg-neutral-900 ${className}`}
-      />
-      {error && <span className="block text-xs font-normal text-red-600 dark:text-red-400">{error}</span>}
-    </span>
   );
 }
 
@@ -1039,21 +733,6 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
         {ordered.length === 0 && <p className="text-sm text-neutral-500">No teams yet.</p>}
       </div>
     </div>
-  );
-}
-
-function Avatar({ player, size }: { player: BoardPlayer; size: string }) {
-  const url = photoUrl(player.photoPath);
-  const [first, ...rest] = player.name.split(" ");
-  return url ? (
-    // eslint-disable-next-line @next/next/no-img-element -- Supabase Storage photo
-    <img src={url} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
-  ) : (
-    <span
-      className={`${size} flex shrink-0 items-center justify-center rounded-full bg-neutral-200 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300`}
-    >
-      {initials(first, rest.join(" "))}
-    </span>
   );
 }
 
@@ -1188,501 +867,6 @@ function PlayerCard({ player, data, pick, onClose }: { player: BoardPlayer; data
     </div>
   );
 }
-
-/**
- * Every player in the season, split into Undrafted and Drafted, each grouped
- * by position. Captains and package-deal players count as drafted from the start.
- */
-function Players({
-  data,
-  colorOf,
-  onOpen,
-  pick,
-  myList,
-}: {
-  data: BoardData;
-  colorOf: ColorOf;
-  onOpen: (id: string) => void;
-  pick: PickContext;
-  myList: MyList | null;
-}) {
-  const [position, setPosition] = useState("");
-  const [query, setQuery] = useState("");
-  // Remembered on this device (per league), so switching to Board or Teams and back keeps it
-  const choices = sortChoices(data, { position: true, queue: false });
-  const [sort, chooseSort] = useRememberedSort(
-    `recdraft:players-sort:${data.league.slug}`,
-    defaultSort(data, true),
-    choices.map((c) => c.value),
-  );
-  const sortField = sort.startsWith("field:") ? data.fields.find((f) => f.id === sort.slice(6)) : undefined;
-  // Custom "choice" fields: filter by value (field name → chosen value)
-  const [fieldFilter, setFieldFilter] = useState<Record<string, string>>({});
-  const q = query.trim().toLowerCase();
-  const choiceFields = data.fields.filter((f) => f.type === "choice" && f.options.length);
-  const canList = !!myList && data.season.status !== "locked" && !data.season.archived;
-  // Only players the captain's team can still take (position counts) can go on the list
-  const eligible = new Set(myList ? (data.captain?.eligible[myList.teamId] ?? []) : []);
-  const canAdd = (id: string) => eligible.has(id) || !!myList?.rank(id);
-
-  // Who's on which team: board cells (incl. captains/package deals), then trades
-  const teamOf = new Map<string, string>();
-  for (const c of data.board?.grid.flat() ?? []) if (c.playerId) teamOf.set(c.playerId, c.teamId);
-  for (const [pid, tid] of Object.entries(data.currentTeam)) teamOf.set(pid, tid);
-  const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
-  const markers = new Map([
-    ...(data.board?.grid.flat() ?? []).filter((c) => c.marker && c.playerId).map((c) => [c.playerId!, c.marker] as const),
-    // Before the draft, captains/package deals aren't on the board yet
-    ...data.locked.map((l) => [l.playerId, l.marker] as const),
-  ]);
-  const undraftedIds = new Set(data.available);
-
-  const expected = expectedSpots(data, (p) => statsOf(p)?.average.overall);
-  const fieldValue = (p: BoardPlayer, name: string) => p.info.find((i) => i.label === name)?.value ?? "";
-  // The league's default sort (first or last name), or average pick (new players by the official mock, then last)
-  const compare = comparePlayers(data, sort, expected);
-  const everyone = Object.values(data.players)
-    .filter(
-      (p) =>
-        (!position || p.positionId === position) &&
-        (!q || p.name.toLowerCase().includes(q) || p.info.some((i) => i.value.toLowerCase().includes(q))) &&
-        Object.entries(fieldFilter).every(([name, v]) => !v || fieldValue(p, name) === v),
-    )
-    .sort(compare);
-
-  // Captains, sorted by xRank or Avg pick: who's likely left at each of their next picks if every team drafts in
-  // this order (each team takes the best player it can still use: positions and package deals count)
-  const ranked = sort === "xrank" || sort === "avg";
-  const rankingKey = ranked
-    ? Object.values(data.players)
-        .filter((p) => undraftedIds.has(p.id))
-        .sort(compare)
-        .map((p) => p.id)
-    : [];
-  const likelyAt = useLikely(data, rankingKey).mine;
-  // Captains can't pick other captains or package deals, so their list leaves them out
-  const captainView = data.viewer.captainOf.length > 0 && !data.viewer.isAdmin;
-  const undrafted = everyone.filter((p) => undraftedIds.has(p.id) && !(captainView && markers.get(p.id)));
-  // Coaching captains aren't on a team's roster, so they're in neither list
-  const drafted = everyone.filter((p) => !undraftedIds.has(p.id) && teamOf.has(p.id));
-
-  // Locked: the final results, in draft order ("#1 Pat Morgan (Team Casey)")
-  if (data.season.status === "locked" && data.board) {
-    const results = data.board.grid
-      .flat()
-      .filter((c) => c.playerId && (!q || data.players[c.playerId]?.name.toLowerCase().includes(q)))
-      .sort((a, b) => a.overall - b.overall);
-    const leftOver = undrafted;
-    return (
-      <div className="space-y-4">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search players"
-          aria-label="Search players"
-          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
-        />
-        <section className="space-y-2">
-          <h2 className="text-lg font-bold">Draft results</h2>
-          <ol className="space-y-1">
-            {results.map((c) => {
-              const p = data.players[c.playerId!];
-              const now = data.currentTeam[c.playerId!] ?? c.teamId;
-              return (
-                <li key={c.overall}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(p.id)}
-                    className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125"
-                    style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
-                  >
-                    <span className="w-9 shrink-0 text-right text-sm font-semibold text-neutral-500">#{c.overall}</span>
-                    <Avatar player={p} size="h-8 w-8 text-xs" />
-                    <span className="min-w-0 flex-1 truncate">
-                      {p.name} <span className="text-neutral-500">({teamName.get(now)})</span>
-                      {now !== c.teamId && <span className="text-xs text-neutral-500"> · traded from {teamName.get(c.teamId)}</span>}
-                    </span>
-                    {c.marker && (
-                      <span className="text-xs" title={c.marker === "captain" ? "Captain" : dealTitle(data, c.teamId)}>
-                        {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-        {leftOver.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold">
-              Undrafted <span className="font-normal text-neutral-500">({leftOver.length})</span>
-            </h2>
-            <ul className="space-y-1">
-              {leftOver.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(p.id)}
-                    className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left"
-                  >
-                    <Avatar player={p} size="h-8 w-8 text-xs" />
-                    <span className="truncate">{p.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    );
-  }
-
-  const byPosition = (list: BoardPlayer[]) =>
-    sort === "position" && data.positions.length
-      ? [
-          ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: list.filter((x) => x.positionId === p.id) })),
-          { key: "none", name: "No position", color: "", list: list.filter((x) => !x.positionId) },
-        ].filter((g) => g.list.length)
-      : [{ key: "all", name: "", color: "", list }];
-
-  const section = (title: string, list: BoardPlayer[], showTeam: boolean) => (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">
-        {title} <span className="font-normal text-neutral-500">({list.length})</span>
-      </h2>
-      {list.length === 0 ? (
-        <p className="text-sm text-neutral-500">
-          {q || position ? "No one matches." : showTeam ? "No one yet." : "Everyone's been drafted."}
-        </p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {byPosition(list).map((g) => (
-            <div key={g.key} className="space-y-1.5">
-              {g.name && (
-                <h3 className="flex items-center gap-2 text-sm font-semibold">
-                  {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
-                  {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
-                </h3>
-              )}
-              <ul className="space-y-1">
-                {g.list.map((p) => (
-                  <Fragment key={p.id}>
-                    {!showTeam && likelyAt.has(p.id) && (
-                      <li
-                        className="flex items-center gap-2 pt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                        title="If every team drafts in this order, taking the best player it can still use"
-                      >
-                        <span className="h-0 flex-1 border-t-2 border-dashed border-emerald-600/70" aria-hidden />
-                        Your pick #{likelyAt.get(p.id)} · likely here
-                        <span className="h-0 w-4 border-t-2 border-dashed border-emerald-600/70" aria-hidden />
-                      </li>
-                    )}
-                    <li className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onOpen(p.id)}
-                        className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:brightness-95 dark:hover:brightness-125 ${
-                          !showTeam && pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
-                        }`}
-                        style={colorOf(p.id) ? { backgroundColor: `${colorOf(p.id)}1a` } : undefined}
-                      >
-                        <Avatar player={p} size="h-8 w-8 text-xs" />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate">{p.name}</span>
-                            {markers.get(p.id) === "captain" && (
-                              <span className="text-amber-500" title="Captain">
-                                ★
-                              </span>
-                            )}
-                            {(markers.get(p.id) === "deal" || (p.partner && !markers.get(p.id))) && (
-                              <span
-                                title={
-                                  p.partner
-                                    ? `Package deal with ${p.partner}`
-                                    : dealTitle(data, teamOf.get(p.id) ?? data.locked.find((l) => l.playerId === p.id)?.teamId)
-                                }
-                              >
-                                🔗
-                              </span>
-                            )}
-                          </span>
-                          {showTeam && teamOf.get(p.id) && (
-                            <span className="block truncate text-xs text-neutral-500">{teamName.get(teamOf.get(p.id)!)}</span>
-                          )}
-                          {!showTeam && sort === "avg" && (
-                            <span className="block truncate text-xs text-neutral-500">{expected.get(p.id)?.label ?? "??"}</span>
-                          )}
-                          {!showTeam && sort === "xrank" && (
-                            <span className="block truncate text-xs text-neutral-500">
-                              {data.xrank[p.id] ? `xRank #${data.xrank[p.id]}` : "??"}
-                            </span>
-                          )}
-                          {!showTeam && sortField && (
-                            <span className="block truncate text-xs text-neutral-500">
-                              {sortField.name}: {fieldValue(p, sortField.name) || "??"}
-                            </span>
-                          )}
-                          {!showTeam && p.info.length > 0 && (
-                            <span className="block truncate text-xs text-neutral-500">{p.info.map((i) => i.value).join(" · ")}</span>
-                          )}
-                        </span>
-                      </button>
-                      {!showTeam && canList && canAdd(p.id) && <ListToggle list={myList!} playerId={p.id} />}
-                    </li>
-                  </Fragment>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search players"
-          aria-label="Search players"
-          className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base sm:w-56 dark:border-neutral-700 dark:bg-neutral-900"
-        />
-        <select
-          value={sort}
-          onChange={(e) => chooseSort(e.target.value as typeof sort)}
-          aria-label="Sort players"
-          className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-        >
-          {choices.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        {choiceFields.map((f) => (
-          <select
-            key={f.id}
-            value={fieldFilter[f.name] ?? ""}
-            onChange={(e) => setFieldFilter((x) => ({ ...x, [f.name]: e.target.value }))}
-            aria-label={`Filter by ${f.name}`}
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          >
-            <option value="">{f.name}: any</option>
-            {f.options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        ))}
-        {data.positions.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {[{ id: "", name: "All", color: "" }, ...data.positions].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPosition(p.id)}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
-                  position === p.id
-                    ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50"
-                    : "border-neutral-300 dark:border-neutral-700"
-                }`}
-              >
-                {p.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />}
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {/* Everyone still available, queued players included (their # shows on the + button); the queue has its own tab */}
-      {section("Undrafted", undrafted, false)}
-      {section("Drafted", drafted, true)}
-    </div>
-  );
-}
-
-/**
- * A captain's queue, in their order. During the draft each player gets a note: likely still there at
- * their next pick, or likely gone before it (if every team drafts by rank; worked out on the phone).
- */
-function QueueTab({ data, list, colorOf, onOpen }: { data: BoardData; list: MyList; colorOf: ColorOf; onOpen: (id: string) => void }) {
-  const undrafted = new Set(data.available);
-  // Ranked by xRank, else average pick (no ranking at all: no notes)
-  const expected = expectedSpots(data, (p) => statsOf(p)?.average.overall);
-  const by: PlayerSort = Object.keys(data.xrank).length ? "xrank" : "avg";
-  const ranking = data.pickHistory
-    ? Object.values(data.players)
-        .filter((p) => undrafted.has(p.id))
-        .sort(comparePlayers(data, by, expected))
-        .map((p) => p.id)
-    : [];
-  const { takenAt, next } = useLikely(data, ranking);
-  return (
-    <MyListView
-      list={list}
-      data={data}
-      colorOf={colorOf}
-      onOpen={onOpen}
-      takenBy={(id) => (undrafted.has(id) ? undefined : "a team")}
-      note={(id) => {
-        if (!next) return undefined;
-        const at = takenAt.get(id);
-        return at !== undefined && at < next
-          ? { text: `Likely gone before your pick (#${next})`, warn: true }
-          : { text: `Likely there at #${next}` };
-      }}
-    />
-  );
-}
-
-/**
- * Under the board on wide screens (laptops, TVs): who's still available, a
- * column per position. Phones use the Players tab instead.
- */
-function UndraftedStrip({
-  data,
-  onOpen,
-  pick,
-  myList,
-}: {
-  data: BoardData;
-  onOpen: (id: string) => void;
-  pick: PickContext;
-  myList: MyList | null;
-}) {
-  // Captains and admins choose the order within each column (remembered on this device); captains can put their queue first
-  const chooser = data.viewer.isAdmin || data.viewer.captainOf.length > 0;
-  const choices = sortChoices(data, { position: false, queue: !!myList });
-  const [sort, chooseSort] = useRememberedSort(
-    `recdraft:strip-sort:${data.league.slug}`,
-    defaultSort(data, false),
-    choices.map((c) => c.value),
-  );
-  const expected = useMemo(() => expectedSpots(data, (p) => statsOf(p)?.average.overall), [data]);
-  const queueRank = (id: string) => myList?.rank(id) ?? null;
-  const list = data.available
-    .map((id) => data.players[id])
-    .filter(Boolean)
-    .sort(chooser ? comparePlayers(data, sort, expected, queueRank) : () => 0);
-  // Before the draft: captains and package deals, with the round they're locked into
-  const lockedIn = new Map(data.locked.map((l) => [l.playerId, l]));
-  const groups = data.positions.length
-    ? [
-        ...data.positions.map((p) => ({ key: p.id, name: p.name, color: p.color, list: list.filter((x) => x.positionId === p.id) })),
-        { key: "none", name: "No position", color: "", list: list.filter((x) => !x.positionId) },
-      ].filter((g) => g.list.length || g.key !== "none")
-    : [{ key: "all", name: "", color: "", list }];
-
-  return (
-    <section className="space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">
-          Undrafted <span className="font-normal text-neutral-500">({list.length})</span>
-        </h2>
-        {chooser && list.length > 0 && (
-          <select
-            value={sort}
-            onChange={(e) => chooseSort(e.target.value as PlayerSort)}
-            aria-label="Sort undrafted players"
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-          >
-            {choices.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      {list.length === 0 ? (
-        <p className="text-sm text-neutral-500">Everyone&apos;s been drafted.</p>
-      ) : (
-        <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-          {groups.map((g) => (
-            // Each position gets room in proportion to how many players it has left
-            <div
-              key={g.key}
-              className="min-w-40 space-y-1.5 sm:[flex:var(--grow)_1_0]"
-              style={{ "--grow": Math.max(g.list.length, 4) } as React.CSSProperties}
-            >
-              {g.name && (
-                <h3 className="flex items-center gap-2 text-sm font-semibold">
-                  {g.color && <span className="h-3 w-3 rounded-full" style={{ backgroundColor: g.color }} aria-hidden />}
-                  {g.name} <span className="font-normal text-neutral-500">({g.list.length})</span>
-                </h3>
-              )}
-              <ul className="columns-[10rem] gap-x-2 text-sm">
-                {g.list.map((p) => (
-                  <li key={p.id} className="break-inside-avoid">
-                    <button
-                      type="button"
-                      onClick={() => onOpen(p.id)}
-                      className={`mb-1 block w-full truncate rounded px-2 py-1 text-left hover:brightness-110 ${
-                        pick.canPick && !pick.pickable.has(p.id) ? "opacity-35" : ""
-                      }`}
-                      style={g.color ? { backgroundColor: `${g.color}1f`, borderLeft: `3px solid ${g.color}` } : undefined}
-                    >
-                      {/* Sorted by My queue: their spot in it */}
-                      {sort === "queue" && chooser && queueRank(p.id) && (
-                        <span className="float-right pl-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                          #{queueRank(p.id)}
-                        </span>
-                      )}
-                      {lockedIn.has(p.id) ? (
-                        <span className="flex items-center gap-1">
-                          <span className="truncate">{p.name}</span>
-                          {lockedIn.get(p.id)!.marker === "captain" ? (
-                            <span className="text-amber-500" title="Captain">
-                              ★
-                            </span>
-                          ) : (
-                            <span className="text-xs" title={dealTitle(data, lockedIn.get(p.id)!.teamId)}>
-                              🔗
-                            </span>
-                          )}
-                          <span className="ml-auto shrink-0 pl-1 text-xs text-neutral-500">(Round {lockedIn.get(p.id)!.round})</span>
-                        </span>
-                      ) : p.partner ? (
-                        // Paired with other regular players: drafting one brings the rest
-                        <span className="flex items-center gap-1">
-                          <span className="truncate">{p.name}</span>
-                          <span className="text-xs" title={`Package deal with ${p.partner}`}>
-                            🔗
-                          </span>
-                        </span>
-                      ) : (
-                        p.name
-                      )}
-                    </button>
-                  </li>
-                ))}
-                {g.list.length === 0 && <li className="text-sm text-neutral-500">All drafted</li>}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-type PickContext = {
-  /** The viewer can make the current pick (captain on the clock, or an admin) */
-  canPick: boolean;
-  /** Team on the clock */
-  teamName: string;
-  /** Players that team can legally take */
-  pickable: Set<string>;
-  /** Draft this player for the team on the clock (shows on the board right away) */
-  draft: (playerId: string) => void;
-};
 
 /** "You're on the clock", "3 picks until your turn", or admin controls. */
 function ViewerBanner({
