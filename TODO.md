@@ -45,9 +45,12 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
-- [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together). Dec 16:
-      returning captains skip account creation, lookups side by side; Dec 20: one fewer round trip. Next stress test:
-      measure again with 12 opening together
+- [ ] Captains joining at the same moment (Dec 20 test: 12 links opened together stalled the database ~20s on Nano;
+      see PERFORMANCE.md). The board no longer calls the sign-in service on load; each link still makes two sign-in
+      calls. Retest just 12 joining at once (a few minutes, not a full draft); if it still stalls, look at fewer
+      sign-in calls per link. Draft night: captains open their links a few minutes before the start
+- [ ] Cache who's looking per session: each signed-in screen re-checks `site_admins`, `league_admins` and
+      `player_contacts` on every reload (~40 requests per pick in the Dec 20 test)
 - [ ] Next stress test: try the Dec 20 changes for real (saves now check the board first, migration
       `20261220110000_picks_check_board`; so far only checked in code and against the schema):
   1. Make a pick, then undo it: both save, and other open screens update within a few seconds

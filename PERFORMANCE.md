@@ -18,6 +18,20 @@ whole board (about 25 queries) on every pick at the same instant, listened to 7 
 permissions for each screen on each change, and undos from every draft reached every board), and asked
 Supabase's sign-in service who was looking on every request. Database size was never the problem (18 MB).
 
+**Dec 20 test** (same Free plan Nano, after the Dec 20 changes): 12 × 12 draft, 12 captains, 1 admin, 1 public
+board and 20 viewers coming and going (about 34 screens), captains and viewers busy with queues between picks;
+72 minutes, 130 picks.
+
+- Pick save: median 0.47s, p95 1.55s in the browser; on the server (`[pick]`) median 0.3s, p95 2.3s.
+- Pick reaching other screens: median 2.8s, p95 12.4s (the test machine itself was overloaded, so partly its lag).
+- About 400 Supabase requests per pick including all the browsing (Dec 16: 700–800), 0 failed, 0 5xx. The
+  database was busy about 3% of the time (`pg_stat_statements`: 112,514 statements, 136s in total).
+- One draft-wide freeze in 72 minutes (pick #51, screens 17s late) vs six in 41 minutes on Dec 16, and a few
+  shorter slow moments. They hit when traffic was low too, so they're Nano pausing, not load: bursts of
+  150–389 requests in 5 seconds were normally answered in ~76ms.
+- The board check refused nothing (0 "The board changed"); undo, package deals and captain links all worked.
+- Broke: **12 captain links opened at the same moment** froze the database for ~20s (see Still open).
+
 ## How a live board stays fresh now
 
 - **Push, don't poll.** A database trigger (`board_changed`, migration `20261216100000_board_broadcast`)
@@ -35,7 +49,9 @@ Supabase's sign-in service who was looking on every request. Database size was n
   private extras on top: a captain's queue and what they can pick, team contacts, trades, admin tools,
   contact info after lock.
 - **Sign-ins checked locally.** The proxy and hot paths use `getClaims` / `getSignedIn` (the session
-  token is verified on Vercel), not `getUser` (a call to Supabase every time).
+  token is verified on Vercel), not `getUser` (a call to Supabase every time). In the browser, the theme switcher
+  and the captain guide read the session the browser already has (`getSession`), so a page load doesn't call
+  Supabase's sign-in service (only when the session's token is about to expire).
 - **Picks answer first.** `makePick` saves and replies without rebuilding the board; the screen shows the
   pick as saved at once and loads the new board in the background. Each pick logs `[pick] Nms (load, save,
 after)` to Vercel's logs. A pick also carries the pick number the screen showed, so a late tap can't land
@@ -70,10 +86,23 @@ after)` to Vercel's logs. A pick also carries the pick number the screen showed,
   `[pick] 17859ms (load 7178, save 6617, after 4064)`, so the database itself was slow. No Postgres errors,
   some starting at low traffic. Supabase's charts (Reports → Database) showed why: the project is on the Free plan's
   Nano size (about 0.5 GB of memory, slowest disk), memory commitment was flagged severe, swap reached 500–700 MB
-  during tests and IOWait jumped to 15–30%: the database overflowed to a slow disk and stalled. Fix: Pro plan,
-  then the Small size (2 GB) for draft nights; change sizes only when no draft is running (a few minutes offline).
-- **Requests per pick:** about 800 in the 4:33 AM test. Since then the version check is one request instead
-  of three (seasons, teams and picks were over half). Measure again in the next test.
+  during tests and IOWait jumped to 15–30%: the database overflowed to a slow disk and stalled.
+  **Dec 20:** still on Nano (406 MB of RAM). It runs from swap even when idle (378 MB of swap, memory commitment
+  "warning"); during the test swap sat at 400–415 MB with a spike to 491 MB at 13:12 UTC, matching a 4.1s pick save,
+  and commitment was "severe" (1.2 of 1.47 GB). The code is no longer the main load (database ~3% busy), so the next
+  step up is the machine: Pro (Micro, 1 GB), only once real drafts show freezes like these. Change sizes only when
+  no draft is running (a few minutes offline).
+- **Requests per pick:** about 800 in the 4:33 AM test; about 400 on Dec 20 with more screens (34) and busy queues.
+- **Captains joining at the same moment (Dec 20).** 12 captain links opened together: each link makes two calls to
+  Supabase's sign-in service (a login link, then signing in; up to 2s and 3–3.6s each with 12 at once), and each
+  captain's board then asked the sign-in service "who am I?" twice from the browser (theme and captain guide, ~6s
+  each). The sign-in service writes to the same small database, which stalled for ~20s (requests that normally take
+  0.15s took 9–16s). Fixed after the test: the board makes no sign-in calls any more (it reads the browser's own
+  session). Still two sign-in calls per captain link: retest 12 at once, and on draft night have captains open
+  their links a few minutes before the start (anyone already signed in skips them).
+- **Viewer lookups on every reload.** Each signed-in screen works out who's looking again on every reload
+  (`site_admins`, `league_admins`, `player_contacts`: about 40 of the requests per pick). Caching it per session
+  would lighten every pick; not urgent, since normal bursts were answered quickly.
 - **Fixed after the 4:33 AM test:** a slow database answer to the version check was cached for every screen
   (screens sat ~20s behind); now it's never cached, screens retry in 2–3s, and there's a follow-up check
   2.5s after each change. Offline screens no longer reload into the browser's offline page.
@@ -94,8 +123,15 @@ after)` to Vercel's logs. A pick also carries the pick number the screen showed,
 
 ## How to check a draft
 
-- **Vercel:** runtime errors, and logs filtered to `[pick]` for pick timings.
-- **Supabase logs:** `edge_logs` counts per 5 seconds show each pick's burst of requests; `postgres_logs`
-  for errors. `pg_stat_statements` shows the slowest queries.
+- **Vercel:** runtime errors, and logs filtered to `[pick]` for pick timings; `[pick]`, `[undo]` and `[deal]`
+  `refused:` lines say why a save was turned down (board changed, already taken, the screen was behind).
+  Hobby keeps only an hour of logs: export them right after a test.
+- **Supabase logs:** `edge_logs` counts per 5 seconds show each pick's burst of requests; their middle
+  `response.origin_time` tells load from a stalled machine (slow when few requests came in = the machine).
+  `auth_logs` show sign-in calls and how long each took. `postgres_logs` for errors ("The board changed" is a
+  refused save) and checkpoints. `pg_stat_statements` shows the slowest queries; note its totals before a test and
+  subtract after, to get what the test cost.
+- **Memory:** Observability → Database: swap, RAM used and memory commitment (2-minute points, so short freezes
+  can fall between them).
 - **If boards hang:** check Supabase's project status first. A restart (Project Settings → General →
   Restart, not Pause) clears a stuck data service without losing data.

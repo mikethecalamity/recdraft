@@ -40,8 +40,12 @@ export function CaptainGuide() {
       try {
         if (sessionStorage.getItem(ASKED)) return;
       } catch {}
-      const { data } = await createClient().auth.getUser();
-      if (!cancelled && data.user && !data.user.user_metadata?.hide_captain_guide) setOpen((o) => o ?? "ask");
+      // The session this browser already has, not a call to Supabase on every visit (a dozen captains opening their
+      // boards at once made the sign-in service the bottleneck in the Dec 20 stress test). "Don't show this again"
+      // ticked on another device takes effect at this browser's next token refresh.
+      const { data } = await createClient().auth.getSession();
+      const user = data.session?.user;
+      if (!cancelled && user && !user.user_metadata?.hide_captain_guide) setOpen((o) => o ?? "ask");
     })();
     return () => {
       cancelled = true;

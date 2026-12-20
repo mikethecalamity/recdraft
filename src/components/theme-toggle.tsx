@@ -37,10 +37,13 @@ export function ThemeToggle() {
     let mine = stored();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading a browser-only setting after mount
     setTheme(mine);
-    // Logged in: the account's saved choice wins (e.g. set on another device)
+    // Logged in: the account's saved choice wins (e.g. set on another device). Read from the session this browser
+    // already has (Supabase is only asked when its token is about to expire), not a call to Supabase on every page
+    // load: a dozen captains arriving at once made the sign-in service the bottleneck (Dec 20 stress test). A choice
+    // made on another device shows up at this browser's next token refresh.
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      const saved = data.user?.user_metadata?.theme as Theme | undefined;
+    supabase.auth.getSession().then(({ data }) => {
+      const saved = data.session?.user.user_metadata?.theme as Theme | undefined;
       if (saved && saved !== mine && OPTIONS.some((o) => o.value === saved)) {
         mine = saved;
         try {
@@ -65,8 +68,8 @@ export function ThemeToggle() {
     apply(next);
     // Save to the account if logged in (ignored for visitors)
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) supabase.auth.updateUser({ data: { theme: next } });
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) supabase.auth.updateUser({ data: { theme: next } });
     });
   }
 
