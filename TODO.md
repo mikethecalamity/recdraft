@@ -45,12 +45,6 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
-- [ ] Captains joining at the same moment (Dec 20 test: 12 links opened together stalled the database ~20s on Nano;
-      see PERFORMANCE.md). The board no longer calls the sign-in service on load; each link still makes two sign-in
-      calls. Retest just 12 joining at once (a few minutes, not a full draft); if it still stalls, look at fewer
-      sign-in calls per link. Draft night: captains open their links a few minutes before the start
-- [ ] Cache who's looking per session: each signed-in screen re-checks `site_admins`, `league_admins` and
-      `player_contacts` on every reload (~40 requests per pick in the Dec 20 test)
 - [ ] Next stress test: try the Dec 20 changes for real (saves now check the board first, migration
       `20261220110000_picks_check_board`; so far only checked in code and against the schema):
   1. Make a pick, then undo it: both save, and other open screens update within a few seconds
@@ -136,6 +130,9 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## Done
 
+- [x] Dec 20: 12 captains joining at the same moment no longer stalls the database (boards stop asking the sign-in
+      service "who am I?" on load; retest: every captain on their board in 2.8–6.0s, was none within 22s), and board
+      loads reuse who's looking for 30s (about 40 fewer requests per pick)
 - [x] Dec 20: the board check can't be skipped any more (no unchecked fallback; the database refuses a save without
       it), a tap that doesn't say which pick it was for is refused, and refused picks and undos are logged on Vercel
 - [x] Dec 20: captains can't read contacts straight from the database; captain links never sign in an admin

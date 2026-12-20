@@ -98,11 +98,15 @@ after)` to Vercel's logs. A pick also carries the pick number the screen showed,
   captain's board then asked the sign-in service "who am I?" twice from the browser (theme and captain guide, ~6s
   each). The sign-in service writes to the same small database, which stalled for ~20s (requests that normally take
   0.15s took 9–16s). Fixed after the test: the board makes no sign-in calls any more (it reads the browser's own
-  session). Still two sign-in calls per captain link: retest 12 at once, and on draft night have captains open
-  their links a few minutes before the start (anyone already signed in skips them).
-- **Viewer lookups on every reload.** Each signed-in screen works out who's looking again on every reload
-  (`site_admins`, `league_admins`, `player_contacts`: about 40 of the requests per pick). Caching it per session
-  would lighten every pick; not urgent, since normal bursts were answered quickly.
+  session). **Retest (17:04 and 17:06 UTC, 12 signed-out captains at once, twice):** every captain on their board in
+  2.8–6.0s (none within 22s before), the sign-in steps took at most 0.19s and 0.15s, the burst's 249 requests in
+  5s were answered in a median 58ms, and no browser asked "who am I?". The two sign-in calls per link remain and
+  are fine now. A 20-second Nano pause followed with almost no traffic (17:04:40–17:05:05, up to 6.5s), the same
+  machine pauses as above.
+- **Viewer lookups on every reload (fixed Dec 20).** Each signed-in screen worked out who's looking again on every
+  reload (`site_admins`, `league_admins`, `player_contacts`: about 40 of the requests per pick). Board loads now
+  reuse those answers for 30s per server (`getViewer(…, { cached: true })`; actions still check fresh). Retest: about
+  220–255 requests per 20-second pick window with 23 screens.
 - **Fixed after the 4:33 AM test:** a slow database answer to the version check was cached for every screen
   (screens sat ~20s behind); now it's never cached, screens retry in 2–3s, and there's a follow-up check
   2.5s after each change. Offline screens no longer reload into the browser's offline page.
