@@ -89,6 +89,6 @@ they are not modeled.
   (fillForcedPicks), `src/lib/draft/*` (rules used above),
   `supabase/migrations/20261216150000_record_picks.sql`, `20261220110000_picks_check_board.sql`, `20261210200000_season_functions.sql` (start_draft),
   `20261210000000_initial_schema.sql` (picks constraints).
-- **Sync commit: d9753b2.** Before moving it forward, run `git log d9753b2..HEAD -- <covered files>`, confirm the
+- **Sync commit: 83b8789.** Before moving it forward, run `git log 83b8789..HEAD -- <covered files>`, confirm the
   table above still describes the code, rerun, then update this line.
 - To bring the check back in line after unchecked changes, use `/maintain-formal-verification-skill`.
