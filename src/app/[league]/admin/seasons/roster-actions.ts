@@ -86,6 +86,15 @@ export async function setRosterPlayer(
   return {};
 }
 
+/** Players that stay checked in: package-deal players, linked partners, and captains when they play on their team. */
+function rosterKeepSet(season: Awaited<ReturnType<typeof loadSeason>>, data: Awaited<ReturnType<typeof loadSeasonData>>) {
+  return new Set([
+    ...data.deals.map((d) => d.player_id),
+    ...data.links.map((l) => l.player_id),
+    ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : []),
+  ]);
+}
+
 /** Unchecks everyone on the roster except captains who play and package-deal partners. */
 export async function clearRoster(leagueSlug: string, seasonSlug: string): Promise<{ error?: string }> {
   const { league, supabase, user } = await requireLeagueAdmin(leagueSlug);
@@ -93,11 +102,7 @@ export async function clearRoster(leagueSlug: string, seasonSlug: string): Promi
   if (season.archived_at) return { error: "Archived seasons are read-only. Unarchive it to make changes." };
   if (season.status !== "setup") return { error: "The draft has started. Reset it to change the roster." };
   const data = await loadSeasonData(supabase, season);
-  const keep = new Set([
-    ...data.deals.map((d) => d.player_id),
-    ...data.links.map((l) => l.player_id),
-    ...data.teams.flatMap((t) => (season.captain_on_team ? [t.captain_player_id] : [])),
-  ]);
+  const keep = rosterKeepSet(season, data);
   const remove = data.roster.map((r) => r.player_id).filter((id) => !keep.has(id));
   if (!remove.length) return {};
   const { error } = await createAdminClient().from("season_players").delete().eq("season_id", season.id).in("player_id", remove);
@@ -130,11 +135,7 @@ export async function fillRoster(
   if (!from || fromSeasonId === season.id) return { error: "Pick another season from this league." };
 
   const data = await loadSeasonData(supabase, season);
-  const keep = new Set([
-    ...data.deals.map((d) => d.player_id),
-    ...data.links.map((l) => l.player_id),
-    ...(season.captain_on_team ? data.teams.map((t) => t.captain_player_id) : []),
-  ]);
+  const keep = rosterKeepSet(season, data);
 
   const { data: source } = await db
     .from("season_players")

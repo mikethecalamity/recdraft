@@ -6,7 +6,8 @@ export function monthField(formData: FormData, name: string): { date: string | n
   const yearRaw = String(formData.get(`${name}_year`) ?? "").trim();
   if (!month && !yearRaw) return { date: null };
   const year = Number(yearRaw);
-  if (!month || !Number.isInteger(year) || year < 1990 || year > 2100) return { error: "Pick both a month and a year." };
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1990 || year > 2100)
+    return { error: "Pick both a month and a year." };
   return { date: `${year}-${String(month).padStart(2, "0")}-01` };
 }
 

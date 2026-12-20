@@ -10,14 +10,23 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { RESERVED_SEASON_SLUGS } from "@/lib/reserved";
-import { buildPickOrder, initialLockedPicks, pickRangeProblem, shuffleDraftSlotsWithin, slugify, validateSeasonSetup } from "@/lib/draft";
+import {
+  buildPickOrder,
+  currentSlot,
+  forcedPicks,
+  initialLockedPicks,
+  pickRangeProblem,
+  shuffleDraftSlotsWithin,
+  slugify,
+  validateSeasonSetup,
+} from "@/lib/draft";
 import { PICK_SECONDS, TIMER_OFF } from "@/lib/clock";
-import { fillForcedPicks } from "@/lib/auto-fill";
+import { logAutoPicks } from "@/lib/auto-fill";
+import { after } from "next/server";
 import { captainContactProblems, loadSeason, loadSeasonData, playerName } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import { type CountMode, type DraftFormat, type FormState, type OrderMode, type Season } from "@/lib/types";
 import { cleanUrl } from "@/lib/url";
-import { seasonData } from "./season-shared";
 
 export async function createSeason(leagueSlug: string, _: FormState, formData: FormData): Promise<FormState> {
   const { league } = await requireLeagueAdmin(leagueSlug);
@@ -220,34 +229,24 @@ export async function startDraft(leagueSlug: string, seasonSlug: string, order?:
   ];
   if (problems.length) return { error: problems[0] };
 
-  const locked = initialLockedPicks(buildPickOrder(setup));
+  const pickOrder = buildPickOrder(setup);
+  const locked = initialLockedPicks(pickOrder);
+  // Spots with only one possible pick fill in right away
+  const forced = forcedPicks(setup, pickOrder, locked);
+  const asRows = (picks: typeof locked) =>
+    picks.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId }));
+  // Order, locked and forced picks, and a fresh clock in one step, so a captain's first pick can't land in between.
+  // Private seasons stay private (captains get in through their links). Timer waits for the admin.
   const { error } = await createAdminClient().rpc("start_draft", {
     p_season: season.id,
     p_slots: Object.entries(slots).map(([team_id, slot]) => ({ team_id, slot })),
-    p_locked_picks: locked.map((p) => ({ team_id: p.teamId, round: p.round, overall: p.overall, player_id: p.playerId })),
+    p_locked_picks: asRows(locked),
+    p_forced_picks: asRows(forced),
+    // Every spot was forced (rare): nothing left to pick
+    p_complete: !currentSlot(pickOrder, [...locked, ...forced]),
   });
   if (error) return { error: error.code === "P0001" ? error.message : "Couldn't start the draft." };
-  // Spots with only one possible pick fill in right away
-  const started = await seasonData(season.id);
-  const filled = await fillForcedPicks(
-    createAdminClient(),
-    started,
-    started.picks.map((p) => ({ overall: p.overall, round: p.round, teamId: p.team_id, playerId: p.player_id })),
-    null,
-  );
-  // Private seasons stay private (captains get in through their links). Timer waits for the admin.
-  await createAdminClient()
-    .from("seasons")
-    .update({
-      clock_deadline: null,
-      clock_paused_ms: null,
-      pending_deal: null,
-      // Every spot was forced (rare): nothing left to pick
-      ...(filled.complete ? { status: "complete" as const } : {}),
-    })
-    .eq("id", season.id);
-  // A fresh draft isn't paused (separately, so this can't hold up the rest)
-  await createAdminClient().from("seasons").update({ picks_paused: false }).eq("id", season.id);
+  if (forced.length) after(() => logAutoPicks(data, forced, "only valid choice"));
   // Just started: go to the board, which offers to send captains their login links
   const { data: me } = await supabase.auth.getUser();
   await logActivity({

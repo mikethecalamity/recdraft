@@ -108,7 +108,7 @@ after)` to Vercel's logs. A pick also carries the pick number the screen showed,
   reuse those answers for 30s per server (`getViewer(…, { cached: true })`; actions still check fresh). Retest: about
   220–255 requests per 20-second pick window with 23 screens.
 - **Fixed after the 4:33 AM test:** a slow database answer to the version check was cached for every screen
-  (screens sat ~20s behind); now it's never cached, screens retry in 2–3s, and there's a follow-up check
+  (screens sat ~20s behind); now it's never cached, screens retry in 2–3s (backing off 5s, 10s, 20s, then 30s while it keeps failing), and there's a follow-up check
   2.5s after each change. Offline screens no longer reload into the browser's offline page.
 
 - **Lighter database (Dec 16, migration `20261216140000_lighter_database`).** Tables no longer streamed into Realtime

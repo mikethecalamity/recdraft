@@ -12,7 +12,16 @@ import type { MockDraft, MockPick } from "@/lib/mock";
 import { OrderStep } from "./mock-order-step";
 import { DealRoundPrompt } from "./mock-deal-prompt";
 import { ShareMock } from "./mock-share";
-import { isFull, picksFrom, placementFor, sortNote, sortPlayers, type LockedSpot } from "@/lib/mock-editor-logic";
+import {
+  filledSpots,
+  isFull,
+  picksFrom,
+  picksWithOverall,
+  placementFor,
+  sortNote,
+  sortPlayers,
+  type LockedSpot,
+} from "@/lib/mock-editor-logic";
 
 export type { LockedSpot };
 
@@ -169,11 +178,7 @@ export function MockDraftEditor({
     if (!draft || !setup) return change(next);
     const ordered = withOrder(setup, order);
     const slots = buildPickOrder(ordered);
-    const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
-    const picks = [
-      ...initialLockedPicks(slots),
-      ...picksFrom(order, next, locked).map((p) => ({ ...p, overall: overallOf(p.teamId, p.round) })),
-    ];
+    const picks = [...initialLockedPicks(slots), ...picksWithOverall(slots, order, next, locked)];
     const forced = forcedPicks(ordered, slots, picks).filter((f) => f.playerId in next);
     const filled = { ...next };
     for (const f of forced) filled[f.playerId] = { team: order.indexOf(f.teamId), round: f.round };
@@ -186,11 +191,7 @@ export function MockDraftEditor({
     if (!setup || !order || !ownTeam) return from;
     const ordered = withOrder(setup, order);
     const slots = buildPickOrder(ordered);
-    const overallOf = (teamId: string, round: number) => slots.find((s) => s.teamId === teamId && s.round === round)?.overall ?? 0;
-    const picks = [
-      ...initialLockedPicks(slots),
-      ...picksFrom(order, from, locked).map((p) => ({ ...p, overall: overallOf(p.teamId, p.round) })),
-    ];
+    const picks = [...initialLockedPicks(slots), ...picksWithOverall(slots, order, from, locked)];
     const out = { ...from };
     for (const p of simulateByRank(ordered, slots, picks, ranking, (slot) => slot.teamId === ownTeam)) {
       if (p.playerId in out) out[p.playerId] = { team: order.indexOf(p.teamId), round: p.round };
@@ -281,11 +282,8 @@ export function MockDraftEditor({
       if (off.length) uneven.push(`${name(teamId)}: ${off.map(([p, n]) => `${counts[p] ?? 0} ${p} (needs ${n})`).join(", ")}`);
     });
   }
-  const filled = new Set(
-    Object.values(placement)
-      .filter(Boolean)
-      .map((s) => spotKey(s!)),
-  ).size;
+  const taken = filledSpots(placement);
+  const filled = taken.size;
   const total = order.length * shape.rounds;
   const full = filled >= total;
   // Once every spot is filled it's Arrange, to swap people around
@@ -294,11 +292,6 @@ export function MockDraftEditor({
   const check = (before: Placement, after: Placement) =>
     positionProblem(before, after, (id) => players[id]?.note, limits, shape.rounds, order.map(name));
   // Draft mode: the first open spot in pick order
-  const taken = new Set(
-    Object.values(placement)
-      .filter(Boolean)
-      .map((s) => spotKey(s!)),
-  );
   const draftSpot = drafting
     ? (Array.from({ length: shape.rounds }, (_, r) => order.map((_, t) => ({ team: t, round: r + 1 })))
         .flat()
@@ -308,15 +301,7 @@ export function MockDraftEditor({
   // Draft mode greys out who the team on the clock can't take, by the real draft's own check
   const orderedSetup = setup ? withOrder(setup, order) : null;
   const slots = orderedSetup ? buildPickOrder(orderedSetup) : [];
-  const picksNow = orderedSetup
-    ? [
-        ...initialLockedPicks(slots),
-        ...picksFrom(order, placement, locked).map((p) => ({
-          ...p,
-          overall: slots.find((s) => s.teamId === p.teamId && s.round === p.round)?.overall ?? 0,
-        })),
-      ]
-    : [];
+  const picksNow = orderedSetup ? [...initialLockedPicks(slots), ...picksWithOverall(slots, order, placement, locked)] : [];
   const cantTake = (id: string) =>
     !!draftSpot &&
     (orderedSetup

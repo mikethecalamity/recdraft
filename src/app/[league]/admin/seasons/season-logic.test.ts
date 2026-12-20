@@ -10,6 +10,9 @@ const form = (fields: Record<string, string>): FormData => {
 };
 
 describe("monthField", () => {
+  it("refuses a month outside 1-12", () => {
+    for (const m of ["0", "13", "-1", "9.5"]) expect(monthField(form({ start_month: m, start_year: "2026" }), "start")).toEqual(ERR);
+  });
   it("returns a first-of-month date, zero-padding the month", () => {
     expect(monthField(form({ start_month: "9", start_year: "2026" }), "start")).toEqual({ date: "2026-09-01" });
     expect(monthField(form({ start_month: "12", start_year: "2026" }), "start")).toEqual({ date: "2026-12-01" });

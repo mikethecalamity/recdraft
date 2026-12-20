@@ -1,7 +1,7 @@
 // The mock draft editor's pure logic (no React), so it can be tested on its own.
 import type { EditorPlayer } from "../components/board-editor";
 import { spotKey, type Placement } from "./board-edit";
-import { shuffleDraftSlotsWithin } from "./draft";
+import { shuffleDraftSlotsWithin, type buildPickOrder } from "./draft";
 import type { MockPick } from "./mock";
 import { firstNameKey, lastNameKey } from "./name-order";
 import type { SortData } from "./sort-data";
@@ -28,15 +28,26 @@ export function picksFrom(order: string[], placement: Placement, locked: LockedS
     .map(([id, spot]) => ({ teamId: order[spot!.team], round: spot!.round, playerId: id }));
 }
 
+/** The spots (as `spotKey`s) that have someone in them */
+export function filledSpots(placement: Placement): Set<string> {
+  return new Set(
+    Object.values(placement)
+      .filter(Boolean)
+      .map((s) => spotKey(s!)),
+  );
+}
+
 /** Every spot on the board has someone */
 export function isFull(placement: Placement, spots: number): boolean {
-  return (
-    new Set(
-      Object.values(placement)
-        .filter(Boolean)
-        .map((s) => spotKey(s!)),
-    ).size >= spots
-  );
+  return filledSpots(placement).size >= spots;
+}
+
+/** The placed picks, each with its overall pick number from the draft's pick order (0 if the slot isn't found) */
+export function picksWithOverall(slots: ReturnType<typeof buildPickOrder>, order: string[], placement: Placement, locked: LockedSpot[]) {
+  return picksFrom(order, placement, locked).map((p) => ({
+    ...p,
+    overall: slots.find((s) => s.teamId === p.teamId && s.round === p.round)?.overall ?? 0,
+  }));
 }
 
 /** The Undrafted list in the chosen order (like the board's Players tab); unknowns last */
@@ -46,7 +57,12 @@ export function sortPlayers(ids: string[], players: Record<string, EditorPlayer>
   const num = (v: number | undefined) => v ?? Infinity;
   return [...ids].sort((a, b) => {
     let d = 0;
-    if (sort === "position") d = (players[a].note ?? "~").localeCompare(players[b].note ?? "~");
+    // No position goes last
+    if (sort === "position")
+      d =
+        !players[a].note || !players[b].note
+          ? Number(!players[a].note) - Number(!players[b].note)
+          : players[a].note!.localeCompare(players[b].note!);
     else if (sort === "first") d = firstNameKey(players[a].name).localeCompare(firstNameKey(players[b].name));
     else if (sort === "last") d = lastNameKey(players[a].name).localeCompare(lastNameKey(players[b].name));
     else if (sort === "avg") d = num(data?.avg[a]) - num(data?.avg[b]);

@@ -33,6 +33,7 @@ import { Grid } from "./board-grid";
 import { QueueTab } from "./queue-tab";
 import { Players } from "./players-list";
 import { UndraftedStrip } from "./undrafted-strip";
+import { retryDelay } from "./retry-delay";
 
 type Tab = "summary" | "board" | "mock" | "mymock" | "teams" | "available" | "queue";
 
@@ -515,6 +516,7 @@ function useLiveRefresh(
     let askedFor = "";
     let askedAt = 0;
     let failedAt = 0;
+    let failures = 0;
     // Last broadcast, announced check or reload: the safety net skips itself shortly after (its 10s bucket can be stale)
     let lastSignal = 0;
     const checkDelay = () => (publicScreen ? 300 + Math.random() * 1_700 : 150 + Math.random() * spreadMs);
@@ -586,6 +588,9 @@ function useLiveRefresh(
         }
         if (!res.ok) throw new Error(String(res.status));
         const { v } = (await res.json()) as { v: string };
+        failures = 0;
+        // A retry left over from an earlier failure isn't needed any more
+        if (retry) clearTimeout(retry);
         if (!v || v === shown.current) return;
         // Already asked for this one: give that reload a few seconds to land
         if (v === askedFor && Date.now() - askedAt < 6_000) return;
@@ -597,8 +602,10 @@ function useLiveRefresh(
         // No answer (the server or database is slow): ask again shortly; reload now and then to be safe
         if (!navigator.onLine) return;
         if (retry) clearTimeout(retry);
-        retry = setTimeout(() => void check(at, followUp), 2_000 + Math.random() * 1_000);
-        if (Date.now() - failedAt > 15_000) {
+        // Back off while it keeps failing (2-3s, ~5s, ~10s, ~20s, then 30s) so a struggling server isn't piled on
+        const delay = retryDelay(++failures, Math.random());
+        retry = setTimeout(() => void check(at, followUp), delay);
+        if (Date.now() - failedAt > Math.max(15_000, delay)) {
           failedAt = Date.now();
           refresh();
         }
@@ -643,7 +650,8 @@ function useLiveRefresh(
     const onOnline = () => changed();
     window.addEventListener("online", onOnline);
     const poll = setInterval(() => {
-      if (document.visibilityState !== "visible" || Date.now() - lastSignal < 12_000) return;
+      // While checks are failing, the backed-off retry is in charge
+      if (document.visibilityState !== "visible" || Date.now() - lastSignal < 12_000 || failures > 0) return;
       if (fingerprint) void check();
       else refresh();
     }, everyMs);

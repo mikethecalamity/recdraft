@@ -280,16 +280,18 @@ const OPS: Record<OpKind, Step[]> = {
   ],
 
   /**
-   * startDraft before the first real pick: start_draft swaps the order in one transaction. (startDraft clears
-   * pending_deal and picks_paused in later trips; a waiting deal always has a real pick, so start_draft refuses then.)
+   * startDraft before the first real pick: start_draft swaps the order, writes the locked and forced picks, and resets
+   * the clock, pending_deal and picks_paused in one transaction (migration 20261221100000_start_draft_one_step).
    */
   reshuffle: [
     (db, _a, local) => {
       if (db.status === "drafting" && db.picks.some((r) => !r.locked)) return stop(db, local, "refused: picks have been made");
       if (db.status !== "drafting") return stop(db, local, "refused: already finished");
       const slots = { t1: db.slots.t2, t2: db.slots.t1 };
+      const locked = lockedRows(slots);
+      const forced = forcedPicks(setupFor(slots), orderOf(slots), asPicks(locked)).map((p) => rowOf(p));
       return stop(
-        { ...db, slots, picks: lockedRows(slots), pending: null },
+        { ...db, slots, picks: [...locked, ...forced], pending: null, paused: false },
         local,
         `reshuffles: t1 picks #${slots.t1}, t2 picks #${slots.t2}`,
       );

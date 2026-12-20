@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EditorPlayer } from "../components/board-editor";
 import type { Placement } from "./board-edit";
-import { isFull, picksFrom, placementFor, randomOrder, shuffled, sortNote, sortPlayers } from "./mock-editor-logic";
+import {
+  filledSpots,
+  isFull,
+  picksWithOverall,
+  picksFrom,
+  placementFor,
+  randomOrder,
+  shuffled,
+  sortNote,
+  sortPlayers,
+} from "./mock-editor-logic";
 import type { SortData } from "./sort-data";
 
 afterEach(() => vi.restoreAllMocks());
@@ -73,6 +83,24 @@ describe("picksFrom", () => {
   });
 });
 
+describe("filledSpots", () => {
+  it("lists each filled spot once and skips Undrafted", () => {
+    const spots = filledSpots({ a: { team: 0, round: 1 }, b: { team: 0, round: 1 }, c: { team: 1, round: 2 }, d: null });
+    expect(spots.size).toBe(2);
+  });
+});
+
+describe("picksWithOverall", () => {
+  it("adds each pick's overall number, 0 for an unknown slot", () => {
+    const slots = [{ teamId: "T1", round: 1, overall: 1 }] as Parameters<typeof picksWithOverall>[0];
+    const placement = { a: { team: 0, round: 1 }, b: { team: 1, round: 1 } };
+    expect(picksWithOverall(slots, ["T1", "T2"], placement, [])).toEqual([
+      { teamId: "T1", round: 1, playerId: "a", overall: 1 },
+      { teamId: "T2", round: 1, playerId: "b", overall: 0 },
+    ]);
+  });
+});
+
 describe("isFull", () => {
   it("is true once distinct filled spots reach the count", () => {
     expect(isFull({ a: { team: 0, round: 1 }, b: { team: 1, round: 1 } }, 2)).toBe(true);
@@ -106,8 +134,7 @@ describe("sortPlayers", () => {
   };
   const ids = ["a", "b", "c"];
 
-  // Known bug: "~" sorts before letters, so players with no position come first. it.fails until fixed
-  it.fails("sorts by position note, missing last", () => {
+  it("sorts by position note, missing last", () => {
     const ps = { a: ep("Casey Brooks", { note: "QB" }), b: ep("Jordan Lee"), c: ep("Riley Stone", { note: "CB" }) };
     expect(sortPlayers(ids, ps, "position")).toEqual(["c", "a", "b"]);
   });

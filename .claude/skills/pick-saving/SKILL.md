@@ -50,8 +50,8 @@ order), `InTurn` (no earlier open slot when a pick saves), `OnlyTheSlotOnScreen`
 - 2 teams × 4 rounds, snake, captains locked in round 1, one regular-player package deal (x–y), exact counts,
   no positions. Scenarios in `explore.check.ts`: picking (2 captains + admin picking, placing deals, pausing),
   reshuffle at the first pick, undo during picks, two admins (undo vs placing partners). Each actor does 1–2 actions; screens tap from b, c (regular) and x (package deal), to keep the search in memory. The test fails if the search hits its state limit.
-- Not modeled: the pick clock times, trades, Edit board (`rearrange_picks`), cancel/lock/unlock, `startDraft`'s
-  forced-pick fill after `start_draft`, positions.
+- Not modeled: the pick clock times, trades, Edit board (`rearrange_picks`), cancel/lock/unlock, positions.
+  `startDraft` is one step (order, locked and forced picks, fresh clock) since `20261221100000_start_draft_one_step`.
 - A pass covers these scenarios at these sizes, not every season shape.
 
 ## Reading results
@@ -85,10 +85,10 @@ Since `20261220130000_board_check_required` the check can't be skipped: `lock_bo
   each step is still one database trip, then rerun.
 - Adding a new way to write picks or change `draft_slot`/`pending_deal`/`status`: add an op and a scenario.
 - Covered files: `src/app/[league]/[season]/actions.ts` (makePick, loadForPick, boardRead, savePicks, undoLastPick,
-  placeDealPartners, pausePicks, clockReset), `src/app/[league]/admin/seasons/season-actions.ts` (startDraft), `src/lib/auto-fill.ts`
-  (fillForcedPicks), `src/lib/draft/*` (rules used above),
+  placeDealPartners, pausePicks, clockReset), `src/app/[league]/admin/seasons/season-actions.ts` (startDraft),
+  `src/lib/draft/*` (rules used above),
   `supabase/migrations/20261216150000_record_picks.sql`, `20261220110000_picks_check_board.sql`,
-  `20261220130000_board_check_required.sql`, `20261210200000_season_functions.sql` (start_draft),
+  `20261220130000_board_check_required.sql`, `20261221100000_start_draft_one_step.sql` (start_draft),
   `20261210000000_initial_schema.sql` (picks constraints).
 - **Sync commit: 6a039e0.** Before moving it forward, run `git log 6a039e0..HEAD -- <covered files>`, confirm the
   table above still describes the code, rerun, then update this line.
