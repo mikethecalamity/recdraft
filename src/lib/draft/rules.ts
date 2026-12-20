@@ -116,12 +116,11 @@ export const STALE_PICK = "That pick was just made. The board has been updated."
 
 /**
  * A tap is for the pick the screen was showing. If that pick is no longer the one on the clock
- * (someone else just made it), the tap must not slide onto the next pick. Old screens that don't
- * send a number are let through.
+ * (someone else just made it), the tap must not slide onto the next pick. A tap that doesn't say
+ * which pick it was for is refused too (every screen sends the number since Dec 15).
  */
 export function stalePick(sawOverall: number | null | undefined, slot: Slot | null): boolean {
-  if (sawOverall == null) return false;
-  return !slot || slot.overall !== sawOverall;
+  return sawOverall == null || !slot || slot.overall !== sawOverall;
 }
 
 /** Validate a live pick: right team on the clock, and the player is allowed. */

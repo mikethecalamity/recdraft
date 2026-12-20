@@ -51,7 +51,7 @@ order), `InTurn` (no earlier open slot when a pick saves), `OnlyTheSlotOnScreen`
   no positions. Scenarios in `explore.check.ts`: picking (2 captains + admin picking, placing deals, pausing),
   reshuffle at the first pick, undo during picks, two admins (undo vs placing partners). Each actor does 1–2 actions; screens tap from b, c (regular) and x (package deal), to keep the search in memory. The test fails if the search hits its state limit.
 - Not modeled: the pick clock times, trades, Edit board (`rearrange_picks`), cancel/lock/unlock, `startDraft`'s
-  forced-pick fill after `start_draft`, the pre-migration `PGRST202` fallback in `makePick`, positions.
+  forced-pick fill after `start_draft`, positions.
 - A pass covers these scenarios at these sizes, not every season shape.
 
 ## Reading results
@@ -76,8 +76,8 @@ The tests under `the three races found on Dec 20 stay fixed` failed before the b
 The fix: every save goes through `lock_board` (season row lock + "is the board as I read it?"), and undo and
 partner placement are single transactions. The `noBoardCheck` variant shows each race coming back without it.
 
-The `PGRST202` fallbacks in `savePicks` and `undoLastPick` (used only before the migration lands) are unchecked;
-they are not modeled.
+Since `20261220130000_board_check_required` the check can't be skipped: `lock_board` refuses a save without
+`p_expect` (RD400), and the app no longer has an unchecked fallback.
 
 ## When the code changes
 
@@ -87,7 +87,8 @@ they are not modeled.
 - Covered files: `src/app/[league]/[season]/actions.ts` (makePick, loadForPick, boardRead, savePicks, undoLastPick,
   placeDealPartners, pausePicks, clockReset), `src/app/[league]/admin/seasons/season-actions.ts` (startDraft), `src/lib/auto-fill.ts`
   (fillForcedPicks), `src/lib/draft/*` (rules used above),
-  `supabase/migrations/20261216150000_record_picks.sql`, `20261220110000_picks_check_board.sql`, `20261210200000_season_functions.sql` (start_draft),
+  `supabase/migrations/20261216150000_record_picks.sql`, `20261220110000_picks_check_board.sql`,
+  `20261220130000_board_check_required.sql`, `20261210200000_season_functions.sql` (start_draft),
   `20261210000000_initial_schema.sql` (picks constraints).
 - **Sync commit: 6a039e0.** Before moving it forward, run `git log 6a039e0..HEAD -- <covered files>`, confirm the
   table above still describes the code, rerun, then update this line.

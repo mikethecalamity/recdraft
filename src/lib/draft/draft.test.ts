@@ -134,8 +134,9 @@ describe("pick order", () => {
     expect(stalePick(3, next)).toBe(true);
     // Draft over: an old tap is stale too
     expect(stalePick(3, null)).toBe(true);
-    // Older screens that don't send a pick number still work
-    expect(stalePick(undefined, next)).toBe(false);
+    // A tap that doesn't say which pick it was for is refused too
+    expect(stalePick(undefined, next)).toBe(true);
+    expect(stalePick(null, next)).toBe(true);
   });
 
   it("without captains on teams, nothing is locked except package deals", () => {

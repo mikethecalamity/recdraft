@@ -54,16 +54,12 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
   2. Draft a player in a package deal, then place the partners: they land on the team and the draft carries on
   3. Open a captain link as that captain: it signs in. Opened by someone who is an admin (or has a pending admin
      invite) it goes to the admin login instead
-  If a save is refused with "That pick was just made" when nothing else happened, note the time and search Supabase's
-  Postgres logs for "The board changed" (the refused save logs nothing on Vercel, not even its `[pick]` line)
-- [ ] Log refused picks on Vercel too (e.g. `[pick] refused: board changed`), so they line up with the `[pick]` timings
-- [ ] Remove the "before the migration lands" fallbacks now that `20261220110000_picks_check_board` is live: `savePicks`
-      and `undoLastPick` in `[league]/[season]/actions.ts` retry without the board check on PGRST202 (a stale schema
-      cache would silently skip it); then drop `record_picks`'s `p_expect` default
+  If a pick is refused with "That pick was just made" when nothing else happened, note the time: Vercel's logs show
+  `[pick] refused: ...` (board changed, already taken, or the screen was behind), and Supabase's Postgres logs show
+  "The board changed" for the first
 - [ ] Starting the draft: after `start_draft`, the forced picks and the clock/pending reset are separate unchecked writes
       (`startDraft` in `admin/seasons/season-actions.ts`, `fillForcedPicks`), so a captain's first pick can land in the
       gap. Save them in one checked step like picks
-- [ ] Old screens that send no "on the clock" number skip the stale-pick guard (`stalePick` lets `sawOverall` null through)
 - [ ] Version check during a database outage: every screen retries every 2–3s with no backoff (useLiveRefresh); add
       backoff. Also consider a Vercel Firewall rate limit on `/api/board-version` (made-up values are refused, but any
       `at` from the last 15 minutes is still a fresh database read)
@@ -137,6 +133,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## Done
 
+- [x] Dec 20: the board check can't be skipped any more (no unchecked fallback; the database refuses a save without
+      it), a tap that doesn't say which pick it was for is refused, and refused picks and undos are logged on Vercel
 - [x] Dec 20: captains can't read contacts straight from the database; captain links never sign in an admin
       (site admins mid-setup and pending admin invites included)
 - [x] Dec 20: picks, undo and placing package-deal partners check the board before saving (a reshuffle, an undo or

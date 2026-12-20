@@ -117,10 +117,13 @@ function boardRead({ season, data }: PickContext) {
 
 /** Saves picks and the season change in one transaction, only if the board is still as this request read it */
 async function savePicks(ctx: PickContext, rows: Record<string, unknown>[], seasonUpdate: Record<string, unknown> | null) {
-  const args = { p_season: ctx.season.id, p_picks: rows, p_season_update: seasonUpdate };
-  const { error } = await ctx.db.rpc("record_picks", { ...args, p_expect: boardRead(ctx) });
-  // Before the board-check migration lands: the same save, without the check
-  return error?.code === "PGRST202" ? (await ctx.db.rpc("record_picks", args)).error : error;
+  const { error } = await ctx.db.rpc("record_picks", {
+    p_season: ctx.season.id,
+    p_picks: rows,
+    p_season_update: seasonUpdate,
+    p_expect: boardRead(ctx),
+  });
+  return error;
 }
 
 /**
@@ -139,6 +142,7 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   const slot = currentSlot(order, picks);
   // The screen was showing an earlier pick that's since been made: don't let the tap land on the next one
   if (stalePick(sawOverall, slot)) {
+    console.log(`[pick] refused: screen showed #${sawOverall ?? "?"}, #${slot?.overall ?? "none"} is on the clock (${Date.now() - t0}ms)`);
     refresh();
     return { error: STALE_PICK };
   }
@@ -211,6 +215,9 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
   ];
   const error = await savePicks(ctx, rows, seasonUpdate);
   if (error) {
+    // Refused saves leave no other trace on Vercel (Postgres logs "The board changed" for RD409)
+    const why = error.code === BOARD_CHANGED ? "board changed" : error.code === "23505" ? "already taken" : `error ${error.code}`;
+    console.log(`[pick] refused: ${why} at #${slot.overall} (${Date.now() - t0}ms, load ${tLoaded - t0})`);
     refresh();
     // Someone else changed the board first (a pick, an undo, a reshuffle): this tap was for a board that's gone
     return { error: error.code === "23505" || error.code === BOARD_CHANGED ? STALE_PICK : "Couldn't save the pick." };
@@ -276,7 +283,10 @@ export async function placeDealPartners(leagueSlug: string, seasonSlug: string, 
       : { pending_deal: null, ...clockAfterDeal(season, pending) },
   );
   refresh();
-  if (error) return { error: "Couldn't place them. The board has been updated; try again." };
+  if (error) {
+    console.log(`[deal] refused: ${error.code === BOARD_CHANGED ? "board changed" : `error ${error.code}`} for #${pending.overall}`);
+    return { error: "Couldn't place them. The board has been updated; try again." };
+  }
   if (forced.length) runAfter(() => logAutoPicks(data, forced, "only valid choice"));
   return {};
 }
@@ -301,20 +311,14 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
         { status: "drafting", clock_deadline: null, clock_paused_ms: 0 }
       : clockReset(season);
   // The pick, any partners or forced picks it brought, and the clock, in one step, only if the board is as read
-  let { error } = await ctx.db.rpc("undo_pick", {
+  const { error } = await ctx.db.rpc("undo_pick", {
     p_season: season.id,
     p_overall: last.overall,
     p_season_update: seasonUpdate,
     p_expect: boardRead(ctx),
   });
-  // Before the board-check migration lands: the same writes, unchecked
-  if (error?.code === "PGRST202") {
-    ({ error } = await ctx.db
-      .from("picks")
-      .delete()
-      .eq("season_id", season.id)
-      .or(`overall.eq.${last.overall},deal_of.eq.${last.overall}`));
-    if (!error && seasonUpdate) await ctx.db.from("seasons").update(seasonUpdate).eq("id", season.id);
+  if (error) {
+    console.log(`[undo] refused: ${error.code === BOARD_CHANGED ? "board changed" : `error ${error.code}`} at #${last.overall}`);
   }
   refresh();
   if (error?.code === BOARD_CHANGED) return { error: "The board just changed. Check it and undo again if you still need to." };
