@@ -5,7 +5,7 @@ import { useUndoLater } from "@/components/undo-later";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { TrashButton } from "@/components/autosave";
-import { cancelDraft, deleteSeason, lockSeason, setSeasonArchived, setSeasonPrivate, startDraft, unlockSeason } from "./actions";
+import { cancelDraft, deleteSeason, lockSeason, setSeasonArchived, setSeasonPrivate, startDraft, unlockSeason } from "./season-actions";
 
 function useRun() {
   const [pending, start] = useTransition();

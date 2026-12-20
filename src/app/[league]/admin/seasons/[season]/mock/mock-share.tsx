@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { shareMockDraft, stopSharingMockDraft } from "../../actions";
+import { shareMockDraft, stopSharingMockDraft } from "../../league-mock-actions";
 
 const card = "space-y-3 rounded-xl border border-neutral-200 p-4 sm:p-5 dark:border-neutral-800";
 
@@ -112,8 +112,8 @@ function ShareForm({
   return (
     <div className={card}>
       <p className="text-sm text-neutral-500">
-        They get a link to make their own mock draft, and it becomes the official one everyone sees on the board (live, as they make it).
-        It stays editable until the draft is locked.
+        They get a link to make their own mock draft, and it becomes the official one everyone sees on the board (live, as they make it). It
+        stays editable until the draft is locked.
       </p>
       <label className="block space-y-1 text-sm">
         <span className="font-medium">A player in the league</span>

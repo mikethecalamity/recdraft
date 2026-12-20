@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { startDraft } from "../../actions";
+import { startDraft } from "../../season-actions";
 import { shuffleDraftSlotsWithin } from "@/lib/draft/order";
 
 /** Tap teams in draft order (1st pick first), then start the draft with that order. */

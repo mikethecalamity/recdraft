@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { promotePersonalMock } from "@/app/[league]/admin/seasons/actions";
+import { promotePersonalMock } from "@/app/[league]/admin/seasons/personal-mock-actions";
 
 /**
  * Add / Change mock draft: pick the official one from the complete mock drafts people made.

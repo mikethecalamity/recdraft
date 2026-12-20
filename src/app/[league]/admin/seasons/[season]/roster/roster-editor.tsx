@@ -6,7 +6,8 @@ import { ChipGroup } from "@/components/chip-group";
 import { useState } from "react";
 import { inputClass } from "@/components/autosave";
 import type { Position } from "@/lib/types";
-import { clearRoster, removePackageDeal, savePackageDeal, setRosterPlayer, setSeasonLink } from "../../actions";
+import { removePackageDeal, savePackageDeal } from "../../captain-actions";
+import { clearRoster, setRosterPlayer, setSeasonLink } from "../../roster-actions";
 
 export interface CaptainDeal {
   teamId: string;

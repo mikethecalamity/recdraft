@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { MockDraftEditor } from "@/components/mock-draft-editor";
-import { deleteMockDraft, saveMockDraft } from "../../actions";
+import { deleteMockDraft, saveMockDraft } from "../../league-mock-actions";
 
 /** The league admins' mock draft: saved to the season and shown on the draft board. */
 export function AdminMockEditor({

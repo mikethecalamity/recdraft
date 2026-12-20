@@ -2,7 +2,7 @@
 
 import { Trophy } from "@/components/trophy";
 import { useState, useTransition } from "react";
-import { setSeasonChampion } from "../actions";
+import { setSeasonChampion } from "../season-actions";
 
 /**
  * 🏆 Season champion: one team, picked once the draft is locked (imported and archived

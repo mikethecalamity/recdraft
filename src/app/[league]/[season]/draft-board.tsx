@@ -14,7 +14,7 @@ import { photoUrl } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 import { displayUrl } from "@/lib/url";
 import { guestMockExists, guestMockStatus, logMockView, makePick, startGuestMock, undoLastPick } from "./actions";
-import { openMyOwnMock } from "../admin/seasons/actions";
+import { openMyOwnMock } from "../admin/seasons/personal-mock-actions";
 import { TeamSummary, useMyList, type MyList } from "./captain";
 import { CaptainLinks } from "./captain-links";
 import { CaptainGuide, CaptainGuideLink } from "./captain-guide";

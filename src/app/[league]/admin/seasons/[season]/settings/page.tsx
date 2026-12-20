@@ -12,7 +12,7 @@ import { Card, ComingSoon, Field, Input, Page, Switch } from "@/components/ui";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { loadSeason, loadSeasonData } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
-import { saveSeasonSettings } from "../../actions";
+import { saveSeasonSettings } from "../../season-actions";
 import { LogoEditor } from "../../../logo-editor";
 import { SeasonSponsors } from "../../../season-sponsors";
 import { loadSeasonOwnSponsors, sponsorsModeOf, toSponsor } from "@/lib/sponsors";

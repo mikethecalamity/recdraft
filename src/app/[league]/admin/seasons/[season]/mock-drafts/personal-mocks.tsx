@@ -12,7 +12,7 @@ import {
   removePersonalMock,
   resendPersonalMock,
   setPersonalMockTrusted,
-} from "../../actions";
+} from "../../personal-mock-actions";
 
 type Person = { id: string; name: string; email: boolean; phone: boolean };
 type Texting = { ready: boolean; reason: string };

@@ -9,7 +9,7 @@ import { requireLeagueAdmin } from "@/lib/auth";
 import { compareSeasons } from "@/lib/seasons";
 import { siteOrigin } from "@/lib/site-url";
 import type { Season } from "@/lib/types";
-import { createSeason } from "../actions";
+import { createSeason } from "../season-actions";
 
 export async function generateMetadata({ params }: PageProps<"/[league]/admin/seasons/new">): Promise<Metadata> {
   return leagueTitle(params, "New season");

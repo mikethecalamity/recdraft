@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { overallPick, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
-import { rearrangeBoard } from "../../actions";
+import { rearrangeBoard } from "../../board-actions";
 
 /** Drag-and-drop fixes on a started draft; saved all at once. */
 export function EditBoard({

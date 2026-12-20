@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { inputClass } from "@/components/autosave";
-import { fillRoster } from "../../actions";
+import { fillRoster } from "../../roster-actions";
 
 type SeasonOption = { id: string; name: string };
 

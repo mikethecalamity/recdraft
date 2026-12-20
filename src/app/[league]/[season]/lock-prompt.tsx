@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { lockSeason } from "@/app/[league]/admin/seasons/actions";
+import { lockSeason } from "@/app/[league]/admin/seasons/season-actions";
 
 /** Shown to admins when the last pick goes in: "Would you like to lock the draft results?" */
 export function LockPrompt({

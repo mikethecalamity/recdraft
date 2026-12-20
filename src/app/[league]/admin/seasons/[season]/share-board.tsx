@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { emailBoardLink, getBoardLink, resetBoardLink } from "../actions";
+import { emailBoardLink, getBoardLink, resetBoardLink } from "../board-actions";
 
 /** "Share board": copy the link or email it, like sharing a Google Doc. Private seasons get a hard-to-guess link. */
 export function ShareBoard({ leagueSlug, seasonSlug }: { leagueSlug: string; seasonSlug: string }) {

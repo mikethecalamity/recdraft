@@ -3,7 +3,7 @@
 import { defaultTeamNames } from "@/lib/draft";
 import { useState } from "react";
 import { AddButton, inputClass, TrashButton } from "@/components/autosave";
-import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam, saveTeamColor } from "../../actions";
+import { deleteTeam, removePackageDeal, savePackageDeal, savePickRange, saveTeam, saveTeamColor } from "../../captain-actions";
 import { TEAM_COLORS } from "@/lib/roster-sheet";
 import { uid } from "@/lib/uid";
 import { PickerSheet } from "@/components/picker-sheet";
