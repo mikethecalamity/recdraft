@@ -51,50 +51,95 @@ export interface SeasonData {
   setup: SeasonSetup;
 }
 
-/** Everything about a season, plus the draft engine's view of it. */
-export async function loadSeasonData(supabase: Db, season: Season): Promise<SeasonData> {
-  const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes, linksRes] = await Promise.all([
+/** A copy of the row without an embedded extra */
+const without = <T extends object>(row: T, key: string): T => {
+  const copy = { ...row } as Record<string, unknown>;
+  delete copy[key];
+  return copy as T;
+};
+
+type TeamRow = Omit<Team, "name" | "custom_name"> & { name: string | null };
+
+/** Teams with their captain's player record: what loadSeasonData's pick-path mode reads in place of the whole players table */
+export type TeamsWithCaptain = PromiseLike<{ data: (TeamRow & { captain: Player | null })[] | null }>;
+
+/** The pick path's teams query. Start it first, so the viewer lookup can share it (loadSeasonData's `teams` option). */
+export function teamsWithCaptain(supabase: Db, seasonId: string): TeamsWithCaptain {
+  // Promise.resolve: one request however many places wait on it
+  return Promise.resolve(
     supabase
       .from("teams")
-      .select("*")
-      .eq("season_id", season.id)
-      .returns<(Omit<Team, "name" | "custom_name"> & { name: string | null })[]>(),
-    supabase.from("season_players").select("*").eq("season_id", season.id).returns<SeasonPlayerRow[]>(),
+      .select("*, captain:players!teams_captain_player_id_fkey(*)")
+      .eq("season_id", seasonId)
+      .returns<(TeamRow & { captain: Player | null })[]>(),
+  );
+}
+
+/**
+ * Everything about a season, plus the draft engine's view of it.
+ * `pick: { teams }` is the lighter read for the pick path: the same result, except `players` holds only the
+ * roster and the team captains (not the whole league), and package deals come in the same trip as the rest.
+ */
+export async function loadSeasonData(supabase: Db, season: Season, pick?: { teams: TeamsWithCaptain }): Promise<SeasonData> {
+  const [teamsRes, rosterRes, limitsRes, positionsRes, playersRes, picksRes, linksRes, dealsRes] = await Promise.all([
+    pick ? pick.teams : supabase.from("teams").select("*").eq("season_id", season.id).returns<TeamRow[]>(),
+    pick
+      ? supabase
+          .from("season_players")
+          .select("*, players(*)")
+          .eq("season_id", season.id)
+          .returns<(SeasonPlayerRow & { players: Player | null })[]>()
+      : supabase.from("season_players").select("*").eq("season_id", season.id).returns<SeasonPlayerRow[]>(),
     supabase
       .from("season_position_limits")
       .select("position_id, roster_count")
       .eq("season_id", season.id)
       .returns<{ position_id: string; roster_count: number }[]>(),
     supabase.from("positions").select("*").eq("league_id", season.league_id).order("sort_order").returns<Position[]>(),
-    supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
+    pick
+      ? Promise.resolve({ data: [] as Player[] })
+      : supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
     supabase.from("picks").select("*").eq("season_id", season.id).order("overall").returns<PickRow[]>(),
     supabase
       .from("season_links")
       .select("player_id, partner_id")
       .eq("season_id", season.id)
       .returns<{ player_id: string; partner_id: string }[]>(),
+    pick
+      ? supabase
+          .from("package_deals")
+          .select("*, teams!inner(season_id)")
+          .eq("teams.season_id", season.id)
+          .returns<(PackageDealRow & { teams: unknown })[]>()
+      : Promise.resolve(null),
   ]);
   const playersById = new Map((playersRes.data ?? []).map((p) => [p.id, p]));
-  const defaults = defaultTeamNamesById(teamsRes.data ?? [], (id) => playersById.get(id));
-  const teams: Team[] = (teamsRes.data ?? [])
+  for (const t of (teamsRes.data ?? []) as { captain?: Player | null }[]) if (t.captain) playersById.set(t.captain.id, t.captain);
+  for (const r of (rosterRes.data ?? []) as { players?: Player | null }[]) if (r.players) playersById.set(r.players.id, r.players);
+  const teamRows = (teamsRes.data ?? []).map((t) => without(t, "captain") as TeamRow);
+  const defaults = defaultTeamNamesById(teamRows, (id) => playersById.get(id));
+  const teams: Team[] = teamRows
     .map((t) => ({
       ...t,
       name: t.name || defaults.get(t.id)!,
       custom_name: !!t.name,
     }))
     .sort((a, b) => (a.draft_slot ?? 99) - (b.draft_slot ?? 99) || a.name.localeCompare(b.name));
-  const { data: dealsData } = teams.length
-    ? await supabase
-        .from("package_deals")
-        .select("*")
-        .in(
-          "team_id",
-          teams.map((t) => t.id),
-        )
-        .returns<PackageDealRow[]>()
-    : { data: [] as PackageDealRow[] };
+  // The pick path already read them (above); otherwise a second trip, once the teams are known
+  const { data: dealsData } = dealsRes
+    ? { data: (dealsRes.data ?? []).map((d) => without(d, "teams") as PackageDealRow) }
+    : teams.length
+      ? await supabase
+          .from("package_deals")
+          .select("*")
+          .in(
+            "team_id",
+            teams.map((t) => t.id),
+          )
+          .returns<PackageDealRow[]>()
+      : { data: [] as PackageDealRow[] };
   const deals = dealsData ?? [];
-  const roster = rosterRes.data ?? [];
+  const roster = (rosterRes.data ?? []).map((r) => without(r, "players") as SeasonPlayerRow);
   const positions = positionsRes.data ?? [];
   const positionIds = new Set(positions.map((p) => p.id));
   // Only positions that still exist count toward the limits

@@ -22,7 +22,7 @@ import {
   validatePick,
   validateTrade,
 } from "@/lib/draft";
-import { defaultTeamNamesById, loadSeasonData } from "@/lib/seasons";
+import { defaultTeamNamesById, loadSeasonData, teamsWithCaptain } from "@/lib/seasons";
 import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer, type Viewer } from "@/lib/viewer";
@@ -78,17 +78,12 @@ async function loadForPick(leagueSlug: string, seasonSlug: string, opts: { viewe
     .maybeSingle<Season & { leagues: League }>();
   if (!row) return null;
   const { leagues: league, ...season } = row;
-  // Who's asking, at the same time as the season's data (one trip instead of two, for picks)
+  // Who's asking, at the same time as the season's data. Picks (opts.viewer) read the lighter way: the teams are
+  // read once and shared with the viewer lookup, and only the roster's and captains' players are read.
+  const teams = opts.viewer ? teamsWithCaptain(db, season.id) : undefined;
   const [data, viewer] = await Promise.all([
-    loadSeasonData(db, season),
-    opts.viewer
-      ? db
-          .from("teams")
-          .select("id, captain_player_id")
-          .eq("season_id", season.id)
-          .returns<{ id: string; captain_player_id: string }[]>()
-          .then(({ data: teams }) => getViewer(league.id, teams ?? []))
-      : Promise.resolve(null),
+    loadSeasonData(db, season, teams && { teams }),
+    teams ? teams.then(({ data: rows }) => getViewer(league.id, rows ?? [])) : Promise.resolve(null),
   ]);
   const picks = data.picks.map((p) => ({
     overall: p.overall,

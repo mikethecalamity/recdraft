@@ -69,7 +69,15 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
   const currentEmail = typeof claims?.claims?.email === "string" ? claims.claims.email.toLowerCase() : null;
   if (currentEmail === email) return board; // already logged in as them
 
-  // A captain link never logs anyone in to an admin's account: admins log in themselves
+  // A captain link never logs anyone in to an admin's account: admins log in themselves. The checks that need only
+  // the email start now, while the login link is made (Promise.resolve calls .then, which is what sends each query: they start right away).
+  const countOnly = { count: "exact", head: true } as const;
+  const byEmail = (e: string) =>
+    Promise.all([
+      Promise.resolve(db.from("league_invites").select("league_id", countOnly).eq("email", e)),
+      Promise.resolve(db.from("site_admins").select("email", countOnly).eq("email", e)),
+    ]);
+  const early = byEmail(email.toLowerCase());
   const admin = db.auth.admin;
   // Returning captains already have an account: go straight to the login link (one call instead of two)
   let { data: generated, error } = await admin.generateLink({ type: "magiclink", email });
@@ -81,12 +89,13 @@ export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">
   // Admins, site admins (even mid-setup), and anyone with a pending admin invite (opening /admin would claim it).
   // A failed lookup counts as an admin.
   const loginEmail = (generated.user.email ?? email).toLowerCase();
-  const countOnly = { count: "exact", head: true } as const;
-  const checks = await Promise.all([
+  const [adminRows, ...byEmailChecks] = await Promise.all([
     db.from("league_admins").select("league_id", countOnly).eq("user_id", generated.user.id),
-    db.from("league_invites").select("league_id", countOnly).eq("email", loginEmail),
-    db.from("site_admins").select("email", countOnly).eq("email", loginEmail),
+    early,
+    // Only if the account's email isn't the one checked above
+    loginEmail === email.toLowerCase() ? Promise.resolve(null) : byEmail(loginEmail),
   ]);
+  const checks = [adminRows, ...byEmailChecks.flatMap((c) => c ?? [])];
   if (settingsSiteAdmins().includes(loginEmail) || checks.some((c) => c.error || c.count)) {
     return NextResponse.redirect(new URL("/admin/login?captain=1", origin));
   }

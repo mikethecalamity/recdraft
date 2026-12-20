@@ -5,13 +5,13 @@ so it stays that way. Read this before changing anything on the draft board, pic
 
 ## What happened
 
-| | Dec 15 (before fixes) | Dec 16 test (after the first round of fixes) |
-|---|---|---|
-| Draft | 12 captains, 1 admin, 1 public board | Same, full 12 × 10 draft, 68 minutes |
-| Peak database requests / minute | about 4,100 | 2,629 (average about 1,000) |
-| Failed requests | up to 93%; the database stopped answering and needed a restart | 0 of 69,825 |
-| Time to save a pick | 1.5–1.8s | 1.2s (faster since: the pick answers before the board is rebuilt) |
-| Pick reaching other screens | not measured | about 3.5s (faster since: shorter reload delays) |
+|                                 | Dec 15 (before fixes)                                          | Dec 16 test (after the first round of fixes)                      |
+| ------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Draft                           | 12 captains, 1 admin, 1 public board                           | Same, full 12 × 10 draft, 68 minutes                              |
+| Peak database requests / minute | about 4,100                                                    | 2,629 (average about 1,000)                                       |
+| Failed requests                 | up to 93%; the database stopped answering and needed a restart | 0 of 69,825                                                       |
+| Time to save a pick             | 1.5–1.8s                                                       | 1.2s (faster since: the pick answers before the board is rebuilt) |
+| Pick reaching other screens     | not measured                                                   | about 3.5s (faster since: shorter reload delays)                  |
 
 **Why it fell over:** every open screen checked for changes every 3 seconds (3 queries each), rebuilt the
 whole board (about 25 queries) on every pick at the same instant, listened to 7 table feeds (Supabase checked
@@ -21,16 +21,16 @@ Supabase's sign-in service who was looking on every request. Database size was n
 ## How a live board stays fresh now
 
 - **Push, don't poll.** A database trigger (`board_changed`, migration `20261216100000_board_broadcast`)
-  sends one short "changed" message per change to topic `board:<season id>` (picks, teams, seasons, mock
-  drafts, trades). Screens check every 20s only as a safety net.
+  sends one short "changed" message per save (once per season per transaction, migration `20261220120000_one_board_message_per_save`) to topic `board:<season id>` (picks, teams, seasons, mock
+  drafts, trades). While drafting, screens check every 20s only as a safety net (skipped for 12s after a message, an announced check or a reload, since its 10s answer can still be the old one). Idle boards use a 5-minute safety net, or 60s for non-admins on a private season (`data.poll`); hidden tabs never refresh.
 - **Shared version check.** On a message, each screen asks `/api/board-version?season=…&at=<change>`. Every
   screen asks the same address, so Vercel's cache answers once per change. The safety-net check uses a
   10-second bucket (`b=`) the same way.
 - **Reload only when behind**, compared with the board's fingerprint (`src/lib/board-fingerprint.ts`).
-  Signed-out screens reload straight away (they share a cached board); captains and admins wait a random
-  0–0.6s so they don't all hit the server at once.
+  Signed-out screens share a cached board and check after a random 0.3–2s (so the first request warms
+  the cache for the rest); captains and admins check after 0.15–0.75s and wait a random extra 0–0.6s to reload (signed-out screens spread their reloads over 1.7s).
 - **One board per way of seeing it** (`src/lib/board-data.ts`). `buildShared` builds the board once per
-  pick for each *look* (read as a visitor or as an admin; full or short last names) and caches it on
+  pick for each _look_ (read as a visitor or as an admin; full or short last names) and caches it on
   Vercel (`"use cache: remote"`, keyed by the draft's fingerprint). `personalize` adds each person's
   private extras on top: a captain's queue and what they can pick, team contacts, trades, admin tools,
   contact info after lock.
@@ -38,7 +38,7 @@ Supabase's sign-in service who was looking on every request. Database size was n
   token is verified on Vercel), not `getUser` (a call to Supabase every time).
 - **Picks answer first.** `makePick` saves and replies without rebuilding the board; the screen shows the
   pick as saved at once and loads the new board in the background. Each pick logs `[pick] Nms (load, save,
-  after)` to Vercel's logs. A pick also carries the pick number the screen showed, so a late tap can't land
+after)` to Vercel's logs. A pick also carries the pick number the screen showed, so a late tap can't land
   on the next team.
 - **Fail fast.** Supabase calls give up after 10s (`src/lib/supabase/timed-fetch.ts`) instead of holding a
   request open for 5 minutes.

@@ -273,8 +273,25 @@ export async function loadBoard(
   };
   // A captain's own mock (before the draft) and an admin's look at a captain's mock need the full season data
   const fresh = !!opts.captainMockOf || (row.status === "setup" && viewer.captainOf.length > 0);
-  const built = fresh ? await buildShared(leagueSlug, seasonSlug, look) : await sharedBoard(leagueSlug, seasonSlug, version, look);
+  const built = fresh ? await buildShared(leagueSlug, seasonSlug, look) : await sharedBoardOnce(leagueSlug, seasonSlug, version, look);
   return personalize(built, viewer, opts, viaShareLink, fresh ? (built as Shared & { raw: SeasonData }).raw : null);
+}
+
+const building = new Map<string, Promise<Shared>>();
+
+/**
+ * One call to sharedBoard at a time per board on this server: when a cold cache is asked by many screens at
+ * once, they share one build. Outside the cached function on purpose (its arguments are its cache key).
+ * personalize only reads the shared copy, so sharing the object is safe.
+ */
+function sharedBoardOnce(leagueSlug: string, seasonSlug: string, version: string, look: Look): Promise<Shared> {
+  const key = JSON.stringify([leagueSlug, seasonSlug, version, look.source, look.fullNames]);
+  let p = building.get(key);
+  if (!p) {
+    p = sharedBoard(leagueSlug, seasonSlug, version, look).finally(() => building.delete(key));
+    building.set(key, p);
+  }
+  return p;
 }
 
 /**

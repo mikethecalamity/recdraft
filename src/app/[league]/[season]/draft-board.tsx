@@ -135,20 +135,23 @@ export function DraftBoard({
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const colorOf = (playerId: string | null) => (playerId ? positionById.get(players[playerId]?.positionId ?? "")?.color : undefined);
 
-  // Private seasons don't send live updates to non-admins: check every few seconds while drafting
-  // While drafting: a quick "anything changed?" check every few seconds (live updates usually arrive first);
-  // otherwise a full reload every 15s (private) or 30s as a safety net
+  // While drafting: a quick "anything changed?" check every 20s as a safety net (live updates usually arrive first);
+  // otherwise a full reload every 1 or 5 minutes (see below)
   const drafting = season.status === "drafting";
   // Changes are pushed the moment they happen; the timer is only a safety net in case a message is missed
   // Signed-in screens (captains, admins) each build their own board, so they spread out a little; everyone else
   // shares one cached board and can reload straight away
   useLiveRefresh(
     season.id,
-    drafting ? 20_000 : data.poll ? 30_000 : 60_000,
+    // Drafting: 20s safety net for everyone. Idle: broadcasts carry changes, so a screen that gets them only
+    // needs a slow safety net (5 min); `data.poll` screens (non-admins on a private season) may not get
+    // broadcasts, so they keep a shorter one (1 min).
+    drafting ? 20_000 : data.poll ? 60_000 : 300_000,
     drafting,
     served.version,
     picking,
     data.viewer.signedIn ? SPREAD_MS : 0,
+    !data.viewer.signedIn,
   );
   // Live draft: a dot by each team shows whether its captain has the board open
   // While the draft is live, screens stay on (a board on a TV, a captain waiting for their turn)
@@ -496,6 +499,8 @@ function useLiveRefresh(
   version: string,
   picking: { readonly current: boolean },
   spreadMs: number,
+  // Signed-out screens share one cached board: a wider random delay lets the first screen's request warm the cache for the rest
+  publicScreen: boolean,
 ) {
   const router = useRouter();
   // The fingerprint of what's on screen (each render from the server brings a new one)
@@ -510,16 +515,30 @@ function useLiveRefresh(
     let askedFor = "";
     let askedAt = 0;
     let failedAt = 0;
+    // Last broadcast, announced check or reload: the safety net skips itself shortly after (its 10s bucket can be stale)
+    let lastSignal = 0;
+    const checkDelay = () => (publicScreen ? 300 + Math.random() * 1_700 : 150 + Math.random() * spreadMs);
+    const reloadSpread = publicScreen ? 1_700 : spreadMs;
+    // Announcements heard longer ago than this are stale (a laptop that slept): the server refuses them, so ask the
+    // plain way. Measured on this device's own clock (when it heard the announcement), so a wrong clock doesn't matter.
+    const STALE_AT_MS = 10 * 60_000;
+    let heardAt = 0;
+    // This device's clock against the server's (from each answer's Date header), for the safety-net bucket
+    let skew = 0;
+    // The board was closed: answers still on their way do nothing
+    let disposed = false;
     // A pick sets off a burst of changes (the pick, the clock, forced picks): wait a moment so it's one reload,
     // and leave at least 0.7s between reloads so a busy draft doesn't stack them up. Each screen also waits
     // a random extra moment, so a room full of screens doesn't reload in the same instant.
     const refresh = () => {
       if (reload) clearTimeout(reload);
-      const wait = Math.max(150, 700 - (Date.now() - lastRun)) + Math.random() * spreadMs;
+      const wait = Math.max(150, 700 - (Date.now() - lastRun)) + Math.random() * reloadSpread;
       reload = setTimeout(() => {
+        if (disposed) return;
         // Offline, a reload would replace the board with the browser's offline page: wait for "online"
-        if (!navigator.onLine) return;
-        lastRun = Date.now();
+        // Hidden tabs catch up when they come back (visibilitychange)
+        if (!navigator.onLine || document.visibilityState !== "visible") return;
+        lastRun = lastSignal = Date.now();
         router.refresh();
       }, wait);
     };
@@ -531,7 +550,9 @@ function useLiveRefresh(
     let lastAt = 0;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let follow: ReturnType<typeof setTimeout> | null = null;
-    const check = async (at?: number, followUp = false): Promise<void> => {
+    const check = async (at?: number, followUp = false, skewRetry = false): Promise<void> => {
+      if (disposed) return;
+      if (at && Date.now() - heardAt > STALE_AT_MS) at = undefined;
       if (document.visibilityState !== "visible") return;
       // Offline: nothing to ask (and reloading would swap the board for the browser's offline page); the
       // "online" event checks again
@@ -542,10 +563,27 @@ function useLiveRefresh(
         soon = setTimeout(() => void check(at, followUp), 500);
         return;
       }
+      if (at) lastSignal = Date.now();
       try {
         // The follow-up check asks a different address, so it gets a fresh answer (shared again by everyone)
-        const key = at ? `at=${at}${followUp ? "&n=2" : ""}` : `b=${Math.floor(Date.now() / 10_000)}`;
+        const key = at ? `at=${at}${followUp ? "&n=2" : ""}` : `b=${Math.floor((Date.now() + skew) / 10_000)}`;
         const res = await fetch(`/api/board-version?season=${seasonId}&${key}`);
+        if (disposed) return;
+        // Learned from safety-net answers only (cached 10s at most; Age says how long), not the 5-minute `at` ones
+        const serverNow = Date.parse(res.headers.get("date") ?? "") + (Number(res.headers.get("age")) || 0) * 1000;
+        if (!at && serverNow) skew = serverNow - Date.now();
+        // The server refused the question (400: a stale `at`, or this device's clock far off). Asking the same
+        // again won't help: an announced check falls back to the plain one, and the plain one tries once more
+        // with the server's clock; if that's refused too, reload now and then rather than go quiet.
+        if (res.status >= 400 && res.status < 500) {
+          if (at) return void check();
+          if (!skewRetry) return void check(undefined, false, true);
+          if (Date.now() - failedAt > 15_000) {
+            failedAt = Date.now();
+            refresh();
+          }
+          return;
+        }
         if (!res.ok) throw new Error(String(res.status));
         const { v } = (await res.json()) as { v: string };
         if (!v || v === shown.current) return;
@@ -555,6 +593,7 @@ function useLiveRefresh(
         askedAt = Date.now();
         refresh();
       } catch {
+        if (disposed) return;
         // No answer (the server or database is slow): ask again shortly; reload now and then to be safe
         if (!navigator.onLine) return;
         if (retry) clearTimeout(retry);
@@ -566,24 +605,36 @@ function useLiveRefresh(
       }
     };
     const changed = (at?: number) => {
+      if (disposed) return;
+      if (at) lastSignal = heardAt = Date.now();
       if (!fingerprint) return refresh();
       if (at) lastAt = Math.max(lastAt, at);
       if (soon) clearTimeout(soon);
       // A burst of changes (pick, clock, forced picks) becomes one check, spread out across screens
-      soon = setTimeout(() => void check(at ? lastAt : undefined), 150 + Math.random() * spreadMs);
+      soon = setTimeout(() => void check(at ? lastAt : undefined), checkDelay());
       // And one more a few seconds later, in case the first answer came before everything had landed
       if (at) {
-        if (follow) clearTimeout(follow);
-        follow = setTimeout(() => void check(lastAt, true), 2_500 + Math.random() * spreadMs);
+        // Keep a pending follow-up: a burst shouldn't keep pushing it back
+        follow ??= setTimeout(() => {
+          follow = null;
+          void check(lastAt, true);
+        }, 2_500 + checkDelay());
       }
     };
     // The database announces each change to this season (see the board_changed trigger): one short message
     // to every screen, instead of every screen listening to the tables
     const supabase = createClient();
+    let subscribedBefore = false;
     const channel = supabase
       .channel(`board:${seasonId}`)
       .on("broadcast", { event: "changed" }, (msg) => changed(Number((msg.payload as { at?: number } | undefined)?.at) || undefined))
-      .subscribe();
+      .subscribe((status) => {
+        // Subscribed again after a drop: messages may have been missed. (Not the first time: the page just loaded.)
+        if (status === "SUBSCRIBED") {
+          if (subscribedBefore) changed();
+          subscribedBefore = true;
+        }
+      });
     // Catch up after a phone wakes up or a tab comes back, and check every so often as a safety net
     if (fingerprint) void check();
     const onVisible = () => document.visibilityState === "visible" && changed();
@@ -591,8 +642,13 @@ function useLiveRefresh(
     // Back online: catch up
     const onOnline = () => changed();
     window.addEventListener("online", onOnline);
-    const poll = setInterval(() => (fingerprint ? void check() : document.visibilityState === "visible" && refresh()), everyMs);
+    const poll = setInterval(() => {
+      if (document.visibilityState !== "visible" || Date.now() - lastSignal < 12_000) return;
+      if (fingerprint) void check();
+      else refresh();
+    }, everyMs);
     return () => {
+      disposed = true;
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
@@ -602,7 +658,7 @@ function useLiveRefresh(
       if (retry) clearTimeout(retry);
       if (follow) clearTimeout(follow);
     };
-  }, [seasonId, router, everyMs, fingerprint, picking, spreadMs]);
+  }, [seasonId, router, everyMs, fingerprint, picking, spreadMs, publicScreen]);
 }
 
 /** 2025 Fall · R3 (#9) · Ballers 🏆 · Casey Brooks (🏆, drawn as the trophy icon: that team won the season) */
