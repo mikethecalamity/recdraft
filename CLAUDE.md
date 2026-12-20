@@ -19,11 +19,15 @@ architecture and judgment calls yourself.
 | test-writer | sonnet | tests only | Missing tests |
 | debugger | sonnet | no | Root-causing bugs |
 | performance-reviewer | sonnet | no | Speed of live/real-time features, pages, APIs, queries |
+| frontend-dev | sonnet | assigned files | Components, client state and UI |
+| backend-dev | sonnet | assigned files | API routes, server actions, queries, migrations, business logic (with permission checks and input validation) |
+| realtime-dev | sonnet | assigned files | Realtime channels, SSE/WebSocket, subscriptions and polling (cleanup, backoff, throttling built in) |
 
 ## How many to run
 
 - explorer: 1–3 in parallel (one per area of the codebase)
 - refactorer: up to 3 in parallel, each assigned different files
+- frontend-dev, backend-dev, realtime-dev: usually 1 each, in parallel, each assigned different files
 - code-reviewer: 1 per changed module
 - security-reviewer, test-runner, linter, doc-writer, performance-reviewer: 1 each
 - Never more than 6 agents at once.
@@ -39,11 +43,13 @@ architecture and judgment calls yourself.
 
 **New feature:**
 1. explorer → you plan
-2. You (or refactorer) implement
+2. You split it by layer and file: frontend-dev (UI), backend-dev (routes, actions, queries),
+   realtime-dev (live updates). Agree the interface between them (types, action/route signatures)
+   before they start, and give each one its files.
 3. test-writer → test-runner
 4. code-reviewer + security-reviewer in parallel
    (+ performance-reviewer if it touches real-time features, data
-   fetching or rendering)
+   fetching or rendering; always after realtime-dev)
 5. doc-writer
 
 **Performance check (before releases, or when something feels slow):**
@@ -75,6 +81,11 @@ architecture and judgment calls yourself.
 - Product rules are in `SPEC.md`, live-load rules in `PERFORMANCE.md`, open work in `TODO.md`.
 - performance-reviewer: no load tests against recdraft.app unless Mike asks, and never during a live draft.
 - security-reviewer: contact info is never public; captain links (`/c/<token>`) must never sign in as an admin; the Supabase secret key stays server-only.
+- backend-dev: check who is signed in and what they may touch in every server action and route; captain links
+  stay captain-only; contact info only to admins; new tables need RLS; new migrations only, never run against prod.
+- realtime-dev: follow PERFORMANCE.md — one `board:<season id>` broadcast, shared cached `/api/board-version`
+  check, random delay before reloads, 20s safety-net poll. Don't add new table feeds (`postgres_changes`).
+- frontend-dev: reuse `src/components/` before adding new ones; keep the draft board's files split as they are.
 - Made-up names only in tests, examples and docs.
 
 @.claude/pstack-models.md
