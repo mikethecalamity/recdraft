@@ -102,7 +102,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
   2. Draft a player in a package deal, then place the partners: they land on the team and the draft carries on
   3. Open a captain link as that captain: it signs in. Opened by someone who is an admin (or has a pending admin
      invite) it goes to the admin login instead
-  If a save is refused with "That pick was just made" when nothing else happened, check Vercel's logs for `RD409`
+  If a save is refused with "That pick was just made" when nothing else happened, note the time and search Supabase's
+  Postgres logs for "The board changed" (the refused save logs nothing on Vercel, not even its `[pick]` line)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
   - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
   - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
