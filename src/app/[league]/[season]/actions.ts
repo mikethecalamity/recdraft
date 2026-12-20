@@ -27,7 +27,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { League, PendingDeal, Season } from "@/lib/types";
 import { getViewer, type Viewer } from "@/lib/viewer";
 import { logActivity } from "@/lib/activity";
-import { fillForcedPicks, logAutoPicks } from "@/lib/auto-fill";
+import { logAutoPicks } from "@/lib/auto-fill";
 import { sendText, textingStatus } from "@/lib/sms";
 
 type Result = { error?: string };
@@ -103,17 +103,42 @@ async function loadForPick(leagueSlug: string, seasonSlug: string, opts: { viewe
   return { db, league, season, data, picks, order, viewer };
 }
 
+type PickContext = NonNullable<Awaited<ReturnType<typeof loadForPick>>>;
+
+/** The database refuses a save when the board isn't what this request read (see migration 20261220110000_picks_check_board) */
+const BOARD_CHANGED = "RD409";
+
+/** The board as this request read it: picks, draft order, waiting package deal, status and clock */
+function boardRead({ season, data }: PickContext) {
+  return {
+    status: season.status,
+    pending: season.pending_deal?.overall ?? null,
+    clock_deadline: season.clock_deadline,
+    clock_paused_ms: season.clock_paused_ms,
+    picks: data.picks.map((p) => [p.overall, p.player_id]), // loadSeasonData orders them by overall
+    slots: Object.fromEntries(data.teams.map((t) => [t.id, t.draft_slot ?? null])),
+  };
+}
+
+/** Saves picks and the season change in one transaction, only if the board is still as this request read it */
+async function savePicks(ctx: PickContext, rows: Record<string, unknown>[], seasonUpdate: Record<string, unknown> | null) {
+  const args = { p_season: ctx.season.id, p_picks: rows, p_season_update: seasonUpdate };
+  const { error } = await ctx.db.rpc("record_picks", { ...args, p_expect: boardRead(ctx) });
+  // Before the board-check migration lands: the same save, without the check
+  return error?.code === "PGRST202" ? (await ctx.db.rpc("record_picks", args)).error : error;
+}
+
 /**
  * Makes the pick for the team on the clock. Allowed for that team's captain,
  * or for any league admin. The draft engine checks turn and position limits,
- * and the database's unique constraints stop two picks landing at once.
+ * and the database refuses the save if the board changed since it was read.
  */
 export async function makePick(leagueSlug: string, seasonSlug: string, playerId: string, sawOverall?: number | null): Promise<Result> {
   const t0 = Date.now();
   const ctx = await loadForPick(leagueSlug, seasonSlug, { viewer: true });
   const tLoaded = Date.now();
   if (!ctx) return { error: "Season not found." };
-  const { db, season, data, picks, order } = ctx;
+  const { season, data, picks, order } = ctx;
   if (season.status !== "drafting") return { error: "The draft isn't running." };
 
   const slot = currentSlot(order, picks);
@@ -189,17 +214,11 @@ export async function makePick(leagueSlug: string, seasonSlug: string, playerId:
     ...placed.map((p) => row(p, { deal_of: slot.overall })),
     ...forced.map((p) => row(p, { deal_of: slot.overall })),
   ];
-  let { error } = await db.rpc("record_picks", { p_season: season.id, p_picks: rows, p_season_update: seasonUpdate });
-  // Before the record_picks migration lands: the same writes, one at a time
-  if (error?.code === "PGRST202") {
-    ({ error } = await db.from("picks").insert(rows.map((r) => ({ ...r, season_id: season.id, current_team_id: r.team_id }))));
-    if (!error && seasonUpdate) await db.from("seasons").update(seasonUpdate).eq("id", season.id);
-  }
+  const error = await savePicks(ctx, rows, seasonUpdate);
   if (error) {
     refresh();
-    return {
-      error: error.code === "23505" ? STALE_PICK : "Couldn't save the pick.",
-    };
+    // Someone else changed the board first (a pick, an undo, a reshuffle): this tap was for a board that's gone
+    return { error: error.code === "23505" || error.code === BOARD_CHANGED ? STALE_PICK : "Couldn't save the pick." };
   }
   const tSaved = Date.now();
   if (placed.length) runAfter(() => logAutoPicks(data, placed, "package deal"));
@@ -227,7 +246,7 @@ function clockAfterDeal(season: Season, pending: PendingDeal) {
 export async function placeDealPartners(leagueSlug: string, seasonSlug: string, rounds: Record<string, number>): Promise<Result> {
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." };
-  const { db, league, season, data, picks, order } = ctx;
+  const { league, season, data, picks, order } = ctx;
   const viewer = await getViewer(league.id, data.teams);
   if (!viewer.isAdmin) return { error: "Only league admins can place package deals." };
   const pending = season.pending_deal;
@@ -238,41 +257,32 @@ export async function placeDealPartners(leagueSlug: string, seasonSlug: string, 
   if (chosen.some((r) => !open.includes(r))) return { error: "Pick an open round for each player." };
   if (new Set(chosen).size !== chosen.length) return { error: "Each player needs a different round." };
 
-  const slots = pending.partner_ids.map((id, i) => ({
-    id,
-    slot: order.find((s) => s.teamId === pending.team_id && s.round === chosen[i])!,
-  }));
-  const { error } = await db.from("picks").insert(
-    slots.map(({ id, slot }) => ({
-      season_id: season.id,
-      team_id: pending.team_id,
-      current_team_id: pending.team_id,
-      round: slot.round,
-      overall: slot.overall,
-      player_id: id,
-      made_by: viewer.userId,
-      deal_of: pending.overall,
-    })),
+  const placed = pending.partner_ids.map((id, i) => {
+    const slot = order.find((s) => s.teamId === pending.team_id && s.round === chosen[i])!;
+    return { overall: slot.overall, round: slot.round, teamId: pending.team_id, playerId: id };
+  });
+  // Then any picks with only one possible outcome, and the draft carries on: all saved in one step
+  const after = [...picks, ...placed];
+  const forced = forcedPicks(data.setup, order, after);
+  const complete = !currentSlot(order, [...after, ...forced]);
+  const row = (p: (typeof placed)[number], madeBy: string | null) => ({
+    team_id: p.teamId,
+    round: p.round,
+    overall: p.overall,
+    player_id: p.playerId,
+    made_by: madeBy,
+    deal_of: pending.overall,
+  });
+  const error = await savePicks(
+    ctx,
+    [...placed.map((p) => row(p, viewer.userId)), ...forced.map((p) => row(p, null))],
+    complete
+      ? { pending_deal: null, status: "complete", clock_deadline: null, clock_paused_ms: null }
+      : { pending_deal: null, ...clockAfterDeal(season, pending) },
   );
-  if (error) {
-    refresh();
-    return { error: "Couldn't place them. The board has been updated; try again." };
-  }
-
-  const after = [
-    ...picks,
-    ...slots.map(({ id, slot }) => ({ overall: slot.overall, round: slot.round, teamId: pending.team_id, playerId: id })),
-  ];
-  const { complete } = await fillForcedPicks(db, data, after, pending.overall);
-  await db
-    .from("seasons")
-    .update(
-      !complete
-        ? { pending_deal: null, ...clockAfterDeal(season, pending) }
-        : { pending_deal: null, status: "complete", clock_deadline: null, clock_paused_ms: null },
-    )
-    .eq("id", season.id);
   refresh();
+  if (error) return { error: "Couldn't place them. The board has been updated; try again." };
+  if (forced.length) runAfter(() => logAutoPicks(data, forced, "only valid choice"));
   return {};
 }
 
@@ -280,7 +290,7 @@ export async function placeDealPartners(leagueSlug: string, seasonSlug: string, 
 export async function undoLastPick(leagueSlug: string, seasonSlug: string): Promise<Result> {
   const ctx = await loadForPick(leagueSlug, seasonSlug);
   if (!ctx) return { error: "Season not found." };
-  const { db, league, season, data, picks, order } = ctx;
+  const { league, season, data, picks, order } = ctx;
   if (season.status !== "drafting" && season.status !== "complete") return { error: "The draft isn't running." };
 
   const viewer = await getViewer(league.id, data.teams);
@@ -288,20 +298,32 @@ export async function undoLastPick(leagueSlug: string, seasonSlug: string): Prom
 
   const last = lastUndoablePick(order, picks);
   if (!last) return { error: "There's no pick to undo." };
-  // Any package-deal partners placed for it go back too
-  const { error } = await db.from("picks").delete().eq("season_id", season.id).or(`overall.eq.${last.overall},deal_of.eq.${last.overall}`);
-  if (error) return { error: "Couldn't undo the pick." };
-  if (season.pending_deal) {
-    // Undoing the pick that's waiting on its partners: back to how the timer was
-    await db
-      .from("seasons")
-      .update({ pending_deal: null, ...clockAfterDeal(season, season.pending_deal) })
-      .eq("id", season.id);
-  } else if (season.status === "complete")
-    // Undoing the final pick: the timer comes back stopped at 0:00 (no glow); the admin can start it again
-    await db.from("seasons").update({ status: "drafting", clock_deadline: null, clock_paused_ms: 0 }).eq("id", season.id);
-  else await resetClock(db, season);
+  const seasonUpdate = season.pending_deal
+    ? // Undoing the pick that's waiting on its partners: back to how the timer was
+      { pending_deal: null, ...clockAfterDeal(season, season.pending_deal) }
+    : season.status === "complete"
+      ? // Undoing the final pick: the timer comes back stopped at 0:00 (no glow); the admin can start it again
+        { status: "drafting", clock_deadline: null, clock_paused_ms: 0 }
+      : clockReset(season);
+  // The pick, any partners or forced picks it brought, and the clock, in one step, only if the board is as read
+  let { error } = await ctx.db.rpc("undo_pick", {
+    p_season: season.id,
+    p_overall: last.overall,
+    p_season_update: seasonUpdate,
+    p_expect: boardRead(ctx),
+  });
+  // Before the board-check migration lands: the same writes, unchecked
+  if (error?.code === "PGRST202") {
+    ({ error } = await ctx.db
+      .from("picks")
+      .delete()
+      .eq("season_id", season.id)
+      .or(`overall.eq.${last.overall},deal_of.eq.${last.overall}`));
+    if (!error && seasonUpdate) await ctx.db.from("seasons").update(seasonUpdate).eq("id", season.id);
+  }
   refresh();
+  if (error?.code === BOARD_CHANGED) return { error: "The board just changed. Check it and undo again if you still need to." };
+  if (error) return { error: "Couldn't undo the pick." };
   return {};
 }
 
@@ -627,10 +649,7 @@ export async function reviewTrade(leagueSlug: string, seasonSlug: string, tradeI
 
 // ---- Pick timer (admins run it from the board) ----
 
-type Db = ReturnType<typeof createAdminClient>;
-
-/** A pick was made (or undone): the team now on the clock gets the full time, if the timer is on. */
-/** The season change that gives the next team a fresh clock (null when the timer is off) */
+/** After a pick or an undo: the team now on the clock gets the full time, if the timer is on (null when it's off) */
 function clockReset(season: Season): Record<string, unknown> | null {
   const fresh = () => new Date(Date.now() + season.pick_seconds * 1000).toISOString();
   if (season.clock_deadline) return { clock_deadline: fresh() };
@@ -638,26 +657,6 @@ function clockReset(season: Season): Record<string, unknown> | null {
   // Stopped at 0:00: the next team gets a running clock
   if (season.clock_paused_ms === 0) return { clock_deadline: fresh(), clock_paused_ms: null };
   return null;
-}
-
-async function resetClock(db: Db, season: Season) {
-  if (season.clock_deadline) {
-    await db
-      .from("seasons")
-      .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString() })
-      .eq("id", season.id);
-  } else if (season.clock_paused_ms) {
-    await db
-      .from("seasons")
-      .update({ clock_paused_ms: season.pick_seconds * 1000 })
-      .eq("id", season.id);
-  } else if (season.clock_paused_ms === 0) {
-    // Stopped at 0:00: the next team gets a running clock
-    await db
-      .from("seasons")
-      .update({ clock_deadline: new Date(Date.now() + season.pick_seconds * 1000).toISOString(), clock_paused_ms: null })
-      .eq("id", season.id);
-  }
 }
 
 async function clockContext(leagueSlug: string, seasonSlug: string) {
