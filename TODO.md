@@ -96,6 +96,13 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       extras per person (about 540 database requests per pick in the 12-captain test)
 - [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
       several database and sign-in calls run one after another)
+- [ ] Next stress test: try the Dec 20 changes for real (saves now check the board first, migration
+      `20261220110000_picks_check_board`; so far only checked in code and against the schema):
+  1. Make a pick, then undo it: both save, and other open screens update within a few seconds
+  2. Draft a player in a package deal, then place the partners: they land on the team and the draft carries on
+  3. Open a captain link as that captain: it signs in. Opened by someone who is an admin (or has a pending admin
+     invite) it goes to the admin login instead
+  If a save is refused with "That pick was just made" when nothing else happened, check Vercel's logs for `RD409`
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
   - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
   - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
