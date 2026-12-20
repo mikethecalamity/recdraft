@@ -1,7 +1,7 @@
 # RecDraft to-do
 
 Running list, ordered from "finish the app" to "run it as a business". Work top to bottom.
-Checked items stay for a bit so we can see recent progress.
+Finished items move to Done at the bottom, newest first.
 
 Pushing to main updates everything by itself: Vercel deploys the site and Supabase's GitHub integration
 applies new migrations (supabase/migrations). `git pull` is only needed to run it locally. If a migration
@@ -9,56 +9,9 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 ## 1. Finish the MVP
 
-- [x] Captain priority list: + List on players, drag to reorder, sort by position / A–Z / My list, filters on
-      choice fields, "Draft #1 on my list" when it's your turn (no auto-pick; only that captain sees it)
-- [x] Captain team summary: contacts, Text team and Email team (after the draft, whole team)
-- [x] Join draft page: captain enters their email, gets a login link if it matches a captain
-- [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
-      one); captains need a phone and email
-- [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
-- [x] Captain Summary tab: appears first once their team is full; contacts, Add to contacts (.vcf),
-      Text team / Email team after lock
-- [x] Package deals on the season Roster page (🔗), shared with the Captains page; regular-player deals (chains allowed) pause the draft until an admin places the partner; more than one deal per player
-
-- [x] Edit board vs trades: approving a trade now swaps board spots (earliest for earliest), so Edit board keeps them; Edit board also works mid-draft
-- [x] Captain summary: teammates' contact info only after lock (not even sent to the browser before), copy
-      buttons next to each phone and email, no Email line when there isn't one (player cards too)
-- [x] Default team names: "Team NateM" / "Team NateG" when captains share a first name (whole last name if
-      the initial matches too). Only for seasons not yet locked; locked seasons keep "Team Nate" and their history
-- [x] Team names in a season must be clearly different (fuzzy: "Fuzzy Dice" vs "Fuzzzy Die" is refused),
-      on the Captains page and when renaming from the board
-- [x] New seasons can start from an imported season (captain deals come along in the round the partner was
-      drafted); "Also copy its players" takes every active player, contact info or not
-- [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history
-      rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
-- [x] 🏆 Season champion: picked on the season page once the draft is locked (archived and imported seasons
-      too), one team per season; crown on the board's team name and in player histories
 - [ ] Imported seasons: Archive/Unarchive to move one between Past and Active (stays locked as imported).
       Turning an imported season into a regular one you can unlock/redraft is a bigger job (history and
       board would be rebuilt; deals stored differently): only if really needed
-
-- [x] League settings and Draft settings save themselves (no Save button): switches and choices save right
-      away, typed boxes when you click away or press Enter; a Saving… / Saved pill at the bottom. On/off
-      settings are switches, choices are segmented controls with an explanation of the picked option
-
-- [x] 📊 Analytics (/<league>/analytics, public; tile on the admin dashboard, link on the league page):
-      totals; player records (seasons, 🏆, average pick, 1st-rounders, #1 overall, streaks, captains played
-      for, risers/drops); captains (🏆 as captain, times captain + win rate, favorite picks, winning draft
-      spot); league (new vs returning chart, positions by average pick, best and winning duos)
-
-- [x] Download rosters ⤓ (season page and public board, once every pick is in): the teams as an image, each
-      team its own color (fixed, in draft order), captain on top with a gold C, players by position and
-      alphabetical, no picks or rounds. Font: Geist (assets/fonts, SIL Open Font License)
-
-- [x] Captains can rename their own team after the draft is locked (until archived); admins still use the
-      Captains page then. Add to contacts asks who to include first
-- [x] Roster sheet: captain listed first under their position with the gold C
-
-- [x] League setting "Default sort" (first or last name), used everywhere players are listed: boards,
-      Players tab, captain summary, contacts, trades, rosters, mock/board editors, analytics ties, the roster
-      image, admin player lists and the CSV export
-- [x] Analytics: Rounds drop-downs (rest of each round's top N), positions section, winning trios/quartets,
-      #1 overall = first player actually drafted; Players bulk bar only offers the change that applies
 
 ## 2. First after the MVP
 
@@ -92,10 +45,9 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [ ] Live draft stalls (12-captain test, Dec 16: 12:12, 12:42, 1:01 AM): picks took 9–15s, but Supabase was nearly idle
       for those ~10s, so the wait was on Vercel's side before the pick reached the database (a server starting up, or
       one busy building boards). Next draft: compare the "[pick]" timing logs with Vercel's request times to confirm
-- [ ] Captains' and admins' boards: build the shared part once per pick (like the public board) and only their private
-      extras per person (about 540 database requests per pick in the 12-captain test)
-- [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together;
-      several database and sign-in calls run one after another)
+- [ ] Faster captain links when many open at once (/c/<token>: 0.5–0.85s alone, 1.5–3s with 12 together). Dec 16:
+      returning captains skip account creation, lookups side by side; Dec 20: one fewer round trip. Next stress test:
+      measure again with 12 opening together
 - [ ] Next stress test: try the Dec 20 changes for real (saves now check the board first, migration
       `20261220110000_picks_check_board`; so far only checked in code and against the schema):
   1. Make a pick, then undo it: both save, and other open screens update within a few seconds
@@ -104,6 +56,21 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
      invite) it goes to the admin login instead
   If a save is refused with "That pick was just made" when nothing else happened, note the time and search Supabase's
   Postgres logs for "The board changed" (the refused save logs nothing on Vercel, not even its `[pick]` line)
+- [ ] Log refused picks on Vercel too (e.g. `[pick] refused: board changed`), so they line up with the `[pick]` timings
+- [ ] Remove the "before the migration lands" fallbacks now that `20261220110000_picks_check_board` is live: `savePicks`
+      and `undoLastPick` in `[league]/[season]/actions.ts` retry without the board check on PGRST202 (a stale schema
+      cache would silently skip it); then drop `record_picks`'s `p_expect` default
+- [ ] Starting the draft: after `start_draft`, the forced picks and the clock/pending reset are separate unchecked writes
+      (`startDraft` in `admin/seasons/season-actions.ts`, `fillForcedPicks`), so a captain's first pick can land in the
+      gap. Save them in one checked step like picks
+- [ ] Old screens that send no "on the clock" number skip the stale-pick guard (`stalePick` lets `sawOverall` null through)
+- [ ] Version check during a database outage: every screen retries every 2–3s with no backoff (useLiveRefresh); add
+      backoff. Also consider a Vercel Firewall rate limit on `/api/board-version` (made-up values are refused, but any
+      `at` from the last 15 minutes is still a fresh database read)
+- [ ] Mock draft editor: the Position sort puts players with no position first, not last ("~" sorts before letters;
+      `sortPlayers` in `src/lib/mock-editor-logic.ts`, its test is marked `it.fails`)
+- [ ] Season start/end month isn't range-checked on the server (`monthField` in `admin/seasons/season-logic.ts` takes
+      13 from a hand-made request; the form only offers 1–12)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
   - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
   - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
@@ -127,20 +94,109 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
   - [x] Real test text sent from a test season (captain links → Text): works
   - [ ] Check STOP / START replies
   - [ ] Add the SMS consent checkbox (wording on /sms) to the league's registration form
+- [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
+      in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
+- [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
+      available player from their priority list. Can be turned off in League settings, and per season
+      in Draft settings
+- [ ] Captain guide video: Part 1 still says "Only you can see it" about My mock draft (regenerate that line)
+- [ ] Admin guide video (set up a league, import players, captains and pick limits, run the draft)
+- [ ] Leagues running more than one season at once: let the latest-rosters embed show the last N seasons (or pick which)
+- [ ] Undo bar for the other deletes too (captains, package deals, sponsors, admins, positions, custom fields)
+- [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
+      decide whether to allow it, merge them, or count only one toward xRank
+- [ ] Mock drafts: "auto-pick by priority list" to simulate the rest
+- [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
+      RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
+      maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
+      /bvla/now that always goes to the current draft board
+
+## 3. Go live
+
+- [ ] Vercel Pro once RecDraft is commercial (Hobby is for personal use; also adds Skew Protection)
+- [ ] Two-step verification (authenticator app) required for site admins
+- [ ] Suspend a league; turn new-league sign-ups on/off
+
+## 4. Before opening it up to other leagues
+
+- [ ] Youth leagues / privacy ("Youth mode", league-only, shown as "Coming soon" in League settings): a league setting for who can see its public pages, e.g.
+      Public (today) · Names only (no photos, custom fields or history to the public) · Private (only
+      people with access: admins, captains, and invited viewers or a share code, e.g. parents).
+      Private and names-only pages also ask search engines not to list them. Check what applies to
+      storing kids' info (parents as contacts, photos) before marketing to youth leagues
+- [ ] Check with a lawyer about the Terms and Privacy pages (or use a terms service). Fill in `src/lib/legal.ts`
+      (business name, governing state, notice email). Ask about: the $50 liability cap, arbitration/class-action
+      waiver, age rules (18+ admins, 13+ captains), youth leagues and parental consent (COPPA), text-message
+      consent once RecDraft sends texts itself (TCPA), and state privacy laws once paid
+
+## 5. Business
+
+- [ ] Payments: lean toward a one-time flat fee per league (maybe by number of teams or players) rather
+      than monthly subscriptions. Decide what's free vs paid, then add a payment service (e.g. Stripe),
+      payment/refund terms, and a plan field per league that the Site admin dashboard can change
+
+## Done
+
+- [x] Dec 20: captains can't read contacts straight from the database; captain links never sign in an admin
+      (site admins mid-setup and pending admin invites included)
+- [x] Dec 20: picks, undo and placing package-deal partners check the board before saving (a reshuffle, an undo or
+      a second admin mid-save could land a pick on the wrong team, out of turn, or split a deal); formal check in
+      verification/pick-saving (`.claude/skills/pick-saving`)
+- [x] Dec 20: draft-board.tsx, the season admin actions and the mock draft editor split into smaller files, with tests
+- [x] Dec 20: live board lighter per pick (spread-out public screens, one shared build, one message per save,
+      lighter pick reads, idle boards every 5 min); see PERFORMANCE.md
+- [x] Captains' and admins' boards: the shared part is built once per pick for each look and only their private
+      extras per person (buildShared / personalize, Dec 16; was about 540 database requests per pick)
+- [x] Captain priority list: + List on players, drag to reorder, sort by position / A–Z / My list, filters on
+      choice fields, "Draft #1 on my list" when it's your turn (no auto-pick; only that captain sees it)
+- [x] Captain team summary: contacts, Text team and Email team (after the draft, whole team)
+- [x] Join draft page: captain enters their email, gets a login link if it matches a captain
+- [x] After Start Draft: "Send login links to captains?" pop-up on the board (email and/or text, at least
+      one); captains need a phone and email
+- [x] Admins who captain: "Also a player" on the Admins page (link your login to your player)
+- [x] Captain Summary tab: appears first once their team is full; contacts, Add to contacts (.vcf),
+      Text team / Email team after lock
+- [x] Package deals on the season Roster page (🔗), shared with the Captains page; regular-player deals (chains allowed) pause the draft until an admin places the partner; more than one deal per player
+- [x] Edit board vs trades: approving a trade now swaps board spots (earliest for earliest), so Edit board keeps them; Edit board also works mid-draft
+- [x] Captain summary: teammates' contact info only after lock (not even sent to the browser before), copy
+      buttons next to each phone and email, no Email line when there isn't one (player cards too)
+- [x] Default team names: "Team NateM" / "Team NateG" when captains share a first name (whole last name if
+      the initial matches too). Only for seasons not yet locked; locked seasons keep "Team Nate" and their history
+- [x] Team names in a season must be clearly different (fuzzy: "Fuzzy Dice" vs "Fuzzzy Die" is refused),
+      on the Captains page and when renaming from the board
+- [x] New seasons can start from an imported season (captain deals come along in the round the partner was
+      drafted); "Also copy its players" takes every active player, contact info or not
+- [x] Draft board: no pick number on package-deal players (🔗 only), gold ring on captain boxes; history
+      rounds read "R2 (#18)"; tap a player's photo on their card to see it bigger
+- [x] 🏆 Season champion: picked on the season page once the draft is locked (archived and imported seasons
+      too), one team per season; crown on the board's team name and in player histories
+- [x] League settings and Draft settings save themselves (no Save button): switches and choices save right
+      away, typed boxes when you click away or press Enter; a Saving… / Saved pill at the bottom. On/off
+      settings are switches, choices are segmented controls with an explanation of the picked option
+- [x] 📊 Analytics (/<league>/analytics, public; tile on the admin dashboard, link on the league page):
+      totals; player records (seasons, 🏆, average pick, 1st-rounders, #1 overall, streaks, captains played
+      for, risers/drops); captains (🏆 as captain, times captain + win rate, favorite picks, winning draft
+      spot); league (new vs returning chart, positions by average pick, best and winning duos)
+- [x] Download rosters ⤓ (season page and public board, once every pick is in): the teams as an image, each
+      team its own color (fixed, in draft order), captain on top with a gold C, players by position and
+      alphabetical, no picks or rounds. Font: Geist (assets/fonts, SIL Open Font License)
+- [x] Captains can rename their own team after the draft is locked (until archived); admins still use the
+      Captains page then. Add to contacts asks who to include first
+- [x] Roster sheet: captain listed first under their position with the gold C
+- [x] League setting "Default sort" (first or last name), used everywhere players are listed: boards,
+      Players tab, captain summary, contacts, trades, rosters, mock/board editors, analytics ties, the roster
+      image, admin player lists and the CSV export
+- [x] Analytics: Rounds drop-downs (rest of each round's top N), positions section, winning trios/quartets,
+      #1 overall = first player actually drafted; Players bulk bar only offers the change that applies
 - [x] Mock draft links can be texted too (email and/or text)
 - [x] Status checks for email (Resend) and texting (Twilio): yellow banner for admins when either is off,
       Email/Texting lines and Test connection on Site admin. Supabase's own login emails (SMTP) can't be
       checked from the app: if those stop, look at Supabase → Authentication → Emails
-- [ ] Timer, what happens at 0:00 (priority 3): right now it just stays at 0:00 and flashes until the pick is
-      in. Decide: auto-pick from the priority list (see Auto-drafting), skip, or just a sound
 - [x] Sponsor links (priority 4) (league setting): upload a sponsor logo + link; tapping the logo opens the link.
       Shown at the bottom of the league home page and the live draft board. Phones: one column, logos
       full width. Desktop: centered rows that wrap to a new row instead of getting cut off (reflows on
       resize). Order set in League settings
 - [x] Auto-fill forced picks: the only player a team can take, or a package deal that fits only one team's open spots exactly (exact-count seasons); undoing the pick that led to them takes them back
-- [ ] Auto-drafting (priority 5) (a greyed-out "Coming soon" checkbox is already in League and Draft settings): when a captain's time runs out (or they're marked away), draft the top
-      available player from their priority list. Can be turned off in League settings, and per season
-      in Draft settings
 - [x] Captain pick ranges (Captains page, "Picks" next to each captain): a team can be limited to part of the draft order
       (e.g. 1–4); shuffles stay inside the ranges, the tap-in order only offers teams that fit, and start checks it
 - [x] Activity log per league (admins, and site admins from /system): board views (once per visitor per 30 min), captain
@@ -149,13 +205,11 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Privacy policy: mention the activity log (IP address, rough location, device; kept 90 days; seen by league admins)
 - [x] Mock drafts (a tile on each season page): the official mock (view / edit) and every captain's own mock,
       read-only for admins; captains are told "only you and your league admins can see it"
-- [ ] Captain guide video: Part 1 still says "Only you can see it" about My mock draft (regenerate that line)
 - [x] Help pages: /help lists video guides (src/lib/guides.ts), /help/captain plays one, with chapter buttons; Help in the footer
 - [x] Captain guide video (public/guide, 720p with captions): offered to captains on their board once per visit until they
       tick "Don't show this again" (saved on their account); a "▶ Guide" pill at the top right of the board (next to the clock) for captains at every stage; the tab row shows a fade and ‹ › arrows when it scrolls
 - [x] "What is RecDraft?" video for organizations (1 min, 16:9, public/guide/what-is-recdraft.*): /help/what-is-recdraft,
       first on /help, linked from the FAQ's "What is RecDraft?". Filmed in the Test league's Season 4
-- [ ] Admin guide video (set up a league, import players, captains and pick limits, run the draft)
 - [x] League settings: Privacy card: Youth mode (coming soon; will set and lock the choices below), Show player photos,
       and Contact info for captains after lock (All players, or Their team only)
 - [x] Player card and profile: Average / Most recent / Highest / Lowest pick (R3 (#32.6) · Season 2), counting every pick
@@ -181,62 +235,25 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
       and its link is emailed; the board waits and moves on by itself
 - [x] Print rosters menu (PNG, GIF, PDF, Print…) and team colors picked on the Captains page (used only on the printout)
 - [x] Print latest rosters on the league page; its embed always shows the newest public locked season (by date)
-- [ ] Leagues running more than one season at once: let the latest-rosters embed show the last N seasons (or pick which)
 - [x] Old seasons keep their sponsors: league sponsors are copied into a season when it's locked or archived (logos already copy at creation)
 - [x] Undo bar for deleting players, seasons and Others mock drafts (the delete runs after ~6 seconds)
-- [ ] Undo bar for the other deletes too (captains, package deals, sponsors, admins, positions, custom fields)
 - [x] Draft-night sounds: Big reveal per pick on the board, a pop for a captain's own pick, bell button (captains: Off / My picks / All picks)
-- [ ] One person or account making more than one mock draft (same player via different emails, a captain also invited, etc.):
-      decide whether to allow it, merge them, or count only one toward xRank
 - [x] Personal mock drafts for non-captains: admins invite people (personal /p/<token> link by email or text) or make their own (Ⓐ);
       listed on Mock drafts with ★ captain / Ⓐ admin; counted in xRank (admins' like captains', invited people's at half)
 - [x] Guest mock draft link (/m/<token>): send someone (email or a league player) a link to make the league's
       mock; editable until the draft starts, then read-only; admins can edit the mock until the season is locked
 - [x] Captains' own mock drafts (My mock tab before the draft, private, can start from the league's mock)
-- [ ] Mock drafts: "auto-pick by priority list" to simulate the rest
 - [x] /<league>/live: the running draft's board (one live), the league home (none), or a short list to pick
       from (more than one). "live" and "now" are reserved season addresses
-- [ ] League's own address: let a league send people from its own site (e.g. myorg.edu/draft) to its
-      RecDraft page. Easiest: a short page we give them to paste / a redirect rule on their site. Later
-      maybe custom domains (draft.myorg.edu pointing at RecDraft) or a "latest season" link like
-      /bvla/now that always goes to the current draft board
-
-## 3. Go live
-
 - [x] Let search engines in (the ALLOW_INDEXING switch is gone; public pages are indexable)
-
 - [x] Deployed on Vercel at recdraft.app (DNS on Cloudflare, "DNS only"); pushes to main go live in about a
       minute; Supabase Site URL and redirects updated; settings (keys) entered in Vercel
 - [x] Open pages notice a new deploy (/api/version, every 2 min and when you come back to the tab) and
       reload themselves, or ask first if something was typed. Imports and bulk photos keep their work
       through the reload. (Vercel Pro's Skew Protection would remove the 2-minute gap)
-- [ ] Vercel Pro once RecDraft is commercial (Hobby is for personal use; also adds Skew Protection)
-- [ ] Two-step verification (authenticator app) required for site admins
 - [x] Supabase → Authentication → Sign In / Providers → Email → "Secure password change" on
-- [ ] Suspend a league; turn new-league sign-ups on/off
-
-## 4. Before opening it up to other leagues
-
 - [x] League setting: show player photos on draft boards (off = initials). First piece of the youth mode below
 - [x] Private leagues (Make private on the league dashboard): only admins see the league and its players
-- [ ] Youth leagues / privacy ("Youth mode", league-only, shown as "Coming soon" in League settings): a league setting for who can see its public pages, e.g.
-      Public (today) · Names only (no photos, custom fields or history to the public) · Private (only
-      people with access: admins, captains, and invited viewers or a share code, e.g. parents).
-      Private and names-only pages also ask search engines not to list them. Check what applies to
-      storing kids' info (parents as contacts, photos) before marketing to youth leagues
-- [ ] Check with a lawyer about the Terms and Privacy pages (or use a terms service). Fill in `src/lib/legal.ts`
-      (business name, governing state, notice email). Ask about: the $50 liability cap, arbitration/class-action
-      waiver, age rules (18+ admins, 13+ captains), youth leagues and parental consent (COPPA), text-message
-      consent once RecDraft sends texts itself (TCPA), and state privacy laws once paid
-
-## 5. Business
-
-- [ ] Payments: lean toward a one-time flat fee per league (maybe by number of teams or players) rather
-      than monthly subscriptions. Decide what's free vs paid, then add a payment service (e.g. Stripe),
-      payment/refund terms, and a plan field per league that the Site admin dashboard can change
-
-## Done
-
 - [x] Site admins: add/remove owners of any league (pick an account or invite an email), owner list behind
       Owners ▼; "Founder" for the SITE_ADMIN_EMAILS admins
 - [x] "Also a player" links itself when an admin's login email matches a player; owners can set it for anyone
@@ -247,7 +264,6 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 - [x] Import screens start fresh each visit; past seasons listed newest first; season link under its name
 - [x] Forgot password: real reset email, then back to the login page
 - [x] No real people's names in examples, placeholders or tests
-
 - [x] Draft engine (order, locked rounds, position limits, trades) with tests
 - [x] Admin mock draft (shuffle or fixed order, drag and drop, Clear), shown as a Mock draft tab once saved
 - [x] Private seasons: new seasons start private (admins only, no captain links) until made public
