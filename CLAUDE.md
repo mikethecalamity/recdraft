@@ -76,3 +76,5 @@ architecture and judgment calls yourself.
 - performance-reviewer: no load tests against recdraft.app unless Mike asks, and never during a live draft.
 - security-reviewer: contact info is never public; captain links (`/c/<token>`) must never sign in as an admin; the Supabase secret key stays server-only.
 - Made-up names only in tests, examples and docs.
+
+@.claude/pstack-models.md
