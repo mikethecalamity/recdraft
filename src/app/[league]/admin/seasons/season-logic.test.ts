@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { escapeHtml, monthField, oneOf, roundLabel, roundOk } from "./season-logic";
 
 const ERR = { error: "Pick both a month and a year." };
+const MONTH_ERR = { error: "Month must be 1–12." };
 
 const form = (fields: Record<string, string>): FormData => {
   const fd = new FormData();
@@ -11,7 +12,8 @@ const form = (fields: Record<string, string>): FormData => {
 
 describe("monthField", () => {
   it("refuses a month outside 1-12", () => {
-    for (const m of ["0", "13", "-1", "9.5"]) expect(monthField(form({ start_month: m, start_year: "2026" }), "start")).toEqual(ERR);
+    for (const m of ["0", "13", "-1", "9.5"]) expect(monthField(form({ start_month: m, start_year: "2026" }), "start")).toEqual(MONTH_ERR);
+    expect(monthField(form({ start_month: "13" }), "start")).toEqual(MONTH_ERR);
   });
   it("returns a first-of-month date, zero-padding the month", () => {
     expect(monthField(form({ start_month: "9", start_year: "2026" }), "start")).toEqual({ date: "2026-09-01" });

@@ -2,12 +2,13 @@
 
 /** Month/year selects ("9" + "2026") → "2026-09-01", or null when blank. */
 export function monthField(formData: FormData, name: string): { date: string | null } | { error: string } {
-  const month = Number(formData.get(`${name}_month`));
+  const monthRaw = String(formData.get(`${name}_month`) ?? "").trim();
   const yearRaw = String(formData.get(`${name}_year`) ?? "").trim();
-  if (!month && !yearRaw) return { date: null };
+  if (!monthRaw && !yearRaw) return { date: null };
+  const month = Number(monthRaw);
   const year = Number(yearRaw);
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1990 || year > 2100)
-    return { error: "Pick both a month and a year." };
+  if (monthRaw && (!Number.isInteger(month) || month < 1 || month > 12)) return { error: "Month must be 1–12." };
+  if (!monthRaw || !Number.isInteger(year) || year < 1990 || year > 2100) return { error: "Pick both a month and a year." };
   return { date: `${year}-${String(month).padStart(2, "0")}-01` };
 }
 
