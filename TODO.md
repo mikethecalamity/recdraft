@@ -56,7 +56,6 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
   "The board changed" for the first
 - [ ] Vercel Firewall rate limit on `/api/board-version` (dashboard setting; made-up values are refused, but any `at`
       from the last 15 minutes is still a fresh database read)
-- [ ] Drop the old three-argument `start_draft` once the app calls the new one (`20261221100000_start_draft_one_step`)
 - [ ] Email (priority 1): sending through Resend from mail.recdraft.app (working: first test delivered)
   - [x] Domain recdraft.app bought (Cloudflare Registrar, DNS on Cloudflare)
   - [x] Resend domain mail.recdraft.app verified (DKIM + SPF/return-path `send`, records "DNS only"),
@@ -125,7 +124,8 @@ fails, it shows in the Supabase dashboard; `npx supabase db push --remote` is th
 
 - [x] Dec 21: starting the draft saves the order, locked and forced picks and a fresh clock in one step (a captain's
       first pick could land in between); version checks back off (2–3s up to 30s) while the server doesn't answer;
-      the mock editor's Position sort puts players with no position last; season months must be 1–12
+      the mock editor's Position sort puts players with no position last; season months must be 1–12. Tested on a real draft
+      (forced picks at the start and the end), the old three-argument `start_draft` is dropped by `20261221120000_drop_old_start_draft`
 - [x] Dec 20: 12 captains joining at the same moment no longer stalls the database (boards stop asking the sign-in
       service "who am I?" on load; retest: every captain on their board in 2.8–6.0s, was none within 22s), and board
       loads reuse who's looking for 30s (about 40 fewer requests per pick)

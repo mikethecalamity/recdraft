@@ -35,7 +35,7 @@ It is not part of the normal `npx vitest run` (that only picks up `*.test.ts`).
 | `insert()` all-or-nothing, rejects duplicate overall/player | `picks` unique `(season_id, overall)` and `(season_id, player_id)` (`20261210000000_initial_schema.sql`); error 23505 → `STALE_PICK` |
 | `OPS.undo`: reads, then one checked step | `undoLastPick` → `undo_pick` RPC (`lock_board`, delete the pick and its `deal_of` picks, season change, one transaction) |
 | `OPS.placeDeal`: reads, then one checked step | `placeDealPartners` → `savePicks` (partners + `forcedPicks` + clearing `pending_deal`, one `record_picks` transaction) |
-| `OPS.reshuffle`: one atomic step | `startDraft` (`admin/seasons/season-actions.ts`) → `start_draft` SQL (`20261210200000_season_functions.sql`, locks the season row too) |
+| `OPS.reshuffle`: one atomic step | `startDraft` (`admin/seasons/season-actions.ts`) → `start_draft` SQL (`20261221100000_start_draft_one_step.sql`, locks the season row too) |
 | `boardAsRead` | `lock_board` in `20261220110000_picks_check_board.sql`; `boardRead` in `[league]/[season]/actions.ts` builds what was read |
 | `OPS.pause` | `pausePicks` (`picks_paused`) |
 
