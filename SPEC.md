@@ -184,7 +184,7 @@ a place and scrolling boxes hold the extras.
 - Home: Find your league, Join draft (captains), Admin
 - Footer: About, Contact, Report a problem, Terms, Privacy; contact messages go to the site
   admin inbox and are emailed to site admins
-- Light/dark/system theme
+- Light/dark theme: a sun and a moon in the footer; follows the device until one is picked
 - Open pages notice a new deploy and reload (or ask first if something was typed); imports and
   bulk photos keep their work through it
 
