@@ -2,7 +2,7 @@
 
 Live draft boards for rec leagues: captain picks, snake or linear drafts, any sport.
 
-See [SPEC.md](SPEC.md) for the full feature spec and [TODO.md](TODO.md) for the running to-do list.
+See [SPEC.md](SPEC.md) for the full feature spec and [TODO.md](TODO.md) for the running to-do list. Rules for working on the code are in [AGENTS.md](AGENTS.md).
 
 ## Project layout
 
@@ -80,5 +80,5 @@ Haven't set a password yet? Log in with a login link, then go to **Account**.
 
 ## Scripts
 
-- `npm test`: draft engine tests
+- `npm test`: all unit tests
 - `npm run typecheck`, `npm run lint`, `npm run build`
