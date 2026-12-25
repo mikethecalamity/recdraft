@@ -30,8 +30,9 @@ npx vitest run
 - **Pushing to `main` deploys the site and applies new migrations.** Never push there during a live draft or demo.
 - **Check permissions on the server** in every server action and route: who is signed in, and whether they may touch
   this record. Check input there too (type, length, range, and that ids belong to the league).
-- **Contact info is never public.** Only admins, and after lock the player's captain, get it; don't send it to the
-  browser for anyone else, not even in props.
+- **Contact info is never public.** Admins see it all; captains only after lock, and only what the league's settings
+  allow (see [Players](docs/spec/leagues-and-players.md#players)). Don't send it to the browser for anyone else, not
+  even in props.
 - **Captain links (`/c/<token>`) stay captain-only** and never sign anyone in as an admin.
 - **The Supabase secret key stays server-only.**
 - **Saves that can race** (two people at once, retries, double taps) check the current state in the same transaction

@@ -31,7 +31,8 @@ New seasons start from these defaults, and each season can override them:
 - Belong to the league; active/inactive (only active players go on new seasons)
 - Addressed by id (`/bvla/admin/players/<id>`); a **slug** (from the name, editable) matches CSV imports
 - **Contact info:** phone and optional email; one email and one phone per player per league.
-  Only admins and (after lock) the player's captain see it; never public
+  Only admins and (after lock) the season's captains see it; never public. League settings choose whose captains
+  see (everyone in the season, the default, or only their own team) and which kind (phone, email or both)
 - **Photos:** upload, paste or bulk import (files or a .zip, matched by file name). Non-square
   photos are positioned in a circle (drag, slider or scroll wheel). The original is kept, so the
   ✎ on a photo re-positions it later. Click a photo to see it bigger

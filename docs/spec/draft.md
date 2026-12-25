@@ -29,7 +29,7 @@ Part of the [product spec](../../SPEC.md).
 - Cells colored by position; ★ and a gold ring on captains; 🔗 on package-deal players (no pick number)
 - Tabs: Board, Mock draft, My mock (captains), Teams, Players; Undrafted list under the board
 - Player card: photo (tap to enlarge), position, fields, history, package-deal partners; contact
-  info for the player's captain after lock
+  info for captains after lock (whose, by league setting)
 - Trade history at the bottom; 🏆 next to the champion team's name
 - **Download rosters ⤓** (once every pick is in, anyone): an image of every team in its own color,
   captain first under their position with a gold C, players by position, alphabetical, no picks

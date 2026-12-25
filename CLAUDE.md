@@ -9,7 +9,7 @@ Do the work yourself, then have it checked by agents that haven't seen it (`.cla
 | test-runner | Every code change |
 | code-reviewer | Every code change |
 | security-reviewer | Changes to sign-in, input, stored data, APIs or config |
-| performance-reviewer | Changes to live updates, data loading or rendering, and before releases. Give it a local or staging URL, never production |
+| performance-reviewer | Changes to live updates, data loading or rendering, and before releases. Give it a local or staging URL, never production; run it again after a fix to confirm the numbers |
 
 - They don't see the conversation: give each one the files and the goal.
 - Check what they report before acting on it; they can be wrong.

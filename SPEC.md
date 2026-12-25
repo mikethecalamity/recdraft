@@ -37,7 +37,7 @@ Player            (belongs to a league, reused across seasons)
 | Site admin | Email + password; two founders from `SITE_ADMIN_EMAILS`, more can be invited | Everything, in every league: open any league (logged), add/remove league owners, approve access requests, contact inbox, email/texting status |
 | Owner | Email + password (or login link) | Everything an admin can, plus add/remove admins and owners. A league always keeps at least one owner |
 | Admin | Email + password (or login link) | Everything in their league: settings, players, seasons, run the draft, undo, edit, lock, crown champions |
-| Captain | Permanent captain link (`/c/<token>`), valid until the season is archived; sent by email and/or text | Queue, pick on their turn, rename their team, propose/accept trades, own mock draft, teammates' contact info once locked |
+| Captain | Permanent captain link (`/c/<token>`), valid until the season is archived; sent by email and/or text | Queue, pick on their turn, rename their team, propose/accept trades, own mock draft, contact info once locked (whose, by league setting) |
 | Public | None | Draft boards, player cards (never contact info), league page, analytics, roster images |
 
 - **Invite-only beta:** people request access from the home page; a site admin approves and
