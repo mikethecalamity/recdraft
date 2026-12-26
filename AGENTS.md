@@ -1,3 +1,55 @@
+# RecDraft
+
+Live draft boards for rec leagues (Next.js 16, Supabase, Vercel), live at recdraft.app.
+
+## Where to look
+
+| For | Read |
+|---|---|
+| What the app does, by topic | [SPEC.md](SPEC.md) |
+| Anything on the draft board, picks, or what the board loads | [PERFORMANCE.md](PERFORMANCE.md) first |
+| Open work, finished work | [TODO.md](TODO.md), [docs/done.md](docs/done.md) |
+| Setup and hosting | [README.md](README.md) |
+
+These folders have rules of their own in a `CLAUDE.md`. Read it before changing anything in them (Claude Code loads it
+by itself): `supabase/`, `src/lib/draft/`, `src/app/[league]/[season]/`.
+
+## Checks
+
+Run all of these before calling work done:
+
+```
+npx prettier --print-width 140 --write <changed .ts/.tsx files>
+npm run -s typecheck
+npm run -s lint
+npx vitest run
+```
+
+## Rules
+
+- **Pushing to `main` deploys the site and applies new migrations.** Never push there during a live draft or demo.
+- **Check permissions on the server** in every server action and route: who is signed in, and whether they may touch
+  this record. Check input there too (type, length, range, and that ids belong to the league).
+- **Contact info is never public.** Admins see it all; captains only after lock, and only what the league's settings
+  allow (see [Players](docs/spec/leagues-and-players.md#players)). Don't send it to the browser for anyone else, not
+  even in props.
+- **Captain links (`/c/<token>`) stay captain-only** and never sign anyone in as an admin.
+- **The Supabase secret key stays server-only.**
+- **Saves that can race** (two people at once, retries, double taps) check the current state in the same transaction
+  or a conditional update.
+- **Reuse `src/components/` and the helpers in `src/lib/`** before adding new ones. No new dependencies unless asked.
+- **Components stay on the server** unless they need state, effects or browser APIs.
+- **Accessibility:** real buttons and labels, keyboard access, visible focus, alt text.
+- **A failing test may be a real bug.** Don't weaken it to get it passing.
+- **No load tests against recdraft.app** unless Mike asks, and never during a live draft.
+- **Made-up names only** in tests, examples and docs.
+
+## Keeping these docs right
+
+- When a decision or behavior changes, update its file in the same commit as the code.
+- Write each rule in one place and link to it.
+- If the same mistake happens twice, add a test or lint check for it, or else a rule where it would have been seen.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
