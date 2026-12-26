@@ -1,13 +1,18 @@
+const bare = (origin: string) => origin.replace("://www.", "://");
+
 /**
  * Where to send someone after a login link. Accepts a path ("/bvla/admin") or a
  * full URL on this same site (Supabase passes {{ .RedirectTo }} as a full URL);
- * anything else falls back, so links can't redirect off-site.
+ * anything else falls back, so links can't redirect off-site. With or without www is the same site:
+ * emails link to recdraft.app, which forwards to www.recdraft.app.
  */
 export function safeNext(next: string | null, origin: string, fallback = "/admin"): string {
   if (!next) return fallback;
   try {
     const url = new URL(next, origin);
-    return url.origin === origin ? `${url.pathname}${url.search}` : fallback;
+    const path = `${url.pathname}${url.search}`;
+    // Only a path: "/.//evil.com" normalizes to "//evil.com", which a browser reads as another site
+    return bare(url.origin) === bare(origin) && /^\/(?![\/\\])/.test(path) ? path : fallback;
   } catch {
     return fallback;
   }

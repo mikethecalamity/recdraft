@@ -43,15 +43,21 @@ export function parseCsv(text: string): string[][] {
     rows.push(row);
   }
   // Drop fully blank lines
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
+  return rows.filter((r) => r.some((cell) => cell.trim() !== "")).map((r) => r.map(unguardCell));
 }
+
+/** Undo toCsv's formula guard: one leading quote before =, +, -, @, tab or CR (or before another such quote). */
+const unguardCell = (s: string) => (/^''*[=+\-@\t\r]/.test(s) && s.startsWith("'") ? s.slice(1) : s);
 
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   return rows
     .map((row) =>
       row
         .map((cell) => {
-          const s = cell == null ? "" : String(cell);
+          let s = cell == null ? "" : String(cell);
+          // Spreadsheet formula injection: a leading quote makes Excel/Sheets read it as text (numbers and phones are left alone)
+          // A value that already starts with that quote gets one more, so the import's unguardCell gives it back unchanged
+          if ((/^[=+\-@\t\r]/.test(s) && !/^(\+[\d\s().-]+|-\d+(\.\d+)?)$/.test(s)) || /^'+[=+\-@\t\r]/.test(s)) s = `'${s}`;
           return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
         })
         .join(","),
