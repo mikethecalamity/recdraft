@@ -260,7 +260,7 @@ function PersonalSection({
                     )}
                     {m.trusted && (
                       <span className="ml-1.5 text-xs text-emerald-700 dark:text-emerald-400" title="Trusted: counts fully toward xRank">
-                        ✔ Trusted
+                        ✓ Trusted
                       </span>
                     )}
                   </span>

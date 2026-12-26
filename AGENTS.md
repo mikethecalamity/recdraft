@@ -40,7 +40,7 @@ npx vitest run
 - **Reuse `src/components/` and the helpers in `src/lib/`** before adding new ones. No new dependencies unless asked.
 - **Components stay on the server** unless they need state, effects or browser APIs.
 - **Icons are outlines** from `src/components/icon.tsx`, never emoji (Mike, Dec 26). It's the same file in RecGames: change both. Labels are
-  in sentence case, not capitals.
+  in sentence case, not capitals, except small badges (INACTIVE, FINAL).
 - **Accessibility:** real buttons and labels, keyboard access, visible focus, alt text.
 - **A failing test may be a real bug.** Don't weaken it to get it passing.
 - **No load tests against recdraft.app** unless Mike asks, and never during a live draft.

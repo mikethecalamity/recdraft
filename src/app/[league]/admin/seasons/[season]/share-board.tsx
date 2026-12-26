@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { emailBoardLink, getBoardLink, resetBoardLink } from "../board-actions";
 
@@ -35,7 +36,7 @@ export function ShareBoard({ leagueSlug, seasonSlug }: { leagueSlug: string; sea
   if (!open) {
     return (
       <button type="button" onClick={show} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-        Share board ⤴
+        Share board <Icon name="share" />
       </button>
     );
   }

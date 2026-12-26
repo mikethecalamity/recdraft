@@ -145,13 +145,13 @@ function Cell({
       <span className="absolute right-1 top-0.5 flex items-center gap-1 text-[11px] leading-tight">
         {cell.marker ? (
           <span title={cell.marker === "captain" ? "Captain" : dealWith} className="text-xs">
-            {cell.marker === "captain" ? <span className="text-amber-500">★</span> : <Icon name="link" label="Package deal" />}
+            {cell.marker === "captain" ? <span className="text-amber-500">★</span> : <Icon name="link" label={dealWith} />}
           </span>
         ) : (
           <>
             {player.partner ? (
               <span title={`Package deal with ${player.partner}`} className="text-xs">
-                <Icon name="link" label="Package deal" />
+                <Icon name="link" label={`Package deal with ${player.partner}`} />
               </span>
             ) : (
               <span className="text-neutral-500">#{cell.overall}</span>

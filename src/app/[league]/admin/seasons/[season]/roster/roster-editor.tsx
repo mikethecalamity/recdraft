@@ -346,7 +346,7 @@ export function RosterEditor({
                     aria-expanded={linking === r.id}
                     title="Add a package deal"
                     className={`shrink-0 rounded-md px-1.5 py-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
-                      linking === r.id || links[r.id]?.length ? "" : "opacity-40 grayscale"
+                      linking === r.id || links[r.id]?.length ? "" : "opacity-40"
                     }`}
                   >
                     <Icon name="link" label="Package deal" />

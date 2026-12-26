@@ -168,7 +168,7 @@ export function PlayerTrend({
                         <span className="block text-lg leading-none text-amber-500 drop-shadow">{first(p.h) ? "☆" : "★"}</span>
                       ) : deal(p.h) ? (
                         <span className="block text-base leading-none drop-shadow">
-                          <Icon name="link" />
+                          <Icon name="link" label="Package deal" />
                         </span>
                       ) : (
                         <span

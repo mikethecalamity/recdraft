@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState, useTransition } from "react";
 
 /** Share: a read-only link (the phone's share sheet; copied on a computer) */
@@ -35,7 +36,7 @@ export function ShareMock({ onShare }: { onShare: () => Promise<{ link?: string;
         title="A read-only link anyone can open"
         className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
       >
-        Share ⤴
+        Share <Icon name="share" />
       </button>
       {note && <span className="text-xs text-neutral-500">{note}</span>}
     </span>

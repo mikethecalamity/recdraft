@@ -412,7 +412,11 @@ function Card({ title, note, corner, children }: { title: string; note?: string;
           <h3 className="font-semibold">{title}</h3>
           {corner}
         </div>
-        {note && <p className="text-xs text-neutral-500">{typeof note === "string" ? <WithIcons text={note} /> : note}</p>}
+        {note && (
+          <p className="text-xs text-neutral-500">
+            <WithIcons text={note} />
+          </p>
+        )}
       </div>
       {children}
     </div>

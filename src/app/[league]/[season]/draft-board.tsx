@@ -694,7 +694,7 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
       )}
       {h.partner && (
         <span className="ml-1" title={`Package deal with ${h.partner}`}>
-          <Icon name="link" label="Package deal" />
+          <Icon name="link" label={`Package deal with ${h.partner}`} />
         </span>
       )}
     </>
@@ -750,13 +750,13 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                               {c.marker === "captain" ? (
                                 <span className="text-amber-500">★</span>
                               ) : (
-                                <Icon name="link" label="Package deal" />
+                                <Icon name="link" label={dealTitle(data, c.teamId)} />
                               )}
                             </span>
                           )}
                           {!c.marker && p?.partner && (
                             <span className="ml-auto text-xs" title={`Package deal with ${p.partner}`}>
-                              <Icon name="link" label="Package deal" />
+                              <Icon name="link" label={`Package deal with ${p.partner}`} />
                             </span>
                           )}
                         </li>
@@ -797,7 +797,11 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           {players[l.playerId]?.name ?? "Captain"}
                         </button>
                         <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : dealTitle(data, l.teamId)}>
-                          {l.marker === "captain" ? <span className="text-amber-500">★</span> : <Icon name="link" label="Package deal" />}
+                          {l.marker === "captain" ? (
+                            <span className="text-amber-500">★</span>
+                          ) : (
+                            <Icon name="link" label={dealTitle(data, l.teamId)} />
+                          )}
                         </span>
                       </li>
                     ));

@@ -425,7 +425,7 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
           className={`absolute right-1 top-0.5 text-xs ${player.marker === "deal" ? "" : "text-amber-500"}`}
           title={player.marker === "deal" ? "Package deal (stays put)" : "Captain (stays put)"}
         >
-          {player.marker === "deal" ? <Icon name="link" label="Package deal" /> : "★"}
+          {player.marker === "deal" ? <Icon name="link" label="Package deal (stays put)" /> : "★"}
         </span>
       )}
       {/* Pick number in the corner once they're on the board (like the live board) */}

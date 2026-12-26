@@ -12,7 +12,7 @@ a place and scrolling boxes hold the extras.
   for, biggest risers/drops (consecutive seasons)
 - Captains: most championships as captain, most times captain, favorite picks (🔗 when mostly
   package deals), winning draft spot
-- Rounds: who's been taken in each round most, with % of their drafts; ▶ shows the rest
+- Rounds: who's been taken in each round most, with % of their drafts; the arrow shows the rest
 - League: new vs returning players, best and winning duos, winning trios/quartets
 - Positions: who goes early adjusted for roster mix (heat map), how fast each position
   disappears, first and last of each position, when teams take their first of each position

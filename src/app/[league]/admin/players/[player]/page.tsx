@@ -213,7 +213,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
                   )}
                   {partner && (
                     <span className="ml-1" title={`Package deal with ${partner}`}>
-                      <Icon name="link" label="Package deal" />
+                      <Icon name="link" label={`Package deal with ${partner}`} />
                     </span>
                   )}
                 </li>

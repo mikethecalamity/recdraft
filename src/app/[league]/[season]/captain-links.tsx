@@ -273,7 +273,7 @@ export function CaptainLinks({
   );
 }
 
-/** "Send captain links ✉" on the season's admin page: opens the same pop-up right there. */
+/** "Send captain links" on the season's admin page: opens the same pop-up right there. */
 export function SendCaptainLinks(props: Omit<Parameters<typeof CaptainLinks>[0], "onClose">) {
   const [open, setOpen] = useState(false);
   return (

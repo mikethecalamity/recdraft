@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useUndoLater } from "@/components/undo-later";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -128,7 +129,8 @@ export function PersonalMockActions({
           className="absolute right-0 top-full z-20 mt-1 w-60 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
         >
           <button type="button" role="menuitem" className={item} onClick={() => run(share)}>
-            Share ⤴<span className="block text-xs text-neutral-500">A read-only link anyone can open</span>
+            Share <Icon name="share" />
+            <span className="block text-xs text-neutral-500">A read-only link anyone can open</span>
           </button>
           {resendable && open && (
             <button
