@@ -96,5 +96,12 @@ Vercel's own numbers for Dec 10-26 (functions + proxy; they add up to 2.4 of the
 - **Roster image (Dec 26):** it was drawn again on every request (about 3.3 s of CPU each on Vercel), and leagues can embed it
   on their own sites. Now it's drawn once and kept for up to 30 days, or until something on it changes. On a local build, repeat requests took
   about 10 ms or less.
+- **Drawing the roster image (Dec 26):** 12.5 s of CPU down to 0.42 s (average of 3 runs each, 12 teams of 12, same picture). That's
+  on a test machine about 4 times slower than Vercel, where the old drawing took about 3.3 s. Every team card was clipped
+  (`overflow: hidden`), which put a full-page mask on each line of text. Now only cards with text that might not fit are clipped.
+- **No 10x on the live board (Dec 26).** Tested on a local production build with a made-up 12 × 12 draft:
+  - A reload takes about 24 ms of CPU for a visitor and 32 ms for a captain. Next.js alone takes about 15 ms for any page.
+  - After a pick, each screen makes 3 requests and runs about 90 ms of script on a phone-speed processor, using 7-9 MB of memory.
+  - Players' past seasons are two thirds of the data in a reload (before compression). Leaving them out would save only 4-11% of the CPU.
 
 Still to do: compare Vercel's numbers again a few days after these changes go live.

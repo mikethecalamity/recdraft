@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRosterSheet, TEAM_COLORS, textOn } from "./roster-sheet";
+import { buildRosterSheet, mayOverflow, TEAM_COLORS, textOn } from "./roster-sheet";
 
 const names: Record<string, string> = { c1: "Nate Mensch", a: "zed Young", b: "Amy Fox", c: "Bo Diaz", c2: "Ashley Nelson", d: "Cy Ray" };
 const sheet = buildRosterSheet({
@@ -35,5 +35,16 @@ describe("buildRosterSheet", () => {
   it("picks readable text colors", () => {
     expect(textOn("#F4D58D")).toBe("#111111");
     expect(textOn("#3D405B")).toBe("#ffffff");
+  });
+  it("clips only cards with text that might not fit (4 cards across: 355 wide)", () => {
+    const card = (over: object) => mayOverflow({ ...sheet[0], ...over }, 355);
+    expect(card({})).toBe(false);
+    expect(card({ captain: "Samantha Featherstone", captainPosition: "Setter" })).toBe(false);
+    expect(card({ captain: "SAMANTHA FEATHERSTONE", captainPosition: "Setter" })).toBe(true);
+    expect(card({ captain: "Featherstonehaughsmith", captainPosition: "Setter" })).toBe(false);
+    expect(card({ captain: "Featherstonehaughsmith", captainPosition: null })).toBe(true);
+    expect(card({ groups: [{ position: null, color: null, players: ["Alexandria Featherstone-Montgomery"] }] })).toBe(true);
+    expect(card({ name: "The Extremely Long Team Name That Goes On" })).toBe(true);
+    expect(card({ name: "Supercalifragilisticexpialidocious" })).toBe(true);
   });
 });

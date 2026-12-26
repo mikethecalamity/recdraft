@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
-import type { SheetTeam } from "./roster-sheet";
+import { mayOverflow, type SheetTeam } from "./roster-sheet";
 
 // Geist (SIL Open Font License, assets/fonts/Geist-LICENSE.txt), read once
 const fonts = Promise.all(
@@ -36,7 +36,7 @@ function cardHeight(team: SheetTeam, cardWidth: number): number {
 }
 
 /**
- * The roster sheet as a PNG, drawn once (about 3 seconds of CPU) and then kept for up to 30 days. It's kept by exactly
+ * The roster sheet as a PNG, drawn once and then kept for up to 30 days. It's kept by exactly
  * what's on it, so any change draws a new one (except a new font file: change this code too). Callers check who may see
  * the rosters before asking.
  */
@@ -87,7 +87,7 @@ async function rosterImage(title: string, subtitle: string, teams: SheetTeam[]):
                 flexDirection: "column",
                 border: "3px solid #111",
                 borderRadius: 8,
-                overflow: "hidden",
+                overflow: mayOverflow(t, cardWidth) ? "hidden" : "visible",
                 background: "#fff",
               }}
             >
@@ -103,6 +103,8 @@ async function rosterImage(title: string, subtitle: string, teams: SheetTeam[]):
                   fontSize: 28,
                   fontWeight: 700,
                   borderBottom: "3px solid #111",
+                  borderTopLeftRadius: 5,
+                  borderTopRightRadius: 5,
                 }}
               >
                 {t.name}
