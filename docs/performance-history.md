@@ -78,3 +78,20 @@ board and 20 viewers coming and going (about 34 screens), captains and viewers b
 - **Captain links:** returning captains skip the account-creation call (it ran on every link, up to 3.5s when
   the database was slow), lookups run side by side, the visit is logged after the answer, and the "already
   signed in?" check uses the session token instead of a call to Supabase.
+
+## Server CPU on Vercel (Dec 2026)
+
+RecDraft and RecGames share one Vercel account, which passed the free plan's 4 hours of Active CPU on Dec 25. From
+Vercel's own numbers for Dec 10-26 (functions + proxy; they add up to 2.4 of the 4.1 hours billed, the rest is unexplained):
+
+- **RecDraft 1.93 h, RecGames 0.48 h.** About 95% of RecDraft's was Dec 12-20, the big draft tests, mostly before the
+  board was made lighter. A full test draft day cost 0.50 h on Dec 16 and 0.18 h on Dec 20. A quiet day costs about 44 s.
+- **Footer links loaded ahead: about a third of RecDraft's total.** Over 99% of the requests for About, FAQ and Terms were
+  the browser loading them ahead, not visits. Changed: on a local build, opening a page
+  went from 15 loads ahead to 2.
+- **One bot asking for `/wp-admin/install.php`: about 40% of a quiet day**, since each try built a board page (~230 ms) to
+  say "not found". Changed: the proxy answers 404 for `.php`.
+- **Already fine:** `/api/version` always comes from Vercel's cache. There are no database timers.
+- **Tried and dropped:** skipping the proxy's session check for signed-out visitors (2.25 to 2.00 ms, within the noise).
+
+Still to do: compare Vercel's numbers again a few days after these changes go live.

@@ -1,12 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { timedFetch } from "@/lib/supabase/timed-fetch";
+import { timedFetch } from "./lib/supabase/timed-fetch";
 
 /**
  * Keeps the Supabase login session fresh on every request so Server Components
  * always see a valid user. Authorization itself happens in src/lib/auth.ts.
  */
 export async function proxy(request: NextRequest) {
+  // Bots looking for WordPress and the like: no page here ends in .php, so don't build one to say so
+  if (request.nextUrl.pathname.endsWith(".php")) return new NextResponse(null, { status: 404 });
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
