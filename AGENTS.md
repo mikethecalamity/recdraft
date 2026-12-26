@@ -14,6 +14,11 @@ Live draft boards for rec leagues (Next.js 16, Supabase, Vercel), live at recdra
 These folders have rules of their own in a `CLAUDE.md`. Read it before changing anything in them (Claude Code loads it
 by itself): `supabase/`, `src/lib/draft/`, `src/app/[league]/[season]/`.
 
+If `codegraph` is installed (`.codegraph/` is there), use it before changing shared code: `codegraph impact <name>` shows what a
+change reaches, `codegraph affected <file>` which tests to run. It updates itself at the end of every turn
+(`.claude/settings.json`); after changing code in the same turn, run `codegraph sync -q` first. It doesn't know the SQL in
+`supabase/`, and for "how does this work" plain search finds more.
+
 ## Checks
 
 Run all of these before calling work done:

@@ -24,4 +24,4 @@ Part of the [product spec](../../SPEC.md).
 
 - League mock: admins (or anyone sent a guest link `/m/<token>`, by email or text) arrange a
   full mock board by dragging; editable until the draft starts, then shown as a tab
-- Captains get their own private mock (My mock), optionally starting from the league's
+- Captains get their own private mock (My mock)

@@ -51,7 +51,7 @@ hour. To invite admins and send captains their links, connect an email provider
 (e.g. Resend, Brevo) under Authentication → SMTP Settings.
 
 Invites still work without email: an invited address is added as an admin the
-first time that person signs up or logs in with it.
+first time that person logs in with it, once Supabase shows the address as confirmed.
 
 ## Site admin (you, running the site)
 
