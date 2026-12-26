@@ -10,11 +10,13 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
  * (a fresh one-time login made and used right here) and opens the season's board,
  * whatever stage it's in. After that it just opens the board to look back on.
  */
-export async function GET(_: NextRequest, { params }: RouteContext<"/c/[token]">) {
+export async function GET(request: NextRequest, { params }: RouteContext<"/c/[token]">) {
   const { token } = await params;
   const origin = await siteOrigin();
   const home = NextResponse.redirect(new URL("/?link=invalid", origin));
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return home;
+  // Only a link someone opened, not one a page loads as a picture (as in /auth/confirm)
+  if ((request.headers.get("sec-fetch-dest") ?? "document") !== "document") return home;
 
   const db = createAdminClient();
   // seasons!teams_season_id_fkey: seasons.champion_team_id is a second link between the two tables
