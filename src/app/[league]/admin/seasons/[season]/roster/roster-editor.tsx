@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { PickerSheet } from "@/components/picker-sheet";
 import { ChipGroup } from "@/components/chip-group";
 
@@ -283,7 +284,7 @@ export function RosterEditor({
       {locked && !editable && <p className="text-sm text-amber-700 dark:text-amber-400">The draft has started, so the roster is locked.</p>}
       {locked && editable && (
         <p className="text-sm text-neutral-500">
-          This season was imported, so the roster is locked. Tap 🔗 next to a player to add a package deal.
+          This season was imported, so the roster is locked. Tap <Icon name="link" /> next to a player to add a package deal.
         </p>
       )}
 
@@ -348,7 +349,7 @@ export function RosterEditor({
                       linking === r.id || links[r.id]?.length ? "" : "opacity-40 grayscale"
                     }`}
                   >
-                    🔗
+                    <Icon name="link" label="Package deal" />
                   </button>
                 )}
                 {r.needsContact && !r.included && (
@@ -458,7 +459,9 @@ export function RosterEditor({
 function DealLine({ text, onRemove }: { text: string; onRemove?: () => void }) {
   return (
     <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
-      <span aria-hidden>🔗</span>
+      <span aria-hidden>
+        <Icon name="link" />
+      </span>
       <span className="truncate">{text}</span>
       {onRemove && (
         <button

@@ -1,5 +1,6 @@
 "use client";
 
+import { WithIcons } from "@/components/trophy";
 import { SponsorModeCards } from "../../season-sponsors";
 import type { SponsorsMode } from "@/lib/types";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -263,7 +264,7 @@ export function ImportSeason({ leagueSlug, baseUrl, currentYear }: { leagueSlug:
                     <div>
                       <p className="font-medium">Package deals</p>
                       <p className="text-neutral-600 dark:text-neutral-300">
-                        {preview.packageDeals.map(([a, b]) => `${a} 🔗 ${b}`).join(" · ")}
+                        <WithIcons text={preview.packageDeals.map(([a, b]) => `${a} 🔗 ${b}`).join(" · ")} />
                       </p>
                     </div>
                   )}

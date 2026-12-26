@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "@/components/icon";
 import type { Metadata } from "next";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
@@ -74,20 +75,24 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
               {displayUrl(league.homepage_url)} ↗
             </a>
           )}
-          {league.is_private && <span className="text-amber-700 dark:text-amber-400">🔒 Private: only admins can see this league</span>}
+          {league.is_private && (
+            <span className="text-amber-700 dark:text-amber-400">
+              <Icon name="lock" /> Private: only admins can see this league
+            </span>
+          )}
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Tile href={`/${league.slug}/admin/admins`} title="Admins" icon="🔑">
+        <Tile href={`/${league.slug}/admin/admins`} title="Admins" icon="admins">
           {adminCount ?? 1} admin{adminCount === 1 ? "" : "s"} · you&apos;re {role === "owner" ? "an owner" : "an admin"}
         </Tile>
-        <Tile href={`/${league.slug}/admin/settings`} title="Settings" icon="⚙️">
+        <Tile href={`/${league.slug}/admin/settings`} title="Settings" icon="settings">
           {settingsSummary}
         </Tile>
         <Tile
           href={`/${league.slug}/admin/players`}
           title="Players"
-          icon="👥"
+          icon="people"
           warning={duplicates ? `${duplicates} possible duplicate${duplicates === 1 ? "" : "s"} to check in Merge & fix` : undefined}
         >
           {playerCount ? `${playerCount} players` : "Add your players and their info"}
@@ -99,10 +104,10 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
           )}
         </Tile>
         {/* Just a summary: new seasons are added from "+ New season" in the list below */}
-        <Tile href={`/${league.slug}/analytics`} title="Analytics" icon="📊">
+        <Tile href={`/${league.slug}/analytics`} title="Analytics" icon="analytics">
           Records, champions and trends from your drafts
         </Tile>
-        <Tile href={`/${league.slug}/admin/activity`} title="Activity" icon="📈">
+        <Tile href={`/${league.slug}/admin/activity`} title="Activity" icon="activity">
           Who&apos;s using the league: views, sign-ins and picks
         </Tile>
       </div>
@@ -121,9 +126,9 @@ function Tile({
 }: {
   href?: string;
   title: string;
-  icon: string;
+  icon: IconName;
   soon?: boolean;
-  /** Shows a yellow ⚠ with this as its tooltip */
+  /** Shows a yellow warning sign with this as its tooltip */
   warning?: string;
   children: ReactNode;
 }) {
@@ -131,19 +136,11 @@ function Tile({
     <>
       <span className="flex items-center justify-between">
         <span className="text-lg font-semibold">
-          <span aria-hidden className="mr-2">
-            {icon}
-          </span>
+          <Icon name={icon} className="mr-2.5 text-neutral-500" />
           {title}
         </span>
         {soon && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-500 dark:bg-neutral-800">Next up</span>}
-        {warning && (
-          <span title={warning} aria-label={warning} className="text-amber-500">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden>
-              <path d="M12 2.5c.6 0 1.1.3 1.4.8l9 15.6c.6 1-.2 2.3-1.4 2.3H3c-1.2 0-2-1.3-1.4-2.3l9-15.6c.3-.5.8-.8 1.4-.8Zm0 6c-.6 0-1 .4-1 1v4.8c0 .6.4 1 1 1s1-.4 1-1V9.5c0-.6-.4-1-1-1Zm0 8.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z" />
-            </svg>
-          </span>
-        )}
+        {warning && <Icon name="warning" title={warning} className="text-xl text-amber-500" />}
       </span>
       <span className="mt-2 block text-sm text-neutral-500">{children}</span>
     </>

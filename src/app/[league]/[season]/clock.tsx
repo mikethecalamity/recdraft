@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { BoardData } from "@/lib/board-data";
@@ -57,7 +58,7 @@ export function DraftClock({ data }: { data: BoardData }) {
     if (!viewer.isAdmin) {
       return clock.held ? (
         <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
-          ⏸ Paused
+          <Icon name="pause" /> Paused
         </span>
       ) : null;
     }
@@ -73,7 +74,16 @@ export function DraftClock({ data }: { data: BoardData }) {
               : "border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
           }`}
         >
-          {busy || (clock.held ? "▶ Resume picks" : "⏸ Pause picks")}
+          {busy ||
+            (clock.held ? (
+              <>
+                <Icon name="play" /> Resume picks
+              </>
+            ) : (
+              <>
+                <Icon name="pause" /> Pause picks
+              </>
+            ))}
         </button>
         {clock.held && <span className="text-xs text-neutral-500">Captains can&apos;t pick until you resume</span>}
         {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
@@ -93,7 +103,11 @@ export function DraftClock({ data }: { data: BoardData }) {
           onClick={() => run("Starting…", () => startClock(l, s))}
           className="rounded-xl bg-emerald-600 px-5 py-2.5 text-base font-bold text-white shadow hover:bg-emerald-700 disabled:opacity-50"
         >
-          {busy || "▶ Start"}
+          {busy || (
+            <>
+              <Icon name="play" /> Start
+            </>
+          )}
         </button>
         <span className="text-xs text-neutral-500">Starts the {pickSecondsLabel(clock.pickSeconds)} pick timer</span>
         {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
@@ -127,7 +141,7 @@ export function DraftClock({ data }: { data: BoardData }) {
       >
         {formatClock(remaining)}
       </div>
-      {paused && <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Paused</span>}
+      {paused && <span className="text-xs font-semibold text-neutral-500">Paused</span>}
       {viewer.isAdmin && (
         <div className="flex items-center gap-2">
           <button
@@ -138,7 +152,20 @@ export function DraftClock({ data }: { data: BoardData }) {
             }
             className="rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            {busy || (stopped ? "▶ Start" : paused ? "▶ Resume" : "⏸ Pause")}
+            {busy ||
+              (stopped ? (
+                <>
+                  <Icon name="play" /> Start
+                </>
+              ) : paused ? (
+                <>
+                  <Icon name="play" /> Resume
+                </>
+              ) : (
+                <>
+                  <Icon name="pause" /> Pause
+                </>
+              ))}
           </button>
           <select
             aria-label="Pick timer"

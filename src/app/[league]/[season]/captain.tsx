@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { CopyIcon } from "@/components/copy-icon";
 import {
   DndContext,
@@ -495,7 +496,7 @@ export function TeamSummary({
           <section key={group.id} className="space-y-1">
             {/* No headings when nobody has a position (e.g. positions are off) */}
             {(group.id !== "none" || byPosition.length > 1) && (
-              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-neutral-500">
                 {group.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: group.color }} aria-hidden />}
                 {group.name} <span className="font-normal">({group.ids.length})</span>
               </h3>
@@ -514,7 +515,7 @@ export function TeamSummary({
                         </span>
                       ) : markerOf.get(id) === "deal" ? (
                         <span className="ml-1" title="Package deal">
-                          🔗
+                          <Icon name="link" label="Package deal" />
                         </span>
                       ) : null}
                     </p>

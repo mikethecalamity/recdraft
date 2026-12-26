@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { setLeaguePrivate } from "./actions";
 
@@ -29,7 +30,15 @@ export function LeaguePrivacyButton({ slug, isPrivate }: { slug: string; isPriva
         onClick={toggle}
         className="rounded-lg border border-neutral-300 px-3 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
       >
-        {isPrivate ? "🌐 Make public" : "🔒 Make private"}
+        {isPrivate ? (
+          <>
+            <Icon name="public" /> Make public
+          </>
+        ) : (
+          <>
+            <Icon name="lock" /> Make private
+          </>
+        )}
       </button>
     </span>
   );

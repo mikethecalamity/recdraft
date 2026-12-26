@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useRef, useState } from "react";
 import { GuideVideo } from "@/components/guide-video";
 import { guide } from "@/lib/guides";
@@ -17,7 +18,7 @@ export function CaptainGuideLink() {
       title="Watch the captain guide"
       className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
     >
-      ▶ Guide
+      <Icon name="play" /> Guide
     </button>
   );
 }
@@ -108,7 +109,7 @@ export function CaptainGuide() {
               onClick={() => setOpen("play")}
               className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
             >
-              ▶ Watch the guide
+              <Icon name="play" /> Watch the guide
             </button>
           )}
         </div>

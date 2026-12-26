@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { Fragment, useState } from "react";
 import type { BoardData, BoardPlayer } from "@/lib/board-data";
 import { ListToggle, type MyList } from "./captain";
@@ -123,7 +124,7 @@ export function Players({
                     </span>
                     {c.marker && (
                       <span className="text-xs" title={c.marker === "captain" ? "Captain" : dealTitle(data, c.teamId)}>
-                        {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                        {c.marker === "captain" ? <span className="text-amber-500">★</span> : <Icon name="link" label="Package deal" />}
                       </span>
                     )}
                   </button>
@@ -223,7 +224,7 @@ export function Players({
                                     : dealTitle(data, teamOf.get(p.id) ?? data.locked.find((l) => l.playerId === p.id)?.teamId)
                                 }
                               >
-                                🔗
+                                <Icon name="link" label="Package deal" />
                               </span>
                             )}
                           </span>

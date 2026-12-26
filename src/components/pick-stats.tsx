@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import { formatPick, type Pick, type PickStats } from "@/lib/pick-stats";
 
 function Marker({ pick }: { pick: Pick }) {
@@ -10,7 +11,7 @@ function Marker({ pick }: { pick: Pick }) {
   if (pick.marker === "deal")
     return (
       <span className="ml-1" title="Package deal">
-        🔗
+        <Icon name="link" label="Package deal" />
       </span>
     );
   return null;

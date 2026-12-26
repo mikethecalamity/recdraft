@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { RangeSlider } from "@/components/range-slider";
@@ -125,8 +126,8 @@ export function AnalyticsExplorer({ data }: { data: AnalyticsData }) {
           <section className="space-y-3">
             <h2 className="text-xl font-bold">Player trends</h2>
             <p className="-mt-2 text-xs text-neutral-500">
-              Where a player went each season. Higher means picked earlier. ★ captain, 🔗 package deal, a hollow ring (or ☆) their first
-              season, and a trophy for a title.
+              Where a player went each season. Higher means picked earlier. ★ captain, <Icon name="link" /> package deal, a hollow ring (or
+              ☆) their first season, and a trophy for a title.
             </p>
             <div className="rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
               <PlayerTrend

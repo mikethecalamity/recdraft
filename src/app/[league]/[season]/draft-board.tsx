@@ -1,10 +1,11 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { SoundButton, usePickSound } from "@/components/pick-sound";
 import { useKeepAwake } from "@/lib/keep-awake";
 import { PrintRosters } from "@/components/print-rosters";
 import { pathForTab, type LinkableTab } from "@/lib/board-tabs";
-import { WithTrophies } from "@/components/trophy";
+import { WithIcons } from "@/components/trophy";
 import { PickStatsList } from "@/components/pick-stats";
 import { CopyIcon } from "@/components/copy-icon";
 import { useRouter } from "next/navigation";
@@ -291,14 +292,20 @@ export function DraftBoard({
               </p>
             ) : (
               <p className="flex items-center gap-2 font-semibold text-emerald-700 sm:justify-end dark:text-emerald-400">
-                {season.status === "locked" ? "🔒 Results locked" : "Draft complete"}
+                {season.status === "locked" ? (
+                  <>
+                    <Icon name="lock" /> Results locked
+                  </>
+                ) : (
+                  "Draft complete"
+                )}
                 {data.viewer.isAdmin && season.status === "complete" && !season.archived && (
                   <button
                     type="button"
                     onClick={() => setLockDismissed(false)}
                     className="rounded-lg bg-emerald-600 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-700"
                   >
-                    🔒 Lock results
+                    <Icon name="lock" /> Lock results
                   </button>
                 )}
               </p>
@@ -447,7 +454,9 @@ export function DraftBoard({
             </span>
           ))}
           <span>★ Captain</span>
-          <span>🔗 Package deal</span>
+          <span>
+            <Icon name="link" /> Package deal
+          </span>
         </footer>
       )}
 
@@ -677,7 +686,7 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
     <>
       <span className="font-medium">{h.season}</span>
       <span className="text-neutral-500"> · </span>
-      <WithTrophies text={parts.join(" · ")} />
+      <WithIcons text={parts.join(" · ")} />
       {h.wasCaptain && (
         <span className="ml-1 text-amber-500" title="Captain">
           ★
@@ -685,7 +694,7 @@ function HistoryLine({ h }: { h: BoardPlayer["history"][number] }) {
       )}
       {h.partner && (
         <span className="ml-1" title={`Package deal with ${h.partner}`}>
-          🔗
+          <Icon name="link" label="Package deal" />
         </span>
       )}
     </>
@@ -738,12 +747,16 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           )}
                           {c.marker && (
                             <span className="ml-auto text-xs" title={c.marker === "captain" ? "Captain" : dealTitle(data, c.teamId)}>
-                              {c.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                              {c.marker === "captain" ? (
+                                <span className="text-amber-500">★</span>
+                              ) : (
+                                <Icon name="link" label="Package deal" />
+                              )}
                             </span>
                           )}
                           {!c.marker && p?.partner && (
                             <span className="ml-auto text-xs" title={`Package deal with ${p.partner}`}>
-                              🔗
+                              <Icon name="link" label="Package deal" />
                             </span>
                           )}
                         </li>
@@ -784,7 +797,7 @@ function Teams({ data, colorOf, onOpen }: { data: BoardData; colorOf: ColorOf; o
                           {players[l.playerId]?.name ?? "Captain"}
                         </button>
                         <span className="ml-auto text-xs" title={l.marker === "captain" ? "Captain" : dealTitle(data, l.teamId)}>
-                          {l.marker === "captain" ? <span className="text-amber-500">★</span> : "🔗"}
+                          {l.marker === "captain" ? <span className="text-amber-500">★</span> : <Icon name="link" label="Package deal" />}
                         </span>
                       </li>
                     ));
@@ -1006,7 +1019,9 @@ function ViewerBanner({
     >
       <p className="text-sm">
         {paused ? (
-          <span className="font-semibold">⏸ The draft is paused. You&apos;re up as soon as it resumes.</span>
+          <span className="font-semibold">
+            <Icon name="pause" /> The draft is paused. You&apos;re up as soon as it resumes.
+          </span>
         ) : mine ? (
           <span className="text-base font-bold">You&apos;re on the clock! Tap a player to draft them.</span>
         ) : canPick ? (
@@ -1119,7 +1134,7 @@ function TradeHistory({ data, onOpen }: { data: BoardData; onOpen: (id: string) 
   );
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Trades ({data.tradeHistory.length})</h2>
+      <h2 className="text-sm font-semibold text-neutral-500">Trades ({data.tradeHistory.length})</h2>
       <ul className="space-y-2">
         {data.tradeHistory.map((t) => (
           <li key={t.id} className="rounded-xl border border-neutral-200 px-4 py-3 text-sm dark:border-neutral-800">

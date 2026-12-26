@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useMemo } from "react";
 import type { BoardData } from "@/lib/board-data";
 import type { MyList } from "./captain";
@@ -109,7 +110,7 @@ export function UndraftedStrip({
                             </span>
                           ) : (
                             <span className="text-xs" title={dealTitle(data, lockedIn.get(p.id)!.teamId)}>
-                              🔗
+                              <Icon name="link" label="Package deal" />
                             </span>
                           )}
                           <span className="ml-auto shrink-0 pl-1 text-xs text-neutral-500">(Round {lockedIn.get(p.id)!.round})</span>
@@ -119,7 +120,7 @@ export function UndraftedStrip({
                         <span className="flex items-center gap-1">
                           <span className="truncate">{p.name}</span>
                           <span className="text-xs" title={`Package deal with ${p.partner}`}>
-                            🔗
+                            <Icon name="link" label="Package deal" />
                           </span>
                         </span>
                       ) : (

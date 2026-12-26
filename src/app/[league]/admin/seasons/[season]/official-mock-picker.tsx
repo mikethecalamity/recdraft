@@ -51,7 +51,7 @@ export function OfficialMockPicker({
           role="menu"
           className="absolute left-0 top-full z-20 mt-1 w-64 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
         >
-          <p className="px-3 pb-1 pt-1.5 text-xs font-medium uppercase tracking-wide text-neutral-500">Official mock draft</p>
+          <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-neutral-500">Official mock draft</p>
           {mocks.map((m) => {
             const current = m.id === currentId;
             return (

@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import type { Metadata } from "next";
 import { PrintRosters } from "@/components/print-rosters";
 import { latestLockedSeason } from "@/lib/latest-season";
@@ -78,7 +79,7 @@ async function LeagueBoards({ params }: { params: PageProps<"/[league]">["params
           href={`/${league.slug}/analytics`}
           className="mr-4 text-sm font-medium text-emerald-700 hover:underline dark:text-emerald-400"
         >
-          📊 Analytics
+          <Icon name="analytics" /> Analytics
         </Link>
         {latestLocked && (
           <span className="mr-4 text-sm font-medium">

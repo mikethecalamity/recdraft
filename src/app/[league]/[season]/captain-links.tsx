@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useEffect, useState } from "react";
 import type { BoardData } from "@/lib/board-data";
 import type { TextingStatus } from "@/lib/sms";
@@ -278,7 +279,7 @@ export function SendCaptainLinks(props: Omit<Parameters<typeof CaptainLinks>[0],
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
-        Send captain links ✉
+        Send captain links <Icon name="mail" />
       </button>
       {open && <CaptainLinks {...props} onClose={() => setOpen(false)} />}
     </>

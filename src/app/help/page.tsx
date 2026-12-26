@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import Link from "next/link";
 import { pageMeta } from "@/lib/seo";
 import { Page } from "@/components/ui";
@@ -27,7 +28,9 @@ export default function HelpPage() {
                 className={`shrink-0 rounded-md object-cover ${g.landscape ? "h-[72px] w-32" : "h-24 w-[54px]"}`}
               />
               <span className="space-y-1">
-                <span className="block font-semibold">▶ {g.title}</span>
+                <span className="block font-semibold">
+                  <Icon name="play" /> {g.title}
+                </span>
                 <span className="block text-sm text-neutral-500">{g.description}</span>
                 <span className="block text-xs text-neutral-400">
                   {g.minutes} minute{g.minutes === 1 ? "" : "s"}

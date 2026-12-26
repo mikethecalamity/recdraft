@@ -1,5 +1,6 @@
+import { Icon } from "@/components/icon";
 import type { Metadata } from "next";
-import { WithTrophies } from "@/components/trophy";
+import { WithIcons } from "@/components/trophy";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { notFound, redirect } from "next/navigation";
@@ -204,7 +205,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
                 >
                   <span className="font-medium">{season.name}</span>
                   <span className="text-neutral-500"> · </span>
-                  <WithTrophies text={parts.join(" · ")} />
+                  <WithIcons text={parts.join(" · ")} />
                   {h.is_captain && (
                     <span className="ml-1 text-amber-500" title="Captain">
                       ★
@@ -212,7 +213,7 @@ async function PlayerDetails({ params }: { params: PageProps<"/[league]/admin/pl
                   )}
                   {partner && (
                     <span className="ml-1" title={`Package deal with ${partner}`}>
-                      🔗
+                      <Icon name="link" label="Package deal" />
                     </span>
                   )}
                 </li>

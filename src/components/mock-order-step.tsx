@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState } from "react";
 import { shuffleDraftSlotsWithin } from "@/lib/draft";
 import { randomOrder } from "@/lib/mock-editor-logic";
@@ -39,7 +40,9 @@ export function OrderStep({
               onClick={() => choose("start", startFrom.use)}
               className={`rounded-xl border border-emerald-500 p-4 text-left hover:bg-emerald-50 sm:col-span-2 dark:hover:bg-emerald-950/40${lit("start")}`}
             >
-              <span className="block font-semibold">📋 {startFrom.label}</span>
+              <span className="block font-semibold">
+                <Icon name="template" /> {startFrom.label}
+              </span>
               <span className="text-sm text-neutral-500">Same order and picks, then change whatever you like</span>
             </button>
           )}
@@ -48,7 +51,9 @@ export function OrderStep({
             onClick={() => choose("shuffle", () => onDone(randomOrder(teams)))}
             className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("shuffle")}`}
           >
-            <span className="block font-semibold">🎲 Random</span>
+            <span className="block font-semibold">
+              <Icon name="random" /> Random
+            </span>
             <span className="text-sm text-neutral-500">Random order</span>
           </button>
           <button
@@ -56,7 +61,9 @@ export function OrderStep({
             onClick={() => choose("fixed", () => setMode("fixed"))}
             className={`rounded-xl border border-neutral-300 p-4 text-left hover:border-emerald-500 hover:bg-emerald-50 dark:border-neutral-700 dark:hover:bg-emerald-950/40${lit("fixed")}`}
           >
-            <span className="block font-semibold">📌 Fixed</span>
+            <span className="block font-semibold">
+              <Icon name="pin" /> Fixed
+            </span>
             <span className="text-sm text-neutral-500">Tap teams in the order they pick</span>
           </button>
         </div>

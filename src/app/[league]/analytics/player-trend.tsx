@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useMemo, useState } from "react";
 import { PickerSheet } from "@/components/picker-sheet";
 import { Tip } from "@/components/tip";
@@ -166,7 +167,9 @@ export function PlayerTrend({
                       {p.h.isCaptain ? (
                         <span className="block text-lg leading-none text-amber-500 drop-shadow">{first(p.h) ? "☆" : "★"}</span>
                       ) : deal(p.h) ? (
-                        <span className="block text-base leading-none drop-shadow">🔗</span>
+                        <span className="block text-base leading-none drop-shadow">
+                          <Icon name="link" />
+                        </span>
                       ) : (
                         <span
                           className={`block h-3.5 w-3.5 rounded-full shadow ${

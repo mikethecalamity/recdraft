@@ -63,7 +63,7 @@ async function Leagues() {
     <>
       {drafts.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Your drafts</h2>
+          <h2 className="text-sm font-semibold text-neutral-500">Your drafts</h2>
           <ul className="space-y-2">
             {drafts.map((d) => (
               <li key={`${d.league}/${d.season}`}>

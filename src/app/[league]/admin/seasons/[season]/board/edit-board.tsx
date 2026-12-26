@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "@/components/board-editor";
 import { overallPick, spotKey, type BoardShape, type Placement } from "@/lib/board-edit";
@@ -63,7 +64,7 @@ export function EditBoard({
     <div className="space-y-4">
       <p className="-mt-2 text-sm text-neutral-500">
         Fix picks by tapping a player, then where they go: an open spot, another player to swap with, or Undrafted to take them off the
-        board. On a computer you can drag too. Captains and package deals (★ 🔗) stay put. Nothing changes until you save.
+        board. On a computer you can drag too. Captains and package deals (★ <Icon name="link" />) stay put. Nothing changes until you save.
       </p>
       <BoardEditor shape={shape} teams={teams} players={players} placement={placement} onChange={setPlacement} />
       {(empty.length > 0 || uneven.length > 0) && (

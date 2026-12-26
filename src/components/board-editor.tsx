@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useEffect, useRef, useState } from "react";
 import { movePlayer, occupants, overallPick, spotKey, type BoardShape, type Placement, type Spot } from "@/lib/board-edit";
@@ -424,7 +425,7 @@ export function ChipBody({ player, selected = false, pick }: { player: EditorPla
           className={`absolute right-1 top-0.5 text-xs ${player.marker === "deal" ? "" : "text-amber-500"}`}
           title={player.marker === "deal" ? "Package deal (stays put)" : "Captain (stays put)"}
         >
-          {player.marker === "deal" ? "🔗" : "★"}
+          {player.marker === "deal" ? <Icon name="link" label="Package deal" /> : "★"}
         </span>
       )}
       {/* Pick number in the corner once they're on the board (like the live board) */}
@@ -463,7 +464,7 @@ function TrayGrid({ groups, render }: { groups: { label: string | null; ids: str
           {shown.map((g) => (
             <div key={g.label ?? "all"} className="space-y-2">
               {g.label !== null && (
-                <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="pointer-events-none text-xs font-semibold text-neutral-500">
                   {g.label} <span className="font-normal">({g.ids.length})</span>
                 </p>
               )}
@@ -494,7 +495,7 @@ function TrayGrid({ groups, render }: { groups: { label: string | null; ids: str
               style={{ flex: `${cols.length} 1 0` }}
             >
               {g.label !== null && (
-                <p className="pointer-events-none text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                <p className="pointer-events-none text-xs font-semibold text-neutral-500">
                   {g.label} <span className="font-normal">({g.ids.length})</span>
                 </p>
               )}

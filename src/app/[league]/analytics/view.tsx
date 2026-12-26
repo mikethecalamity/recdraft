@@ -1,7 +1,8 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { Tip } from "@/components/tip";
-import { WithTrophies } from "@/components/trophy";
+import { WithIcons } from "@/components/trophy";
 import { useState, type ReactNode } from "react";
 import { rankTies, topDistinct, type Analytics, type Leader } from "@/lib/analytics";
 
@@ -183,7 +184,7 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
           className="flex w-14 shrink-0 items-center gap-1 font-semibold disabled:cursor-default"
         >
           <span className={`text-xs text-neutral-400 transition-transform ${open ? "rotate-90" : ""} ${rest.length ? "" : "invisible"}`}>
-            ▶
+            <Icon name="chevron" />
           </span>
           R{round.round}
         </button>
@@ -198,7 +199,7 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
                     leaders.length === 1 ? leaders[0].tip : leaders.flatMap((l) => [`${l.name}:`, ...(l.tip ?? []).map((t) => `  ${t}`)])
                   }
                 >
-                  <WithTrophies text={leaders[0].value} />
+                  <WithIcons text={leaders[0].value} />
                 </Tip>
               </span>
             </>
@@ -216,7 +217,7 @@ function RoundRow({ round, n }: { round: Analytics["rounds"][number]; n: number 
               <span className="min-w-0 flex-1">{l.name}</span>
               <span className="shrink-0 text-neutral-500 tabular-nums">
                 <Tip lines={l.tip}>
-                  <WithTrophies text={l.value} />
+                  <WithIcons text={l.value} />
                 </Tip>
               </span>
             </li>
@@ -411,7 +412,7 @@ function Card({ title, note, corner, children }: { title: string; note?: string;
           <h3 className="font-semibold">{title}</h3>
           {corner}
         </div>
-        {note && <p className="text-xs text-neutral-500">{note}</p>}
+        {note && <p className="text-xs text-neutral-500">{typeof note === "string" ? <WithIcons text={note} /> : note}</p>}
       </div>
       {children}
     </div>
@@ -451,7 +452,7 @@ function Board({
               onChange={(e) => setHideDeals(e.target.checked)}
               className="h-3 w-3 accent-emerald-600"
             />
-            Hide package deals 🔗
+            Hide package deals <Icon name="link" />
           </label>
         )
       }
@@ -467,19 +468,19 @@ function Board({
                   {l.name}
                   {l.chain && (
                     <span className="ml-1" title="Mostly package deals">
-                      🔗
+                      <Icon name="link" label="Package deal" />
                     </span>
                   )}
                 </span>
                 {l.detail && (
                   <span className="block text-xs text-neutral-500">
-                    <WithTrophies text={l.detail} />
+                    <WithIcons text={l.detail} />
                   </span>
                 )}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular-nums">
                 <Tip lines={l.tip}>
-                  <WithTrophies text={l.value} />
+                  <WithIcons text={l.value} />
                 </Tip>
               </span>
             </li>

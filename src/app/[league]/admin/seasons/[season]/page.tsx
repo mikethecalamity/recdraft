@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import { nameSortOf } from "@/lib/name-sort";
 import { PrintRosters } from "@/components/print-rosters";
 import { captainFirstNames } from "@/lib/captain-names";
@@ -150,7 +151,7 @@ async function SeasonDashboard({ params }: { params: PageProps<"/[league]/admin/
           !season.archived_at &&
           (problems.length ? (
             <span className={greyLink} title="Fix the problems below first">
-              Send captain links ✉
+              Send captain links <Icon name="mail" />
             </span>
           ) : (
             <SendCaptainLinks

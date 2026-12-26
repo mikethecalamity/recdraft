@@ -92,7 +92,7 @@ async function Activity({ params, searchParams }: Pick<PageProps<"/[league]/admi
       </p>
       {error && <p className="text-sm text-amber-700">Activity isn&apos;t set up yet. Try again in a minute.</p>}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Last 7 days</h2>
+        <h2 className="text-sm font-semibold text-neutral-500">Last 7 days</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {stats.map((s) => (
             <div key={s.label} className="rounded-lg bg-neutral-100 p-3 dark:bg-neutral-900">
@@ -279,7 +279,7 @@ function FilterRow({
 }) {
   return (
     <nav aria-label={label} className="space-y-1">
-      <div className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</div>
+      <div className="text-xs font-semibold text-neutral-500">{label}</div>
       {/* Rows split evenly (11 → 4, 4, 3), at most 5 across */}
       <div
         className="grid gap-1.5 text-center text-xs sm:text-sm"

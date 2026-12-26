@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { leagueAz } from "@/lib/name-order";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { BoardEditor, type EditorPlayer } from "./board-editor";
@@ -376,7 +377,7 @@ export function MockDraftEditor({
           : mode === "auto"
             ? "You pick for your team. Everyone else is picked automatically by rank."
             : "Tap players in the order you think they will be taken."}{" "}
-        Captains and package deals (★ 🔗) stay put. {filled} of {total} spots filled.
+        Captains and package deals (★ <Icon name="link" />) stay put. {filled} of {total} spots filled.
       </p>
       {autoFilled.length > 0 && (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
