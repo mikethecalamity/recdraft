@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { allRows } from "@/lib/all-rows";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import { PHOTO_BUCKET, sourcePath } from "@/lib/photos";
@@ -67,9 +68,17 @@ function stateOf(
 
 const fullName = (first: string, last: string) => `${first} ${last}`.trim();
 
-async function leaguePlayers({ league, supabase }: Admin): Promise<NamedPlayer[]> {
-  const { data } = await supabase.from("players").select("slug, first_name, last_name").eq("league_id", league.id).returns<NamedPlayer[]>();
-  return data ?? [];
+async function leaguePlayers({ league, supabase }: Admin): Promise<NamedPlayer[] | null> {
+  const { data } = await allRows((from, to) =>
+    supabase
+      .from("players")
+      .select("slug, first_name, last_name")
+      .eq("league_id", league.id)
+      .order("id")
+      .range(from, to)
+      .returns<NamedPlayer[]>(),
+  );
+  return data;
 }
 
 /** Keeps only known fields, with values of the right type. Empty values are dropped. */
@@ -130,6 +139,7 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
   // New player: anyone with the same email or phone (or a similar name) might be them, so ask first
   if (!input.id && !input.confirmedNew) {
     const existing = await currentPlayers(admin);
+    if (!existing) return { error: NO_PLAYERS };
     const possibleMatches = findPlayerMatches(first, input.last_name.trim(), em.email, phone, existing);
     if (possibleMatches.length) return { possibleMatches };
   }
@@ -153,6 +163,7 @@ export async function savePlayerRow(slug: string, input: PlayerRowInput): Promis
     player = data;
   } else {
     const existing = await leaguePlayers(admin);
+    if (!existing) return { error: NO_PLAYERS };
     const newSlug = uniqueSlug(
       slugify(first, row.last_name),
       existing.map((p) => p.slug),
@@ -272,24 +283,32 @@ function displayName(p: { first_name?: string; last_name?: string; slug: string 
   return [p.first_name, p.last_name].filter(Boolean).join(" ") || p.slug;
 }
 
+const NO_PLAYERS = "Couldn't read the league's players, so nothing was changed. Try again.";
+
 /**
- * Reads the CSV and reports what importing it would do, without changing
- * anything: new players, and before → after for every value that changes.
+ * The league's players with their contact info, for finding duplicates and comparing an import against. null when they
+ * couldn't all be read: with some missing, an import would overwrite them or blank their contact info.
  */
-/** The league's players with their contact info, for comparing an import against. */
-async function currentPlayers(admin: Admin): Promise<CurrentPlayer[]> {
-  const { data } = await admin.supabase
-    .from("players")
-    .select("slug, first_name, last_name, field_values, player_contacts(email, phone)")
-    .eq("league_id", admin.league.id)
-    .returns<(Omit<CurrentPlayer, "email" | "phone"> & { player_contacts: { email: string | null; phone: string | null } | null })[]>();
-  return (data ?? []).map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null }));
+async function currentPlayers(admin: Admin): Promise<(CurrentPlayer & { id: string })[] | null> {
+  const { data } = await allRows((from, to) =>
+    admin.supabase
+      .from("players")
+      .select("id, slug, first_name, last_name, field_values, player_contacts(email, phone)")
+      .eq("league_id", admin.league.id)
+      .order("id")
+      .range(from, to)
+      .returns<
+        (Omit<CurrentPlayer, "email" | "phone"> & { id: string; player_contacts: { email: string | null; phone: string | null } | null })[]
+      >(),
+  );
+  return data && data.map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null }));
 }
 
 /** Who else in the league already has this email or phone (one of each per player). */
 async function contactTaken(admin: Admin, playerId: string | null, email: string | null, phone: string | null): Promise<string | null> {
   if (!emailKey(email) && !phoneKey(phone)) return null;
-  const current = await currentPlayersWithIds(admin);
+  const current = await currentPlayers(admin);
+  if (!current) return NO_PLAYERS;
   for (const c of current) {
     if (c.id === playerId) continue;
     const name = `${c.first_name} ${c.last_name}`.trim();
@@ -298,17 +317,6 @@ async function contactTaken(admin: Admin, playerId: string | null, email: string
       return `${name} already has that phone number. Each player needs their own.`;
   }
   return null;
-}
-
-async function currentPlayersWithIds(admin: Admin) {
-  const { data } = await admin.supabase
-    .from("players")
-    .select("id, first_name, last_name, player_contacts(email, phone)")
-    .eq("league_id", admin.league.id)
-    .returns<
-      { id: string; first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }[]
-    >();
-  return (data ?? []).map((p) => ({ ...p, email: p.player_contacts?.email ?? null, phone: p.player_contacts?.phone ?? null }));
 }
 
 /** One email and phone per player in a league: problems the import would cause. */
@@ -332,10 +340,15 @@ function importClashes(players: ImportedPlayer[], current: CurrentPlayer[]): str
   );
 }
 
+/**
+ * Reads the CSV and reports what importing it would do, without changing
+ * anything: new players, and before → after for every value that changes.
+ */
 export async function previewImport(slug: string, csv: string, sameAs: Record<number, string> = {}): Promise<ImportPreview> {
   const admin = await requireLeagueAdmin(slug);
   const fields = await leagueFields(admin);
   const current = await currentPlayers(admin);
+  if (!current) return { errors: [NO_PLAYERS], warnings: [], added: [], changed: [], unchanged: 0, duplicates: [] };
 
   const read = readPlayersCsv(csv, fields, current, sameAs);
   const { players, warnings } = read;
@@ -367,18 +380,14 @@ export async function importPlayers(
   const admin = await requireLeagueAdmin(slug);
   const { league, supabase } = admin;
   const current = await currentPlayers(admin);
+  if (!current) return { error: NO_PLAYERS };
   const read = readPlayersCsv(csv, await leagueFields(admin), current, sameAs);
   const players = dropRejected(read.players, rejected);
   const errors = read.errors.length ? read.errors : importClashes(players, current);
   if (errors.length) return { error: errors[0] };
   if (players.some((p) => p.possibleMatches.length)) return { error: "Answer the possible duplicates first." };
 
-  const { data: existing } = await supabase
-    .from("players")
-    .select("id, slug, first_name, last_name, field_values")
-    .eq("league_id", league.id)
-    .returns<Player[]>();
-  const bySlug = new Map((existing ?? []).map((p) => [p.slug, p]));
+  const bySlug = new Map(current.map((p) => [p.slug, p]));
 
   // Players: new rows, and existing rows with only the filled-in columns changed.
   // Matched on (league_id, slug); every row has the same keys so bulk upsert
@@ -393,30 +402,27 @@ export async function importPlayers(
       field_values: { ...(current?.field_values ?? {}), ...p.field_values },
     };
   });
-  const { data: saved, error } = await supabase
-    .from("players")
-    .upsert(rows, { onConflict: "league_id,slug" })
-    .select("id, slug")
-    .returns<Pick<Player, "id" | "slug">[]>();
-  if (error || !saved) return { error: "The import failed; nothing was changed." };
+  const { error } = await supabase.from("players").upsert(rows, { onConflict: "league_id,slug" });
+  if (error) return { error: "The import failed; nothing was changed." };
 
   // Contacts: only where the file has an email or phone
-  const ids = new Map(saved.map((p) => [p.slug, p.id]));
   const withContact = players.filter((p) => p.email || p.phone);
   if (withContact.length) {
-    const { data: currentContacts } = await supabase
-      .from("player_contacts")
-      .select("player_id, email, phone")
-      .in(
-        "player_id",
-        withContact.map((p) => ids.get(p.slug)!),
-      )
-      .returns<{ player_id: string; email: string | null; phone: string | null }[]>();
-    const contactById = new Map((currentContacts ?? []).map((c) => [c.player_id, c]));
+    // Read back for the new players' ids
+    const { data: saved } = await allRows((from, to) =>
+      supabase
+        .from("players")
+        .select("id, slug")
+        .eq("league_id", league.id)
+        .order("id")
+        .range(from, to)
+        .returns<Pick<Player, "id" | "slug">[]>(),
+    );
+    if (!saved) return { error: "Players were imported, but contact info failed to save. Try the import again." };
+    const ids = new Map(saved.map((p) => [p.slug, p.id]));
     const contactRows = withContact.map((p) => {
-      const id = ids.get(p.slug)!;
-      const current = contactById.get(id);
-      return { player_id: id, email: p.email ?? current?.email ?? null, phone: p.phone ?? current?.phone ?? null };
+      const before = bySlug.get(p.slug);
+      return { player_id: ids.get(p.slug)!, email: p.email ?? before?.email ?? null, phone: p.phone ?? before?.phone ?? null };
     });
     const { error: contactError } = await supabase.from("player_contacts").upsert(contactRows);
     if (contactError) {

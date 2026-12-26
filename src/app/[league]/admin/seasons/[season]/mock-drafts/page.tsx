@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HideWhilePending } from "@/components/undo-later";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
+import { allRows } from "@/lib/all-rows";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { compareByName, nameSortOf } from "@/lib/name-sort";
 import { textingStatus } from "@/lib/sms";
@@ -80,14 +81,18 @@ async function MockDrafts({ params }: Pick<PageProps<"/[league]/admin/seasons/[s
   const seasonData = new Map(await Promise.all((seasons ?? []).map(async (x) => [x.id, await loadSeasonData(db, x)] as const)));
   // People to invite: league players with an email (or a phone, once texting works)
   const texting = await textingStatus();
-  const { data: roster } = await db
-    .from("players")
-    .select("id, first_name, last_name, player_contacts(email, phone)")
-    .eq("league_id", league.id)
-    .eq("is_active", true)
-    .returns<
-      { id: string; first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }[]
-    >();
+  const { data: roster } = await allRows((from, to) =>
+    db
+      .from("players")
+      .select("id, first_name, last_name, player_contacts(email, phone)")
+      .eq("league_id", league.id)
+      .eq("is_active", true)
+      .order("id")
+      .range(from, to)
+      .returns<
+        { id: string; first_name: string; last_name: string; player_contacts: { email: string | null; phone: string | null } | null }[]
+      >(),
+  );
   const sort = nameSortOf(league);
   const people = (roster ?? [])
     .map((p) => ({

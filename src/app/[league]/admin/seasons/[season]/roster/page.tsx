@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { allRows } from "@/lib/all-rows";
 import { contactRules, missingContact, needsText } from "@/lib/contact-rules";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
@@ -32,17 +33,27 @@ async function Roster({ params }: { params: PageProps<"/[league]/admin/seasons/[
   // Each player's most recent position in other seasons, as the default when checked in
   const [{ data: otherSeasons }, { data: history }, { data: contacts }] = await Promise.all([
     supabase.from("seasons").select("*").eq("league_id", league.id).neq("id", season.id).returns<Season[]>(),
-    supabase
-      .from("season_players")
-      .select("season_id, player_id, position_id")
-      .neq("season_id", season.id)
-      .not("position_id", "is", null)
-      .returns<SeasonPlayerRow[]>(),
-    supabase
-      .from("player_contacts")
-      .select("player_id, phone, email")
-      .in("player_id", [...data.players.keys()])
-      .returns<{ player_id: string; phone: string | null; email: string | null }[]>(),
+    allRows((from, to) =>
+      supabase
+        .from("season_players")
+        .select("season_id, player_id, position_id, seasons!inner(league_id)")
+        .eq("seasons.league_id", league.id)
+        .neq("season_id", season.id)
+        .not("position_id", "is", null)
+        .order("season_id")
+        .order("player_id")
+        .range(from, to)
+        .returns<SeasonPlayerRow[]>(),
+    ),
+    allRows((from, to) =>
+      supabase
+        .from("player_contacts")
+        .select("player_id, phone, email, players!inner(league_id)")
+        .eq("players.league_id", league.id)
+        .order("player_id")
+        .range(from, to)
+        .returns<{ player_id: string; phone: string | null; email: string | null }[]>(),
+    ),
   ]);
   // Checking in needs the contact info the league asks for (Contact info in League settings)
   const rules = contactRules(league);

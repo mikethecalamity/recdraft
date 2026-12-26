@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "@/components/icon";
 import type { Metadata } from "next";
+import { allRows } from "@/lib/all-rows";
 import { leagueTitle } from "@/lib/titles";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -33,11 +34,15 @@ async function LeagueDashboard({ params }: { params: PageProps<"/[league]/admin"
 
   const [{ data: positions }, { data: players }, { data: seasons }, { count: adminCount }] = await Promise.all([
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
-    supabase
-      .from("players")
-      .select("id, slug, first_name, last_name")
-      .eq("league_id", league.id)
-      .returns<{ id: string; slug: string; first_name: string; last_name: string }[]>(),
+    allRows((from, to) =>
+      supabase
+        .from("players")
+        .select("id, slug, first_name, last_name")
+        .eq("league_id", league.id)
+        .order("id")
+        .range(from, to)
+        .returns<{ id: string; slug: string; first_name: string; last_name: string }[]>(),
+    ),
     supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
     supabase.from("league_admins").select("user_id", { count: "exact", head: true }).eq("league_id", league.id),
   ]);

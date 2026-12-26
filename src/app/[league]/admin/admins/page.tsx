@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/all-rows";
 import { accountFullName } from "@/lib/account-name";
 import type { Metadata } from "next";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
@@ -41,13 +42,17 @@ async function Admins({ params }: { params: PageProps<"/[league]/admin/admins">[
       .eq("league_id", league.id)
       .order("created_at")
       .returns<{ email: string; created_at: string }[]>(),
-    supabase
-      .from("players")
-      .select("id, first_name, last_name")
-      .eq("league_id", league.id)
-      .order(nameColumns(nameSortOf(league))[0])
-      .order(nameColumns(nameSortOf(league))[1])
-      .returns<{ id: string; first_name: string; last_name: string }[]>(),
+    allRows((from, to) =>
+      supabase
+        .from("players")
+        .select("id, first_name, last_name")
+        .eq("league_id", league.id)
+        .order(nameColumns(nameSortOf(league))[0])
+        .order(nameColumns(nameSortOf(league))[1])
+        .order("id")
+        .range(from, to)
+        .returns<{ id: string; first_name: string; last_name: string }[]>(),
+    ),
   ]);
   const playerList = (players ?? []).map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`.trim() }));
   const playerName = new Map(playerList.map((p) => [p.id, p.name]));

@@ -107,5 +107,10 @@ Vercel's own numbers for Dec 10-26 (functions + proxy; they add up to 2.4 of the
   it reads. Opening the page for real still refreshes the session.
 - **Reads past 1,000 rows (Dec 26).** The database returns at most 1,000 rows per read and doesn't say when it leaves some out. Draft
   history, the site admin's player count and the week's activity could pass that; they now read every page (`src/lib/all-rows.ts`).
+- **There was a 10x, in the database (Dec 26, found in RecGames first).** It doesn't show in CPU numbers, because the site is only waiting.
+  The privacy rules called `sql` helper functions, which Postgres planned again for every row: a visitor counting the live draft
+  history took 31.8 ms, against 0.17 ms without the rules. Now they're `plpgsql`, and the big tables ask once per query (migration
+  `20261226120000_fast_rules`). On a local copy: draft history 209 to 0.2 ms, a season's roster 30 to 0.1 ms, a league's players 36 to
+  0.1 ms. 14,880 answers (10 kinds of people, 16 mixes of private and public, every table) were the same before and after.
 
 Still to do: compare Vercel's numbers again a few days after these changes go live.

@@ -1,7 +1,7 @@
-import { allRows } from "@/lib/all-rows";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
+import { allRows } from "@/lib/all-rows";
 import { ACTIVITY_KINDS, MOCK_KINDS, PLAYER_KINDS } from "@/lib/activity";
 import { describeDevice, type ClientInfo } from "@/lib/device";
 import type { Change } from "@/lib/setting-changes";

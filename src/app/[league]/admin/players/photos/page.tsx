@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { allRows } from "@/lib/all-rows";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { Suspense } from "react";
@@ -21,13 +22,17 @@ export default function PhotosPage({ params }: PageProps<"/[league]/admin/player
 async function Photos({ params }: { params: PageProps<"/[league]/admin/players/photos">["params"] }) {
   const { league: slug } = await params;
   const { league, supabase } = await requireLeagueAdmin(slug);
-  const { data: players } = await supabase
-    .from("players")
-    .select("id, slug, first_name, last_name, photo_path")
-    .eq("league_id", league.id)
-    .order(nameColumns(nameSortOf(league))[0])
-    .order(nameColumns(nameSortOf(league))[1])
-    .returns<{ id: string; slug: string; first_name: string; last_name: string; photo_path: string | null }[]>();
+  const { data: players } = await allRows((from, to) =>
+    supabase
+      .from("players")
+      .select("id, slug, first_name, last_name, photo_path")
+      .eq("league_id", league.id)
+      .order(nameColumns(nameSortOf(league))[0])
+      .order(nameColumns(nameSortOf(league))[1])
+      .order("id")
+      .range(from, to)
+      .returns<{ id: string; slug: string; first_name: string; last_name: string; photo_path: string | null }[]>(),
+  );
 
   return (
     <Page title="Import photos" back={{ href: `/${league.slug}/admin/players`, label: "Players" }}>

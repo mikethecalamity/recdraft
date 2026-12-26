@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { allRows } from "@/lib/all-rows";
 import { requireLeagueAdmin } from "@/lib/auth";
 import { slugify, uniqueSlug } from "@/lib/draft/util";
 import type { NameMatch, NamedPlayer } from "@/lib/name-match";
@@ -39,13 +40,24 @@ export type SeasonImportPreview = {
   positionColors: Record<string, string>;
 };
 
+const NO_PLAYERS = "Couldn't read the league's players, so nothing was imported. Try again.";
+
+/** `players` is null when they couldn't all be read: importing then would add people the league already has. */
 async function context(leagueSlug: string) {
   const admin = await requireLeagueAdmin(leagueSlug);
   const [{ data: positions }, { data: players }] = await Promise.all([
     admin.supabase.from("positions").select("*").eq("league_id", admin.league.id).returns<Position[]>(),
-    admin.supabase.from("players").select("slug, first_name, last_name").eq("league_id", admin.league.id).returns<NamedPlayer[]>(),
+    allRows((from, to) =>
+      admin.supabase
+        .from("players")
+        .select("slug, first_name, last_name")
+        .eq("league_id", admin.league.id)
+        .order("id")
+        .range(from, to)
+        .returns<NamedPlayer[]>(),
+    ),
   ]);
-  return { ...admin, positions: positions ?? [], players: players ?? [] };
+  return { ...admin, positions: positions ?? [], players };
 }
 
 /** Reads the file and shows what the import would create, without saving anything. */
@@ -55,7 +67,8 @@ export async function previewSeasonImport(leagueSlug: string, csv: string): Prom
     csv,
     positions.map((p) => p.name),
   );
-  const names = result.errors.length ? [] : resolveNames(result.rows, players);
+  if (!players) result.errors = [NO_PLAYERS];
+  const names = result.errors.length || !players ? [] : resolveNames(result.rows, players);
   return {
     errors: result.errors,
     warnings: result.warnings,
@@ -100,6 +113,7 @@ export async function importSeason(
   placement?: Placement,
 ): Promise<{ error?: string }> {
   const { league, positions, players } = await context(leagueSlug);
+  if (!players) return { error: NO_PLAYERS };
   const result = readSeasonCsv(
     csv,
     positions.map((p) => p.name),

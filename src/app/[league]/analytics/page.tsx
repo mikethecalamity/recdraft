@@ -1,6 +1,6 @@
-import { allRows } from "@/lib/all-rows";
 import type { Metadata } from "next";
 import { Trophy } from "@/components/trophy";
+import { allRows } from "@/lib/all-rows";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,11 +39,15 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
   // Visibility rules apply: private seasons only count for the league's admins
   const [{ data: seasonRows }, { data: players }, { data: positions }] = await Promise.all([
     supabase.from("seasons").select("*").eq("league_id", league.id).returns<Season[]>(),
-    supabase
-      .from("players")
-      .select("id, first_name, last_name, is_active")
-      .eq("league_id", league.id)
-      .returns<{ id: string; first_name: string; last_name: string; is_active: boolean }[]>(),
+    allRows((from, to) =>
+      supabase
+        .from("players")
+        .select("id, first_name, last_name, is_active")
+        .eq("league_id", league.id)
+        .order("id")
+        .range(from, to)
+        .returns<{ id: string; first_name: string; last_name: string; is_active: boolean }[]>(),
+    ),
     supabase.from("positions").select("*").eq("league_id", league.id).order("sort_order").returns<Position[]>(),
   ]);
   const seasons = [...(seasonRows ?? [])].sort(compareSeasons);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { allRows } from "@/lib/all-rows";
 import { nameColumns, nameSortOf } from "@/lib/name-sort";
 import { leagueTitle } from "@/lib/titles";
 import { createHash } from "node:crypto";
@@ -40,18 +41,27 @@ async function Players({
   const { league, supabase } = await requireLeagueAdmin(slug);
   const [{ data: fields }, { data: players }, { data: memberships }] = await Promise.all([
     supabase.from("custom_fields").select("*").eq("league_id", league.id).order("sort_order").returns<CustomField[]>(),
-    supabase
-      .from("players")
-      .select("*, player_contacts(*)")
-      .eq("league_id", league.id)
-      .order(nameColumns(nameSortOf(league))[0])
-      .order(nameColumns(nameSortOf(league))[1])
-      .returns<PlayerWithContact[]>(),
-    supabase
-      .from("season_players")
-      .select("player_id, seasons!inner(league_id)")
-      .eq("seasons.league_id", league.id)
-      .returns<{ player_id: string }[]>(),
+    allRows((from, to) =>
+      supabase
+        .from("players")
+        .select("*, player_contacts(*)")
+        .eq("league_id", league.id)
+        .order(nameColumns(nameSortOf(league))[0])
+        .order(nameColumns(nameSortOf(league))[1])
+        .order("id")
+        .range(from, to)
+        .returns<PlayerWithContact[]>(),
+    ),
+    allRows((from, to) =>
+      supabase
+        .from("season_players")
+        .select("player_id, seasons!inner(league_id)")
+        .eq("seasons.league_id", league.id)
+        .order("season_id")
+        .order("player_id")
+        .range(from, to)
+        .returns<{ player_id: string }[]>(),
+    ),
   ]);
 
   // Possible duplicates for Merge & fix, minus pairs marked "not the same"

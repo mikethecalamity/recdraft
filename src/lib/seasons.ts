@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "./all-rows";
 import { contactRules, missingContact, needsText, type ContactRules } from "./contact-rules";
 import { notFound } from "next/navigation";
 import { defaultTeamNames, validateSeasonSetup, type SeasonSetup } from "./draft";
@@ -98,7 +99,9 @@ export async function loadSeasonData(supabase: Db, season: Season, pick?: { team
     supabase.from("positions").select("*").eq("league_id", season.league_id).order("sort_order").returns<Position[]>(),
     pick
       ? Promise.resolve({ data: [] as Player[] })
-      : supabase.from("players").select("*").eq("league_id", season.league_id).returns<Player[]>(),
+      : allRows((from, to) =>
+          supabase.from("players").select("*").eq("league_id", season.league_id).order("id").range(from, to).returns<Player[]>(),
+        ),
     supabase.from("picks").select("*").eq("season_id", season.id).order("overall").returns<PickRow[]>(),
     supabase
       .from("season_links")
