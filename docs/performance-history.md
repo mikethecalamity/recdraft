@@ -93,5 +93,8 @@ Vercel's own numbers for Dec 10-26 (functions + proxy; they add up to 2.4 of the
   say "not found". Changed: the proxy answers 404 for `.php`.
 - **Already fine:** `/api/version` always comes from Vercel's cache. There are no database timers.
 - **Tried and dropped:** skipping the proxy's session check for signed-out visitors (2.25 to 2.00 ms, within the noise).
+- **Roster image (Dec 26):** it was drawn again on every request (about 3.3 s of CPU each on Vercel), and leagues can embed it
+  on their own sites. Now it's drawn once and kept for up to 30 days, or until something on it changes. On a local build, repeat requests took
+  about 10 ms or less.
 
 Still to do: compare Vercel's numbers again a few days after these changes go live.

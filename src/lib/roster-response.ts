@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { loadBoard } from "@/lib/board-data";
-import { rosterImage } from "@/lib/roster-image";
+import { rosterPng } from "@/lib/roster-image";
 import { buildRosterSheet } from "@/lib/roster-sheet";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -36,8 +36,7 @@ export async function rosterResponse(request: Request, leagueSlug: string, seaso
     positions: data.positions,
     captainOnTeam: true,
   });
-  const image = await rosterImage(`${data.league.name} – ${data.season.name}`, "Made with RecDraft · recdraft.app", teams);
-  const png = Buffer.from(await image.arrayBuffer());
+  const png = await rosterPng(`${data.league.name} – ${data.season.name}`, "Made with RecDraft · recdraft.app", teams);
   const file = `${data.league.slug}-${data.season.slug}-rosters`;
   const send = (body: Uint8Array, type: string, ext: string, inline = false) =>
     new Response(body as BodyInit, {
@@ -63,7 +62,7 @@ export async function rosterResponse(request: Request, leagueSlug: string, seaso
   if (as === "embed") {
     // Same rosters as last time: the browser keeps its copy (304)
     const etag = `"${createHash("sha1").update(png).digest("base64url")}"`;
-    const headers = { ETag: etag, "Cache-Control": "public, max-age=300", "Content-Type": "image/png" };
+    const headers = { ETag: etag, "Cache-Control": "private, max-age=300", "Content-Type": "image/png" };
     if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
     return new Response(png as BodyInit, { headers: { ...headers, "Content-Disposition": `inline; filename="${file}.png"` } });
   }

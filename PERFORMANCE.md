@@ -38,6 +38,9 @@ after)` to Vercel's logs. A pick also carries the pick number the screen showed,
 
 ## Rules for new code
 
+**Which matters more** (Mike, Dec 26): while a draft is live, speed beats saving CPU. The rest of the time, saving CPU
+beats speed.
+
 1. **No new polling.** If a change should show on boards, make sure its table is in the `board_changed`
    trigger. If it must show instantly, make sure it changes the board's fingerprint; otherwise the shared
    board picks it up within about 20 seconds.
