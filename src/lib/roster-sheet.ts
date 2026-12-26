@@ -46,6 +46,25 @@ export interface SheetTeam {
   groups: { position: string | null; color: string | null; players: string[] }[];
 }
 
+/**
+ * Whether any text might not fit its card. Only those cards are clipped: clipping masks every line of text on the card,
+ * and doing it on all of them took nearly 30 times as long to draw.
+ */
+export function mayOverflow(team: SheetTeam, cardWidth: number): boolean {
+  // Generous guesses at the width of 24px bold text; capitals are wider. Team names are 28px (1.17 times that) and have
+  // room for two lines; 1.7 leaves some for uneven wrapping
+  const width = (text: string) => [...text].reduce((w, c) => w + (/[a-z .'-]/.test(c) ? 14 : 19), 0);
+  const wide = (text: string, taken = 32) => width(text) + taken > cardWidth;
+  const inHeader = (text: string, lines: number) => width(text) * 1.17 <= (cardWidth - 32) * lines;
+  return (
+    !inHeader(team.name, 1.7) ||
+    team.name.split(" ").some((word) => !inHeader(word, 1)) ||
+    // Without a position, the captain sits beside a bigger badge, with padding
+    wide(team.captain ?? "", team.captainPosition ? 32 : 72) ||
+    team.groups.some((g) => wide(g.position ?? "") || g.players.some(wide))
+  );
+}
+
 export function buildRosterSheet(input: {
   teams: { id: string; name: string; captainId: string; draftSlot: number | null; color?: string | null }[];
   /** Player ids on each team (after trades), captain included */

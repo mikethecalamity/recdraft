@@ -33,7 +33,8 @@ export async function rosterResponse(request: Request, leagueSlug: string, seaso
     name: (id) => data.players[id]?.name ?? "Unknown player",
     sortKey: (id) => data.players[id]?.sortKey ?? "",
     positionOf: (id) => data.players[id]?.positionId ?? null,
-    positions: data.positions,
+    // The league can have positions this season doesn't use: then nobody has one, and the teams are plain lists
+    positions: Object.values(data.players).some((p) => p.positionId) ? data.positions : [],
     captainOnTeam: true,
   });
   const png = await rosterPng(`${data.league.name} – ${data.season.name}`, "Made with RecDraft · recdraft.app", teams);

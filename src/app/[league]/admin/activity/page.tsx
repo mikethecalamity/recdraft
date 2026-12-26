@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/all-rows";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Page } from "@/components/ui";
@@ -169,13 +170,18 @@ async function loadActivity(leagueId: string, who: string, what: string) {
 
   const weekAgo = new Date(now - 7 * 864e5).toISOString();
   const [{ data: week }, { data: seasons }] = await Promise.all([
-    db
-      .from("activity_log")
-      .select("kind, ip, actor_type")
-      .eq("league_id", leagueId)
-      .gte("at", weekAgo)
-      .limit(5000)
-      .returns<Pick<Row, "kind" | "ip" | "actor_type">[]>(),
+    allRows(
+      (from, to) =>
+        db
+          .from("activity_log")
+          .select("kind, ip, actor_type")
+          .eq("league_id", leagueId)
+          .gte("at", weekAgo)
+          .order("id")
+          .range(from, to)
+          .returns<Pick<Row, "kind" | "ip" | "actor_type">[]>(),
+      5000,
+    ),
     db.from("seasons").select("id, name").eq("league_id", leagueId).returns<{ id: string; name: string }[]>(),
   ]);
   let q = db.from("activity_log").select("*").eq("league_id", leagueId).order("at", { ascending: false }).limit(300);

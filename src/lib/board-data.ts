@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "@/lib/all-rows";
 import { boardFingerprint } from "./board-fingerprint";
 import { tradeApprovalOf, type TradeApproval } from "./trade-approval";
 import { nameKey, nameSortOf } from "./name-sort";
@@ -559,21 +560,26 @@ async function buildShared(leagueSlug: string, seasonSlug: string, look: Look): 
           .returns<{ season_id: string; player_id: string; partner_id: string }[]>()
       : Promise.resolve({ data: [] as { season_id: string; player_id: string; partner_id: string }[] }),
     ids.length
-      ? supabase
-          .from("draft_history")
-          .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
-          .in("player_id", ids)
-          .returns<
-            {
-              player_id: string;
-              season_id: string;
-              round: number | null;
-              overall: number | null;
-              position_id: string | null;
-              team_name: string | null;
-              is_captain: boolean;
-            }[]
-          >()
+      ? allRows((from, to) =>
+          supabase
+            .from("draft_history")
+            .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
+            .in("player_id", ids)
+            .order("player_id")
+            .order("season_id")
+            .range(from, to)
+            .returns<
+              {
+                player_id: string;
+                season_id: string;
+                round: number | null;
+                overall: number | null;
+                position_id: string | null;
+                team_name: string | null;
+                is_captain: boolean;
+              }[]
+            >(),
+        )
       : Promise.resolve({
           data: [] as {
             player_id: string;

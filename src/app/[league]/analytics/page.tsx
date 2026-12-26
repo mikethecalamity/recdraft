@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/all-rows";
 import type { Metadata } from "next";
 import { Trophy } from "@/components/trophy";
 import { nameKey, nameSortOf } from "@/lib/name-sort";
@@ -49,21 +50,26 @@ async function Analytics({ params }: { params: PageProps<"/[league]/analytics">[
   const ids = seasons.map((s) => s.id);
   const [{ data: history }, { data: teamRows }, { data: links }, { data: lockedPicks }] = ids.length
     ? await Promise.all([
-        supabase
-          .from("draft_history")
-          .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
-          .in("season_id", ids)
-          .returns<
-            {
-              player_id: string;
-              season_id: string;
-              round: number | null;
-              overall: number | null;
-              position_id: string | null;
-              team_name: string | null;
-              is_captain: boolean;
-            }[]
-          >(),
+        allRows((from, to) =>
+          supabase
+            .from("draft_history")
+            .select("player_id, season_id, round, overall, position_id, team_name, is_captain")
+            .in("season_id", ids)
+            .order("player_id")
+            .order("season_id")
+            .range(from, to)
+            .returns<
+              {
+                player_id: string;
+                season_id: string;
+                round: number | null;
+                overall: number | null;
+                position_id: string | null;
+                team_name: string | null;
+                is_captain: boolean;
+              }[]
+            >(),
+        ),
         supabase
           .from("teams")
           .select("id, season_id, name, captain_player_id, draft_slot")

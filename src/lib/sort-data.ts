@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "./all-rows";
 /**
  * What the Players tab and mock draft editors sort by: Average pick, xRank and Sortable custom fields.
  */
@@ -54,11 +55,16 @@ export async function loadSortData(db: Db, data: SeasonData, sort: NameSort): Pr
   const [{ data: rows }, { data: links }] =
     ids.length && before.size
       ? await Promise.all([
-          db
-            .from("draft_history")
-            .select("player_id, season_id, round, overall, is_captain")
-            .in("player_id", ids)
-            .returns<{ player_id: string; season_id: string; round: number | null; overall: number | null; is_captain: boolean }[]>(),
+          allRows((from, to) =>
+            db
+              .from("draft_history")
+              .select("player_id, season_id, round, overall, is_captain")
+              .in("player_id", ids)
+              .order("player_id")
+              .order("season_id")
+              .range(from, to)
+              .returns<{ player_id: string; season_id: string; round: number | null; overall: number | null; is_captain: boolean }[]>(),
+          ),
           db.from("season_links").select("season_id, player_id").in("player_id", ids).returns<{ season_id: string; player_id: string }[]>(),
         ])
       : [{ data: [] }, { data: [] }];
@@ -127,12 +133,17 @@ export async function computeXRanks(
   // How many were drafted in each earlier season (a pick's share of its draft)
   const pastSeasons = [...new Set([...history.values()].flatMap((h) => h.map((x) => x.seasonId)))];
   const { data: sizes } = pastSeasons.length
-    ? await supabase
-        .from("draft_history")
-        .select("season_id, overall, round")
-        .in("season_id", pastSeasons)
-        .not("overall", "is", null)
-        .returns<{ season_id: string; overall: number; round: number | null }[]>()
+    ? await allRows((from, to) =>
+        supabase
+          .from("draft_history")
+          .select("season_id, overall, round")
+          .in("season_id", pastSeasons)
+          .not("overall", "is", null)
+          .order("player_id")
+          .order("season_id")
+          .range(from, to)
+          .returns<{ season_id: string; overall: number; round: number | null }[]>(),
+      )
     : { data: [] };
   const drafted = new Map<string, number>();
   const roundsIn = new Map<string, number>();
@@ -160,7 +171,11 @@ export async function computeXRanks(
     .eq("season_id", seasonId)
     .returns<{ id: string; kind: "guest" | "admin"; trusted: boolean; team_order: string[]; picks: MockPick[] }[]>();
   // The promoted one already counts as the official mock
-  const { data: seasonRow } = await admin().from("seasons").select("official_mock_id").eq("id", seasonId).maybeSingle<{ official_mock_id: string | null }>();
+  const { data: seasonRow } = await admin()
+    .from("seasons")
+    .select("official_mock_id")
+    .eq("id", seasonId)
+    .maybeSingle<{ official_mock_id: string | null }>();
   const ownOthers = (others ?? []).filter((m) => m.id !== seasonRow?.official_mock_id);
   const own = (rows: { team_order: string[]; picks: MockPick[] }[], weight: number) =>
     rows
