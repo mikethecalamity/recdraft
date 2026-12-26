@@ -1,6 +1,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 import type { SheetTeam } from "./roster-sheet";
 
@@ -34,8 +35,19 @@ function cardHeight(team: SheetTeam, cardWidth: number): number {
   return 24 + headerLines * 34 + captain + groups + 16;
 }
 
-/** The roster sheet as a PNG: season title, then a grid of team cards. */
-export async function rosterImage(title: string, subtitle: string, teams: SheetTeam[]): Promise<ImageResponse> {
+/**
+ * The roster sheet as a PNG, drawn once (about 3 seconds of CPU) and then kept for up to 30 days. It's kept by exactly
+ * what's on it, so any change draws a new one (except a new font file: change this code too). Callers check who may see
+ * the rosters before asking.
+ */
+export async function rosterPng(title: string, subtitle: string, teams: SheetTeam[]): Promise<Uint8Array> {
+  "use cache: remote";
+  cacheLife("max");
+  return new Uint8Array(await (await rosterImage(title, subtitle, teams)).arrayBuffer());
+}
+
+/** Season title, then a grid of team cards. */
+async function rosterImage(title: string, subtitle: string, teams: SheetTeam[]): Promise<ImageResponse> {
   const cols = teams.length <= 4 ? Math.max(teams.length, 1) : teams.length <= 6 ? 3 : 4;
   const cardWidth = Math.floor((WIDTH - PAD * 2 - GAP * (cols - 1)) / cols);
   const rows: SheetTeam[][] = [];
