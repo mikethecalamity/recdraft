@@ -32,6 +32,17 @@ describe("buildRosterSheet", () => {
     ]);
     expect(sheet[1].groups).toEqual([{ position: "Other", color: null, players: ["Cy Ray"] }]);
   });
+  it("lists the captain apart, under no heading, when the season has no positions", () => {
+    const [team] = buildRosterSheet({
+      teams: [{ id: "t1", name: "Otters", captainId: "c1", draftSlot: 1 }],
+      members: { t1: ["c1", "a"] },
+      name: (id) => names[id],
+      positionOf: () => null,
+      positions: [],
+      captainOnTeam: true,
+    });
+    expect(team).toMatchObject({ captain: "Nate Mensch", captainPosition: null, groups: [{ position: null, players: ["zed Young"] }] });
+  });
   it("picks readable text colors", () => {
     expect(textOn("#F4D58D")).toBe("#111111");
     expect(textOn("#3D405B")).toBe("#ffffff");

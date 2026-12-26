@@ -140,7 +140,7 @@ async function rosterImage(title: string, subtitle: string, teams: SheetTeam[]):
                       {g.position}
                     </div>
                   )}
-                  {t.captain && g.position === t.captainPosition && (
+                  {t.captain && t.captainPosition && g.position === t.captainPosition && (
                     <div
                       style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 24, fontWeight: 700, color: "#111", height: LINE }}
                     >

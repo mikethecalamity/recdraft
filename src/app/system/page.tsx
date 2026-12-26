@@ -1,3 +1,4 @@
+import { allRows } from "@/lib/all-rows";
 import { textingStatus } from "@/lib/sms";
 import { TestConnectionsButton } from "@/components/test-texting-button";
 import { emailStatus } from "@/lib/email-status";
@@ -43,7 +44,7 @@ async function Dashboard() {
       .from("seasons")
       .select("league_id, status, archived_at, is_historical")
       .returns<{ league_id: string; status: string; archived_at: string | null; is_historical: boolean }[]>(),
-    db.from("players").select("league_id").returns<{ league_id: string }[]>(),
+    allRows((from, to) => db.from("players").select("league_id").order("id").range(from, to).returns<{ league_id: string }[]>()),
     db.from("league_admins").select("league_id, user_id, role").returns<{ league_id: string; user_id: string; role: string }[]>(),
     db.auth.admin.listUsers({ perPage: 1000 }),
     db

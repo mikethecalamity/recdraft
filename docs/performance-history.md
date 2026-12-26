@@ -103,5 +103,9 @@ Vercel's own numbers for Dec 10-26 (functions + proxy; they add up to 2.4 of the
   - A reload takes about 24 ms of CPU for a visitor and 32 ms for a captain. Next.js alone takes about 15 ms for any page.
   - After a pick, each screen makes 3 requests and runs about 90 ms of script on a phone-speed processor, using 7-9 MB of memory.
   - Players' past seasons are two thirds of the data in a reload (before compression). Leaving them out would save only 4-11% of the CPU.
+- **Pages loaded ahead no longer wake the proxy (Dec 26).** Each one cost about 10 ms of CPU on Vercel to check a session nothing on
+  it reads. Opening the page for real still refreshes the session.
+- **Reads past 1,000 rows (Dec 26).** The database returns at most 1,000 rows per read and doesn't say when it leaves some out. Draft
+  history, the site admin's player count and the week's activity could pass that; they now read every page (`src/lib/all-rows.ts`).
 
 Still to do: compare Vercel's numbers again a few days after these changes go live.

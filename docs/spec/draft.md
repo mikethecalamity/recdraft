@@ -32,8 +32,8 @@ Part of the [product spec](../../SPEC.md).
   info for captains after lock (whose, by league setting)
 - Trade history at the bottom; 🏆 next to the champion team's name
 - **Download rosters ⤓** (once every pick is in, anyone): an image of every team in its own color,
-  captain first under their position with a gold C, players by position, alphabetical, no picks
-  or rounds. Title "League – Season", footer "Made with RecDraft · recdraft.app"
+  captain first under their position with a gold C, players by position (no position headings if nobody
+  has one), alphabetical, no picks or rounds. Title "League – Season", footer "Made with RecDraft · recdraft.app"
 
 ## After the draft
 

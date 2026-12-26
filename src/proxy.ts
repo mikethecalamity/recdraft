@@ -31,5 +31,12 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/version|api/board-version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|vtt)$).*)"],
+  matcher: [
+    {
+      source: "/((?!_next/static|_next/image|favicon.ico|api/version|api/board-version|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|vtt)$).*)",
+      // Not for a page loaded ahead of time: createClient (lib/supabase/server.ts) never runs there, because of its
+      // `await io()`, so nothing reads the session. Opening the page for real refreshes it
+      missing: [{ type: "header", key: "next-router-prefetch" }],
+    },
+  ],
 };

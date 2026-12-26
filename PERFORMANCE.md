@@ -59,8 +59,9 @@ beats speed.
    reconnecting. A dropped connection shows a stale or offline state, not an error loop.
 9. **Throttle bursts** (typing, dragging, scrolling) before they reach the network or redraw the board.
 10. **Background work costs money with nobody there.** Vercel bills the time its servers run code, so timers, polling and
-    links loaded ahead all count. Keep `prefetch={false}` on links that sit on every page (the footer): a live board loads
-    its visible links ahead again on every refresh. What used the time: [docs/performance-history.md](docs/performance-history.md#server-cpu-on-vercel-dec-2026).
+    links loaded ahead all count (pages loaded ahead skip the proxy, but still cost). Keep `prefetch={false}` on links that
+    sit on every page (the footer): a live board loads its visible links ahead again on every refresh. What used the time:
+    [docs/performance-history.md](docs/performance-history.md#server-cpu-on-vercel-dec-2026).
 
 ## How to check a draft
 

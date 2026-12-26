@@ -14,6 +14,7 @@ export async function createClient() {
   const cookieStore = await cookies();
   // Everything this client does is request-time IO (it also checks the session
   // token's expiry against the clock), so keep it out of prerendering.
+  // The proxy counts on this too: it doesn't refresh the session for pages loaded ahead of time.
   await io();
   return createServerClient(supabaseUrl(), supabasePublishableKey(), {
     global: { fetch: timedFetch(SUPABASE_TIMEOUT_MS) },

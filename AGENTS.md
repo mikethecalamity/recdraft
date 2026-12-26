@@ -42,6 +42,7 @@ npx vitest run
 - **The Supabase secret key stays server-only.**
 - **Saves that can race** (two people at once, retries, double taps) check the current state in the same transaction
   or a conditional update.
+- **A read returns at most 1,000 rows,** without an error. Use `allRows` (`src/lib/all-rows.ts`) for anything a league can grow past that.
 - **Reuse `src/components/` and the helpers in `src/lib/`** before adding new ones. No new dependencies unless asked.
 - **Components stay on the server** unless they need state, effects or browser APIs.
 - **Icons are outlines** from `src/components/icon.tsx`, never emoji (Mike, Dec 26). It's the same file in RecGames: change both. Labels are
