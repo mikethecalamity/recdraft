@@ -9,11 +9,9 @@ import { randomOrder } from "@/lib/mock-editor-logic";
 export function OrderStep({
   teams,
   onDone,
-  startFrom,
 }: {
   teams: { id: string; name: string; min?: number | null; max?: number | null }[];
   onDone: (order: string[]) => void;
-  startFrom?: { label: string; use: () => void };
 }) {
   const [mode, setMode] = useState<"ask" | "fixed">("ask");
   const [order, setOrder] = useState<string[]>([]);
@@ -34,18 +32,6 @@ export function OrderStep({
           <p className="text-sm text-neutral-500">Only for this mock: the real draft order is set when the draft starts.</p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          {startFrom && (
-            <button
-              type="button"
-              onClick={() => choose("start", startFrom.use)}
-              className={`rounded-xl border border-emerald-500 p-4 text-left hover:bg-emerald-50 sm:col-span-2 dark:hover:bg-emerald-950/40${lit("start")}`}
-            >
-              <span className="block font-semibold">
-                <Icon name="template" /> {startFrom.label}
-              </span>
-              <span className="text-sm text-neutral-500">Same order and picks, then change whatever you like</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => choose("shuffle", () => onDone(randomOrder(teams)))}

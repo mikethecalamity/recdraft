@@ -9,7 +9,7 @@ import type { SortData } from "@/lib/sort-data";
 import { buildPickOrder, canTeamTake, dealGroup, forcedPicks, initialLockedPicks, simulateByRank, type SeasonSetup } from "@/lib/draft";
 import { mockRuleProblem } from "@/lib/mock-rules";
 import { withOrder } from "@/lib/mock";
-import type { MockDraft, MockPick } from "@/lib/mock";
+import type { MockDraft } from "@/lib/mock";
 import { OrderStep } from "./mock-order-step";
 import { DealRoundPrompt } from "./mock-deal-prompt";
 import { ShareMock } from "./mock-share";
@@ -43,7 +43,6 @@ export function MockDraftEditor({
   onDelete,
   deleteWarning = "It comes off the draft board for everyone.",
   savedMessage = "Saved: it's on the draft board for everyone to see.",
-  startFrom,
   sortData,
   setup,
   onShare,
@@ -64,8 +63,6 @@ export function MockDraftEditor({
   deleteWarning?: string;
   /** Shown after saving */
   savedMessage?: string;
-  /** e.g. the league's mock, offered as a starting point */
-  startFrom?: { label: string; mock: MockDraft };
   /** Sorts for the Undrafted list, like the board's Players tab */
   sortData?: SortData;
   /** The season setup: Draft mode fills in picks with only one possible outcome, like the real draft */
@@ -147,9 +144,9 @@ export function MockDraftEditor({
     };
   }, []);
 
-  function begin(next: string[], picks: MockPick[] = []) {
+  function begin(next: string[]) {
     setOrder(next);
-    const fresh = placementFor(next, picks, players, locked);
+    const fresh = placementFor(next, [], players, locked);
     setPlacement(fresh);
     setHistory([]);
     setMode(isFull(fresh, next.length * shape.rounds) ? "arrange" : "draft");
@@ -256,14 +253,7 @@ export function MockDraftEditor({
     setHistory(history.slice(0, -1));
   }
 
-  if (!order || !placement)
-    return (
-      <OrderStep
-        teams={teams}
-        onDone={begin}
-        startFrom={startFrom && { label: startFrom.label, use: () => begin(startFrom.mock.order, startFrom.mock.picks) }}
-      />
-    );
+  if (!order || !placement) return <OrderStep teams={teams} onDone={begin} />;
 
   const name = (id: string) => teams.find((t) => t.id === id)?.name ?? "";
   const current: MockDraft = { order, picks: picksFrom(order, placement, locked) };
