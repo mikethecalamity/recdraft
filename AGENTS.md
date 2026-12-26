@@ -33,6 +33,8 @@ npx vitest run
 ## Rules
 
 - **Pushing to `main` deploys the site and applies new migrations.** Never push there during a live draft or demo.
+- **Merge straight to `main`, without a pull request** (Mike, Dec 26). Ask Mike before each merge, once the checks and the
+  branch's preview build pass and no draft is live.
 - **Check permissions on the server** in every server action and route: who is signed in, and whether they may touch
   this record. Check input there too (type, length, range, and that ids belong to the league).
 - **Contact info is never public.** Admins see it all; captains only after lock, and only what the league's settings
