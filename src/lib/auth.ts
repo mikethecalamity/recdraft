@@ -68,10 +68,3 @@ export const requireLeagueAdmin = cache(async (slug: string) => {
   }
   return { user, league, supabase, role: admin.role, siteAdmin: false };
 });
-
-/** Like requireLeagueAdmin, but only owners (who manage the admin list) pass. */
-export async function requireLeagueOwner(slug: string) {
-  const admin = await requireLeagueAdmin(slug);
-  if (admin.role !== "owner") throw new Error("Only league owners can do that.");
-  return admin;
-}

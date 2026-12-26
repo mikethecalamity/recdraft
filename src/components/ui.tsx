@@ -76,18 +76,6 @@ export function ComingSoon({ label, hint }: { label: string; hint?: string }) {
   return <Switch label={label} hint={hint} badge="Coming soon" disabled title="Coming soon" />;
 }
 
-export function Radio({ label, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
-  return (
-    <label className="flex items-start gap-3">
-      <input type="radio" {...props} className="mt-1 h-4 w-4 accent-emerald-600" />
-      <span>
-        <span className="text-sm font-medium">{label}</span>
-        {hint && <span className="block text-xs text-neutral-500">{hint}</span>}
-      </span>
-    </label>
-  );
-}
-
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <section className="space-y-4 rounded-xl border border-neutral-200 p-4 sm:p-6 dark:border-neutral-800">
